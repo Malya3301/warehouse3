@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${frameModel.code} + ' - Варианты'">Варианты</title>
+    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+</head>
+<body class="bg-light">
+
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1>
+                <span th:text="${frameModel.brand.name}"></span>
+                <span th:text="${frameModel.code}"></span>
+                <small class="text-muted" th:text="${frameModel.factoryArticle}"></small>
+            </h1>
+            <a th:href="@{'/dictionaries/brands/' + ${frameModel.brand.id} + '/models'}" class="text-decoration-none">← Назад к моделям бренда</a>
+        </div>
+    </div>
+
+    <div th:if="${success}" class="alert alert-success alert-dismissible fade show">
+        <span th:text="${success}"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <h5 class="card-title">Добавить вариант (цвет и размер)</h5>
+            <form th:action="@{'/dictionaries/models/' + ${frameModel.id} + '/variants'}" method="post" class="row g-3">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+
+                <div class="col-md-4">
+                    <label class="form-label">Цвет</label>
+                    <select name="colorId" class="form-select" required>
+                        <option value="">Выберите цвет</option>
+                        <option th:each="c : ${colors}" th:value="${c.id}" th:text="${c.code} + ' - ' + ${c.name}"></option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Линза (мм)</label>
+                    <input type="number" name="sizeLens" class="form-control" placeholder="52" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Мост (мм)</label>
+                    <input type="number" name="sizeBridge" class="form-control" placeholder="18" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Дужка (мм)</label>
+                    <input type="number" name="sizeTemple" class="form-control" placeholder="145" required>
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <button type="submit" class="btn btn-primary w-100">Создать</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-body p-0">
+            <table class="table table-hover mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th>Штрихкод</th>
+                    <th>Цвет</th>
+                    <th>Размер (Линза-Мост-Дужка)</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="v : ${variants}">
+                    <td><span class="badge bg-dark fs-6" th:text="${v.barcode}">1000001</span></td>
+                    <td th:text="${v.color.code} + ' (' + ${v.color.name} + ')'">C1 (Чёрный)</td>
+                    <td th:text="${v.sizeLens} + ' - ' + ${v.sizeBridge} + ' - ' + ${v.sizeTemple}">52 - 18 - 145</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(variants)}">
+                    <td colspan="3" class="text-center text-muted py-3">Вариантов пока нет</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+</body>
+</html>

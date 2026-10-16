@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title th:text="${warehouse.name}">Склад</title>
+    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+    <style>
+        .cell {
+            border: 1px solid #dee2e6;
+            padding: 8px;
+            margin: 3px;
+            background: #f8f9fa;
+            transition: all 0.2s;
+            min-height: 80px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        .cell:hover {
+            background: #e9ecef;
+            transform: scale(1.02);
+        }
+        .cell.occupied {
+            background: #d4edda;
+            border-color: #28a745;
+        }
+        .cell.empty {
+            background: #fff3cd;
+            border-color: #ffc107;
+        }
+        .shelf-row {
+            display: flex;
+            gap: 5px;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+        }
+        .rack-container {
+            border: 2px solid #6c757d;
+            padding: 15px;
+            margin-bottom: 20px;
+            background: #ffffff;
+            border-radius: 8px;
+        }
+        .rack-label {
+            font-size: 1.2rem;
+            font-weight: bold;
+            margin-bottom: 15px;
+            color: #495057;
+        }
+        .model-code {
+            font-size: 0.85rem;
+            font-weight: bold;
+            color: #212529;
+            margin-bottom: 4px;
+        }
+        .qty-badge {
+            font-size: 0.9rem;
+        }
+        .clear-btn {
+            font-size: 0.7rem;
+            padding: 2px 6px;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body class="bg-light">
+<div class="container-fluid py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 th:text="${warehouse.name}">Склад 1</h1>
+            <a th:href="@{/warehouses}" class="text-decoration-none">← Назад к складам</a>
+        </div>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addRackModal">
+            + Добавить стеллаж
+        </button>
+    </div>
+
+    <div th:if="${success}" class="alert alert-success alert-dismissible fade show">
+        <span th:text="${success}"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    <div th:if="${error}" class="alert alert-danger alert-dismissible fade show">
+        <span th:text="${error}"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+
+    <!-- Визуализация стеллажей -->
+    <div th:if="${#maps.isEmpty(racks)}" class="alert alert-info">
+        На складе пока нет стеллажей. Добавьте первый стеллаж.
+    </div>
+
+    <div th:each="rackEntry : ${racks}">
+        <div class="rack-container">
+            <div class="rack-label">🗄️ Стеллаж <span th:text="${rackEntry.key}">A</span></div>
+
+            <div th:each="shelfEntry : ${rackEntry.value}">
+                <div class="mb-2 ps-2 border-start border-3 border-secondary">
+                    <strong>Полка <span th:text="${shelfEntry.key}">1</span></strong>
+                </div>
+                <div class="shelf-row">
+                    <div th:each="cell : ${shelfEntry.value}"
+                         th:class="${cell.totalQty > 0} ? 'cell occupied' : 'cell empty'">
+
+                        <div class="text-center w-100">
+                            <small class="text-muted" th:text="'Яч. ' + ${cell.cellNumber}">1</small>
+
+                            <!-- Если ячейка занята, показываем модель и количество -->
+                            <div th:if="${cell.totalQty > 0}">
+                                <!-- Берем код модели из первой записи stock в этой ячейке -->
+                                <div class="model-code" th:text="${cell.stocks[0].variant.frameModel.code}">020</div>
+                                <div class="qty-badge text-success fw-bold" th:text="${cell.totalQty} + ' шт.'">10 шт.</div>
+
+                                <!-- Кнопка очистки -->
+                                <form th:action="@{'/warehouses/' + ${warehouse.id} + '/cells/' + ${cell.id} + '/clear'}"
+                                      method="post" style="display:inline;"
+                                      onsubmit="return confirm('⚠️ ВНИМАНИЕ!\n\nВы уверены, что хотите полностью очистить ячейку ' + '${cell.code}' + '?\nВсе остатки (' + '${cell.totalQty}' + ' шт.) будут безвозвратно удалены.');">
+                                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                                    <button type="submit" class="btn btn-outline-danger clear-btn" title="Очистить ячейку">
+                                        🗑️ Очистить
+                                    </button>
+                                </form>
+                            </div>
+
+                            <!-- Если ячейка пуста -->
+                            <div th:if="${cell.totalQty == 0}" class="mt-2">
+                                <small class="text-muted fst-italic">Пусто</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модальное окно добавления стеллажа -->
+    <div class="modal fade" id="addRackModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Добавить стеллаж</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <form th:action="@{'/warehouses/' + ${warehouse.id} + '/racks'}" method="post">
+                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">Код стеллажа</label>
+                            <input type="text" name="rackCode" class="form-control" placeholder="A, B, C..." required maxlength="1">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Количество полок</label>
+                            <input type="number" name="shelvesCount" class="form-control" value="4" min="1" max="10" required>
+                            <small class="text-muted">На каждой полке будет 6 ячеек</small>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                        <button type="submit" class="btn btn-primary">Создать</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+</body>
+</html>

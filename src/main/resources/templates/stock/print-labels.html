@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Печать этикеток</title>
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+    <style>
+        @media print {
+            body { margin: 0; padding: 0; }
+            .label {
+                width: 58mm;
+                height: 40mm;
+                border: 1px solid #000;
+                page-break-after: always;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                padding: 5mm;
+            }
+            .label-text { font-size: 14px; font-weight: bold; margin-bottom: 5mm; }
+            .no-print { display: none; }
+        }
+        .label {
+            width: 58mm;
+            height: 40mm;
+            border: 1px solid #ccc;
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 5mm;
+            margin: 5mm;
+        }
+        .label-text { font-size: 14px; font-weight: bold; margin-bottom: 5mm; }
+    </style>
+</head>
+<body>
+<div class="no-print" style="padding: 20px;">
+    <h1>Печать этикеток: <span th:text="${label}"></span></h1>
+    <p>Количество: <span th:text="${qty}"></span> шт.</p>
+    <button onclick="window.print()" class="btn btn-primary">🖨️ Печать</button>
+    <button onclick="window.close()" class="btn btn-secondary">Закрыть</button>
+</div>
+
+<div th:each="i : ${#numbers.sequence(1, qty)}">
+    <div class="label">
+        <div class="label-text" th:text="${label}"></div>
+        <svg th:id="'barcode-' + ${i}"></svg>
+    </div>
+</div>
+
+<script>
+    const barcode = '[[${barcode}]]';
+    const qty = [[${qty}]];
+
+    for (let i = 1; i <= qty; i++) {
+        JsBarcode('#barcode-' + i, barcode, {
+            format: 'CODE128',
+            width: 2,
+            height: 40,
+            displayValue: true,
+            fontSize: 12
+        });
+    }
+</script>
+</body>
+</html>

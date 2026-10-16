@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Приёмка товара</title>
+    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+    <style>
+        .form-section {
+            border-left: 4px solid #0d6efd;
+            padding-left: 12px;
+            margin-bottom: 20px;
+        }
+        .form-section h6 {
+            color: #0d6efd;
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+        .recommended-badge {
+            background: #d1ecf1;
+            border: 1px solid #bee5eb;
+            padding: 8px 12px;
+            border-radius: 6px;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body class="bg-light">
+<div class="container py-4" style="max-width: 700px;">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1> Приёмка товара</h1>
+        <a th:href="@{/}" class="btn btn-outline-secondary">← На главную</a>
+    </div>
+
+    <div th:if="${success}" class="alert alert-success alert-dismissible fade show">
+        <span th:text="${success}"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        <a th:href="@{/stock/print-labels(barcode=${variantBarcode}, label=${variantLabel}, qty=${qtyToPrint})}"
+           class="btn btn-sm btn-primary ms-3 mt-2" target="_blank">️ Распечатать этикетки</a>
+    </div>
+    <div th:if="${error}" class="alert alert-danger alert-dismissible fade show">
+        <span th:text="${error}"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <form th:action="@{/stock/receive}" method="post" id="receiveForm">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+
+                <!-- СЕКЦИЯ 1: ЧТО ПРИНИМАЕМ -->
+                <div class="form-section">
+                    <h6>1. Что принимаем</h6>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Бренд</label>
+                        <select name="brandId" id="brandSelect" class="form-select" required
+                                th:value="${brandId}" onchange="onBrandChange()">
+                            <option value="">Выберите бренд</option>
+                            <option th:each="b : ${brands}" th:value="${b.id}" th:text="${b.name}"></option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Модель (код)</label>
+                        <select id="modelSelect" class="form-select mb-2" onchange="onModelSelect()" disabled>
+                            <option value="">Сначала выберите бренд</option>
+                        </select>
+
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="createNewModel" onchange="toggleNewModel()">
+                            <label class="form-check-label" for="createNewModel">
+                                + Создать новую модель
+                            </label>
+                        </div>
+
+                        <div id="newModelField" class="mt-2" style="display: none;">
+                            <input type="text" name="newModelCode" id="newModelCodeInput" class="form-control"
+                                   placeholder="Код модели (например, 020)" th:value="${newModelCode}">
+                            <small class="text-muted">Если такая модель уже есть у этого бренда — будет использована она</small>
+                        </div>
+
+                        <input type="hidden" name="existingModelId" id="existingModelId" th:value="${existingModelId}">
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Цвет</label>
+                        <select name="existingColorId" id="colorSelect" class="form-select mb-2" required th:value="${existingColorId}">
+                            <option value="">Выберите цвет</option>
+                            <option th:each="c : ${colors}" th:value="${c.id}" th:text="${c.code} + ' — ' + ${c.name}"></option>
+                        </select>
+
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="createNewColor" onchange="toggleNewColor()">
+                            <label class="form-check-label" for="createNewColor">
+                                + Создать новый цвет
+                            </label>
+                        </div>
+
+                        <div id="newColorFields" class="mt-2 row g-2" style="display: none;">
+                            <div class="col-8">
+                                <input type="text" name="newColorName" class="form-control" placeholder="Название (Чёрный)" th:value="${newColorName}">
+                            </div>
+                            <div class="col-4">
+                                <input type="text" name="newColorCode" class="form-control" placeholder="Код (C1)" th:value="${newColorCode}">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="multiSize" checked onchange="toggleSizeFields()">
+                            <label class="form-check-label" for="multiSize">
+                                Мульти-размер (размеры не указываются)
+                            </label>
+                        </div>
+                    </div>
+
+                    <div id="sizeFields" class="row mb-3" style="display: none;">
+                        <div class="col-4">
+                            <label class="form-label">Линза</label>
+                            <input type="number" name="sizeLens" class="form-control" value="0" min="0">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label">Мост</label>
+                            <input type="number" name="sizeBridge" class="form-control" value="0" min="0">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label">Дужка</label>
+                            <input type="number" name="sizeTemple" class="form-control" value="0" min="0">
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Количество</label>
+                        <input type="number" name="qty" class="form-control" th:value="${qty != null ? qty : 1}" min="1" required>
+                    </div>
+                </div>
+
+                <!-- СЕКЦИЯ 2: КУДА КЛАДЁМ -->
+                <div class="form-section" style="border-left-color: #198754;">
+                    <h6 style="color: #198754;">2. Куда кладём</h6>
+
+                    <div class="mb-3">
+                        <select id="warehouseSelect" class="form-select mb-2" onchange="loadRacks()">
+                            <option value="">1. Выберите склад</option>
+                            <option th:each="w : ${warehouses}" th:value="${w.id}" th:text="${w.name}"></option>
+                        </select>
+
+                        <select id="rackSelect" class="form-select mb-2" onchange="loadShelves()" disabled>
+                            <option value="">2. Выберите стеллаж</option>
+                        </select>
+
+                        <select id="shelfSelect" class="form-select mb-2" onchange="loadCells()" disabled>
+                            <option value="">3. Выберите полку</option>
+                        </select>
+
+                        <select name="locationId" id="cellSelect" class="form-select" disabled required>
+                            <option value="">4. Выберите ячейку</option>
+                        </select>
+                    </div>
+
+                    <div id="recommendedCellBlock" class="recommended-badge d-none">
+                        <strong>💡 Рекомендуемая ячейка:</strong> <span id="recommendedCellText" class="fw-bold"></span>
+                        <button type="button" class="btn btn-sm btn-primary ms-2" onclick="useRecommended()">Выбрать её</button>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Комментарий (необязательно)</label>
+                    <input type="text" name="comment" class="form-control" placeholder="Например: поставка от 15.10" th:value="${comment}">
+                </div>
+
+                <button type="submit" class="btn btn-success btn-lg w-100">✅ Принять на склад</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+<script>
+    let recommendedLocationId = null;
+
+    // === МОДЕЛЬ ===
+    function onBrandChange() {
+        const brandId = document.getElementById('brandSelect').value;
+        const modelSelect = document.getElementById('modelSelect');
+        const createNewCheckbox = document.getElementById('createNewModel');
+        const existingModelIdInput = document.getElementById('existingModelId');
+
+        modelSelect.innerHTML = '<option value="">Загрузка...</option>';
+        modelSelect.disabled = true;
+        existingModelIdInput.value = '';
+        createNewCheckbox.checked = false;
+        createNewCheckbox.disabled = true;
+        document.getElementById('newModelField').style.display = 'none';
+
+        if (!brandId) {
+            modelSelect.innerHTML = '<option value="">Сначала выберите бренд</option>';
+            return;
+        }
+
+        fetch(`/stock/models?brandId=${brandId}`)
+            .then(r => r.json())
+            .then(models => {
+                modelSelect.disabled = false;
+                createNewCheckbox.disabled = false;
+                modelSelect.innerHTML = '<option value="">Выберите модель</option>';
+                models.forEach(m => {
+                    modelSelect.innerHTML += `<option value="${m.id}">${m.code}</option>`;
+                });
+            });
+
+        // Сбрасываем ячейки, так как модель изменилась
+        resetCells();
+    }
+
+    function onModelSelect() {
+        const selectedValue = document.getElementById('modelSelect').value;
+        const createNewCheckbox = document.getElementById('createNewModel');
+        const existingModelIdInput = document.getElementById('existingModelId');
+
+        if (selectedValue) {
+            createNewCheckbox.checked = false;
+            createNewCheckbox.disabled = true;
+            existingModelIdInput.value = selectedValue;
+            document.getElementById('newModelField').style.display = 'none';
+
+            // Проверяем рекомендацию ячейки
+            checkRecommendation();
+
+            // Если полка уже выбрана — обновляем ячейки
+            if (document.getElementById('shelfSelect').value) {
+                loadCells();
+            }
+        } else {
+            createNewCheckbox.disabled = false;
+            existingModelIdInput.value = '';
+            document.getElementById('recommendedCellBlock').classList.add('d-none');
+        }
+    }
+
+    function toggleNewModel() {
+        const createNew = document.getElementById('createNewModel').checked;
+        const modelSelect = document.getElementById('modelSelect');
+        const existingModelIdInput = document.getElementById('existingModelId');
+
+        if (createNew) {
+            document.getElementById('newModelField').style.display = 'block';
+            modelSelect.disabled = true;
+            modelSelect.value = '';
+            existingModelIdInput.value = '';
+            document.getElementById('recommendedCellBlock').classList.add('d-none');
+        } else {
+            document.getElementById('newModelField').style.display = 'none';
+            modelSelect.disabled = false;
+        }
+    }
+
+    // === ЦВЕТ ===
+    function toggleNewColor() {
+        const isNew = document.getElementById('createNewColor').checked;
+        const colorSelect = document.getElementById('colorSelect');
+        const newColorFields = document.getElementById('newColorFields');
+        const nameInput = newColorFields.querySelector('input[name="newColorName"]');
+
+        if (isNew) {
+            colorSelect.disabled = true;
+            colorSelect.value = "";
+            colorSelect.removeAttribute('required');
+            newColorFields.style.display = 'flex';
+            nameInput.setAttribute('required', 'required');
+        } else {
+            colorSelect.disabled = false;
+            colorSelect.setAttribute('required', 'required');
+            newColorFields.style.display = 'none';
+            nameInput.removeAttribute('required');
+        }
+    }
+
+    // === РАЗМЕР ===
+    function toggleSizeFields() {
+        document.getElementById('sizeFields').style.display =
+            document.getElementById('multiSize').checked ? 'none' : 'block';
+    }
+
+    // === ЯЧЕЙКИ ===
+    function loadRacks() {
+        const warehouseId = document.getElementById('warehouseSelect').value;
+        const rackSelect = document.getElementById('rackSelect');
+
+        // Сбрасываем всё ниже по цепочке
+        resetDownstream('rackSelect');
+
+        if (!warehouseId) {
+            rackSelect.disabled = true;
+            return;
+        }
+
+        fetch(`/stock/racks?warehouseId=${warehouseId}`)
+            .then(r => r.json())
+            .then(racks => {
+                rackSelect.disabled = false;
+                racks.forEach(rack => {
+                    // ВАЖНО: value должен быть именно кодом стеллажа (A, B...)
+                    rackSelect.innerHTML += `<option value="${rack}">Стеллаж ${rack}</option>`;
+                });
+            });
+    }
+
+    function loadShelves() {
+        const warehouseId = document.getElementById('warehouseSelect').value;
+        const rackCode = document.getElementById('rackSelect').value.toUpperCase(); // Берём значение из option
+
+        console.log("DEBUG loadShelves: rackCode =", rackCode); // Проверь в консоли браузера (F12)
+
+        const shelfSelect = document.getElementById('shelfSelect');
+        resetDownstream('shelfSelect');
+
+        if (!rackCode || rackCode === '') {
+            shelfSelect.disabled = true;
+            return;
+        }
+
+        fetch(`/stock/shelves?warehouseId=${warehouseId}&rackCode=${rackCode}`)
+            .then(r => r.json())
+            .then(shelves => {
+                shelfSelect.disabled = false;
+                shelves.forEach(shelf => {
+                    shelfSelect.innerHTML += `<option value="${shelf}">Полка ${shelf}</option>`;
+                });
+            });
+    }
+
+    function loadCells() {
+        const warehouseId = document.getElementById('warehouseSelect').value;
+        const rackCode = document.getElementById('rackSelect').value.toUpperCase();
+        const shelfNumber = document.getElementById('shelfSelect').value;
+        const existingModelId = document.getElementById('existingModelId').value;
+        const cellSelect = document.getElementById('cellSelect');
+
+        console.log("DEBUG loadCells: rackCode =", rackCode, ", shelfNumber =", shelfNumber);
+
+        cellSelect.innerHTML = '<option value="">4. Выберите ячейку</option>';
+
+        if (!shelfNumber || !rackCode || rackCode === '') {
+            cellSelect.disabled = false;
+            return;
+        }
+
+        let url = `/stock/cells?warehouseId=${warehouseId}&rackCode=${rackCode}&shelfNumber=${shelfNumber}`;
+        if (existingModelId && existingModelId > 0) {
+            url += `&existingModelId=${existingModelId}`;
+        }
+
+        fetch(url)
+            .then(r => r.json())
+            .then(cells => {
+                cellSelect.disabled = false;
+                if (cells.length === 0) {
+                    cellSelect.innerHTML = '<option value="">⚠️ Ячейки не найдены (проверьте F12)</option>';
+                    return;
+                }
+
+                cells.forEach(cell => {
+                    let optionText = cell.code;
+                    let disabled = false;
+
+                    if (cell.status === 'EMPTY') {
+                        optionText += ' (пусто)';
+                    } else if (cell.status === 'SAME_MODEL') {
+                        optionText += ` ✅ (${cell.modelName}, ${cell.totalQty} шт.)`;
+                    } else if (cell.status === 'OTHER_MODEL') {
+                        optionText += ` ❌ Занято: ${cell.modelName} (${cell.totalQty} шт.)`;
+                        disabled = true;
+                    }
+
+                    const option = document.createElement('option');
+                    option.value = cell.id;
+                    option.textContent = optionText;
+                    if (disabled) option.disabled = true;
+                    cellSelect.appendChild(option);
+                });
+            })
+            .catch(err => {
+                console.error("Ошибка загрузки ячеек:", err);
+                cellSelect.innerHTML = '<option value="">❌ Ошибка загрузки</option>';
+            });
+    }
+
+    function resetCells() {
+        document.getElementById('shelfSelect').value = '';
+        document.getElementById('shelfSelect').disabled = true;
+        document.getElementById('cellSelect').innerHTML = '<option value="">4. Выберите ячейку</option>';
+        document.getElementById('cellSelect').disabled = true;
+        document.getElementById('recommendedCellBlock').classList.add('d-none');
+        recommendedLocationId = null;
+    }
+
+    function resetDownstream(startFrom) {
+        if (startFrom === 'rackSelect' || startFrom === 'shelfSelect' || startFrom === 'cellSelect') {
+            document.getElementById('rackSelect').innerHTML = '<option value="">2. Выберите стеллаж</option>';
+            document.getElementById('rackSelect').disabled = true;
+        }
+        if (startFrom === 'shelfSelect' || startFrom === 'cellSelect') {
+            document.getElementById('shelfSelect').innerHTML = '<option value="">3. Выберите полку</option>';
+            document.getElementById('shelfSelect').disabled = true;
+        }
+        if (startFrom === 'cellSelect') {
+            document.getElementById('cellSelect').innerHTML = '<option value="">4. Выберите ячейку</option>';
+            document.getElementById('cellSelect').disabled = true;
+        }
+    }
+
+    // === РЕКОМЕНДАЦИЯ ЯЧЕЙКИ ===
+    function checkRecommendation() {
+        const brandId = document.getElementById('brandSelect').value;
+        const modelId = document.getElementById('existingModelId').value;
+        const block = document.getElementById('recommendedCellBlock');
+
+        if (brandId && modelId) {
+            fetch(`/stock/recommended-cell?brandId=${brandId}&modelId=${modelId}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (data.id) {
+                        recommendedLocationId = data.id;
+                        document.getElementById('recommendedCellText').textContent = data.code;
+                        block.classList.remove('d-none');
+                    } else {
+                        block.classList.add('d-none');
+                        recommendedLocationId = null;
+                    }
+                });
+        } else {
+            block.classList.add('d-none');
+            recommendedLocationId = null;
+        }
+    }
+
+    function useRecommended() {
+        if (recommendedLocationId) {
+            document.getElementById('warehouseSelect').value = "";
+            document.getElementById('rackSelect').innerHTML = '<option value="">2. Выберите стеллаж</option>';
+            document.getElementById('rackSelect').disabled = true;
+            document.getElementById('shelfSelect').innerHTML = '<option value="">3. Выберите полку</option>';
+            document.getElementById('shelfSelect').disabled = true;
+
+            const cellSelect = document.getElementById('cellSelect');
+            cellSelect.innerHTML = `<option value="${recommendedLocationId}" selected>✅ Выбрано: (рекомендация)</option>`;
+            cellSelect.disabled = false;
+
+            document.getElementById('recommendedCellBlock').classList.add('d-none');
+        }
+    }
+
+    function debounce(func, wait) {
+        let timeout;
+        return function(...args) {
+            clearTimeout(timeout);
+            timeout = setTimeout(() => func.apply(this, args), wait);
+        };
+    }
+</script>
+</body>
+</html>

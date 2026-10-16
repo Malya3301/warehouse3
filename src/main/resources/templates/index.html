@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Складской учёт</title>
+    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+</head>
+<body class="bg-light">
+<div class="container py-5">
+    <h1 class="mb-4 text-center">🏭 Складской учёт оправ</h1>
+
+    <div class="row g-4">
+        <!-- Справочники -->
+        <div class="col-12 col-md-6">
+            <a th:href="@{/dictionaries}" class="btn btn-outline-primary btn-lg w-100 py-3">
+                📚 Справочники
+                <br>
+                <small class="text-muted">Бренды, модели, цвета, материалы</small>
+            </a>
+        </div>
+
+        <!-- Склады -->
+        <div class="col-12 col-md-6">
+            <a th:href="@{/warehouses}" class="btn btn-outline-info btn-lg w-100 py-3">
+                🏭 Склады
+                <br>
+                <small class="text-muted">Управление стеллажами и ячейками</small>
+            </a>
+        </div>
+
+        <!-- Приёмка товара -->
+        <div class="col-12 col-md-6">
+            <a th:href="@{/stock/receive}" class="btn btn-success btn-lg w-100 py-3">
+                📦 Приёмка товара
+                <br>
+                <small class="text-muted">Принять новую партию на склад</small>
+            </a>
+        </div>
+
+        <!-- Сканирование (заглушка) -->
+        <div class="col-12 col-md-6">
+            <a href="#" class="btn btn-outline-secondary btn-lg w-100 py-3 disabled">
+                🔍 Сканирование
+                <br>
+                <small class="text-muted">В разработке</small>
+            </a>
+        </div>
+
+        <!-- Перемещение (заглушка) -->
+        <div class="col-12 col-md-6">
+            <a href="#" class="btn btn-outline-secondary btn-lg w-100 py-3 disabled">
+                🔄 Перемещение
+                <br>
+                <small class="text-muted">В разработке</small>
+            </a>
+        </div>
+
+        <!-- Заказы магазинов (заглушка) -->
+        <div class="col-12 col-md-6">
+            <a href="#" class="btn btn-outline-secondary btn-lg w-100 py-3 disabled">
+                🛒 Заказы магазинов
+                <br>
+                <small class="text-muted">В разработке</small>
+            </a>
+        </div>
+    </div>
+
+    <div class="text-center mt-5">
+        <a th:href="@{/logout}" class="btn btn-outline-danger">Выйти</a>
+    </div>
+</div>
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+</body>
+</html>

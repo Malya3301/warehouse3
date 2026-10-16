@@ -1,0 +1,1 @@
+ALTER TABLE models RENAME TO frame_models;

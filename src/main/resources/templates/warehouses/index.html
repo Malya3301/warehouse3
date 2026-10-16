@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Склады</title>
+    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+</head>
+<body class="bg-light">
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1>Склады</h1>
+        <a th:href="@{/}" class="btn btn-outline-secondary">← На главную</a>
+    </div>
+
+    <div class="row g-3">
+        <div th:each="warehouse : ${warehouses}" class="col-12 col-md-4">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title" th:text="${warehouse.name}">Склад 1</h5>
+                    <p class="card-text text-muted" th:text="${warehouse.type}">WAREHOUSE</p>
+                    <a th:href="@{'/warehouses/' + ${warehouse.id}}" class="btn btn-primary w-100">
+                        Открыть склад
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+</body>
+</html>
