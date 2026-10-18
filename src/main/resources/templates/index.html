@@ -56,6 +56,15 @@
             </a>
         </div>
 
+        <!-- Выгрузка: только роли, меняющие остатки -->
+        <div class="col-12 col-md-6" th:if="${canChangeStock}">
+            <a th:href="@{/shipments/new}" class="btn btn-warning btn-lg w-100 py-3">
+                📤 Выгрузка
+                <br>
+                <small class="text-muted">Отгрузить товар сканированием</small>
+            </a>
+        </div>
+
         <!-- Перемещение (заглушка) -->
         <div class="col-12 col-md-6" th:if="${canWorkWithStock}">
             <a href="#" class="btn btn-outline-secondary btn-lg w-100 py-3 disabled">

@@ -41,6 +41,70 @@ public class StockService {
         return operation;
     }
 
+    /**
+     * Выгрузка (SHIPMENT): одна операция на весь документ, по движению на каждую строку.
+     * Всё в одной транзакции: при любой ошибке (мало остатка, чужая модель в ячейке)
+     * откатывается целиком — частичных списаний не бывает.
+     *
+     * Строка line: вариант, ячейка списания, количество. Количество больше остатка в
+     * конкретной ячейке недопустимо; если одной ячейки не хватает, вызывающий код
+     * должен разбить строку на несколько (по ячейкам) заранее.
+     */
+    @Transactional
+    public Operation shipStock(List<ShipmentLine> lines, AppUser user, String recipient, String comment) {
+        if (lines == null || lines.isEmpty()) {
+            throw new IllegalArgumentException("Выгрузка пуста: добавьте хотя бы одну позицию");
+        }
+        for (ShipmentLine line : lines) {
+            if (line.qty() <= 0) {
+                throw new IllegalArgumentException("Количество должно быть больше 0");
+            }
+            if (line.variant() == null || line.location() == null) {
+                throw new IllegalArgumentException("В строке выгрузки не указаны товар или ячейка");
+            }
+        }
+
+        // Проверяем ВСЕ строки до записи: понятная ошибка до изменения данных, а не на середине.
+        for (ShipmentLine line : lines) {
+            int available = availableQty(line.variant(), line.location());
+            if (line.qty() > available) {
+                throw new IllegalStateException(String.format(
+                        "Недостаточно остатка: %s %s в ячейке %s есть %d шт., нужно %d шт.",
+                        line.variant().getFrameModel().getCode(),
+                        line.variant().getColor().getName(),
+                        line.location().getCode(), available, line.qty()));
+            }
+        }
+
+        Operation operation = new Operation();
+        operation.setType("SHIPMENT");
+        operation.setCreatedAt(Instant.now());
+        operation.setUser(user);
+        operation.setRecipient(recipient != null && !recipient.isBlank() ? recipient.trim() : null);
+        operation.setComment(comment);
+        operation = operationRepository.save(operation);
+
+        for (ShipmentLine line : lines) {
+            createMovementAndApplyStock(operation, line.variant(), line.location(), -line.qty());
+        }
+        return operation;
+    }
+
+    /** Строка выгрузки: вариант, ячейка списания, количество. */
+    public record ShipmentLine(Variant variant, Location location, int qty) {
+    }
+
+    /** Доступный остаток варианта в конкретной ячейке (чемоданы и витрина сюда не попадают). */
+    public int availableQty(Variant variant, Location location) {
+        String type = location.getType() == null ? "" : location.getType();
+        if ("SUITCASE".equals(type) || "SHOWCASE".equals(type)) {
+            return 0;
+        }
+        return stockRepository.findByVariantIdAndLocationId(variant.getId(), location.getId())
+                .map(Stock::getQty)
+                .orElse(0);
+    }
+
     @Transactional
     public Operation clearCell(Location location, AppUser user, String comment) {
         List<Stock> cellStocks = stockRepository.findPositiveByLocationId(location.getId());

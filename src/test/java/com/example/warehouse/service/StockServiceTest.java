@@ -224,4 +224,88 @@ class StockServiceTest {
         List<Movement> cellMovements = movementRepository.findByOperationId(clearOp.getId());
         assertEquals(2, cellMovements.size());
     }
+    // ==================== ШАГ 7: ВЫГРУЗКА (SHIPMENT) ====================
+
+    @Test
+    void testShipmentSuccess() {
+        stockService.receiveStock(variantModelA, cell1, 10, testUser, "Приём");
+        stockService.receiveStock(variantModelB, cell2, 6, testUser, "Приём");
+
+        Operation shipment = stockService.shipStock(List.of(
+                new StockService.ShipmentLine(variantModelA, cell1, 4),
+                new StockService.ShipmentLine(variantModelB, cell2, 2)),
+                testUser, "Магазин «Оптика»", "Отгрузка по счёту");
+
+        assertEquals("SHIPMENT", shipment.getType());
+        assertEquals("Магазин «Оптика»", shipment.getRecipient());
+        assertEquals(6, stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).get().getQty());
+        assertEquals(4, stockRepository.findByVariantIdAndLocationId(variantModelB.getId(), cell2.getId()).get().getQty());
+
+        List<Movement> movements = movementRepository.findByOperationId(shipment.getId());
+        assertEquals(2, movements.size());
+        assertTrue(movements.stream().allMatch(m -> m.getDelta() < 0));
+    }
+
+    @Test
+    void testShipmentRejectedWhenQtyExceedsStock() {
+        stockService.receiveStock(variantModelA, cell1, 3, testUser, "Приём");
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
+                stockService.shipStock(List.of(new StockService.ShipmentLine(variantModelA, cell1, 5)),
+                        testUser, null, null));
+        assertTrue(ex.getMessage().contains("Недостаточно остатка"));
+
+        // Остаток не изменился
+        assertEquals(3, stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).get().getQty());
+    }
+
+    @Test
+    void testShipmentAllOrNothingOnBadLine() {
+        stockService.receiveStock(variantModelA, cell1, 10, testUser, "Приём");
+        stockService.receiveStock(variantModelB, cell2, 2, testUser, "Приём");
+
+        long shipmentsBefore = operationRepository.findAll().stream()
+                .filter(o -> "SHIPMENT".equals(o.getType())).count();
+
+        // Вторая строка превышает остаток — вся операция должна отклониться, первая строка не списывается
+        assertThrows(IllegalStateException.class, () ->
+                stockService.shipStock(List.of(
+                        new StockService.ShipmentLine(variantModelA, cell1, 5),
+                        new StockService.ShipmentLine(variantModelB, cell2, 99)),
+                        testUser, null, null));
+
+        assertEquals(10, stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).get().getQty());
+        assertEquals(2, stockRepository.findByVariantIdAndLocationId(variantModelB.getId(), cell2.getId()).get().getQty());
+
+        long shipmentsAfter = operationRepository.findAll().stream()
+                .filter(o -> "SHIPMENT".equals(o.getType())).count();
+        assertEquals(shipmentsBefore, shipmentsAfter); // операция не создана
+    }
+
+    @Test
+    void testCancelShipmentRestoresStock() {
+        stockService.receiveStock(variantModelA, cell1, 10, testUser, "Приём");
+        Operation shipment = stockService.shipStock(List.of(
+                new StockService.ShipmentLine(variantModelA, cell1, 7)),
+                testUser, "Магазин", null);
+        assertEquals(3, stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).get().getQty());
+
+        Operation reversal = stockService.reverseOperation(shipment.getId(), testUser, "Отмена выгрузки");
+        assertEquals("REVERSE", reversal.getType());
+        assertEquals(shipment.getId(), reversal.getReverses().getId());
+        assertEquals(10, stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).get().getQty());
+
+        // Повторная отмена запрещена
+        assertThrows(IllegalStateException.class, () ->
+                stockService.reverseOperation(shipment.getId(), testUser, "Ещё раз"));
+    }
+
+    @Test
+    void testShipmentEmptyLinesRejected() {
+        assertThrows(IllegalArgumentException.class, () ->
+                stockService.shipStock(List.of(), testUser, null, null));
+        assertThrows(IllegalArgumentException.class, () ->
+                stockService.shipStock(List.of(new StockService.ShipmentLine(variantModelA, cell1, 0)),
+                        testUser, null, null));
+    }
 }

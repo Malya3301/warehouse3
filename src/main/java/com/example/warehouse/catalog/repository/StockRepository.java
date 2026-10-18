@@ -17,7 +17,10 @@ public interface StockRepository extends JpaRepository<Stock, Long> {
     @Query("SELECT s FROM Stock s JOIN s.location l WHERE s.variant.id = :variantId AND l.type != 'SUITCASE' AND s.qty > 0 ORDER BY l.code")
     List<Stock> findAvailableByVariantId(@Param("variantId") Long variantId);
 
-    @Modifying
+    // clearAutomatically: как и у updateQtyAtomically — после нативного upsert кеш первого
+    // уровня должен быть сброшен, иначе повторное чтение Stock в той же транзакции вернёт
+    // устаревшее количество (поймано тестом отмены выгрузки, шаг 7).
+    @Modifying(clearAutomatically = true)
     @Query(value = """
         INSERT INTO stock (variant_id, location_id, qty) 
         VALUES (:variantId, :locationId, :delta)

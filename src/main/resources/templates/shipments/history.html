@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>История выгрузок</title>
+    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+</head>
+<body class="bg-light">
+<nav th:replace="~{fragments/layout :: navbar('')}"></nav>
+
+<div class="container-fluid py-4" style="max-width: 1100px;">
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
+
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+            <h1 class="mb-1">📤 История выгрузок</h1>
+            <div class="text-muted">Операции SHIPMENT за период. Клик по строке — детали.</div>
+        </div>
+        <div class="d-flex gap-2">
+            <a th:href="@{/shipments/new}" class="btn btn-primary btn-lg">➕ Новая выгрузка</a>
+            <a th:href="@{/}" class="btn btn-outline-secondary">← На главную</a>
+        </div>
+    </div>
+
+    <!-- Фильтр по датам и тексту -->
+    <div class="card shadow-sm mb-3">
+        <div class="card-body py-3">
+            <form method="get" th:action="@{/shipments}" class="row g-2 align-items-end">
+                <div class="col-6 col-md-3">
+                    <label class="form-label small mb-1">С даты</label>
+                    <input type="date" name="from" class="form-control" th:value="${from}">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small mb-1">По дату</label>
+                    <input type="date" name="to" class="form-control" th:value="${to}">
+                </div>
+                <div class="col-12 col-md-4">
+                    <label class="form-label small mb-1">Поиск (кому, комментарий, кто провёл)</label>
+                    <input type="text" name="q" class="form-control" th:value="${q}" placeholder="Например: Оптика">
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-outline-primary">Показать</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th>№</th>
+                    <th>Дата</th>
+                    <th>Кто провёл</th>
+                    <th>Кому</th>
+                    <th class="text-end">Позиций</th>
+                    <th class="text-end">Штук</th>
+                    <th></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="r : ${rows}" style="cursor: pointer;"
+                    th:onclick="|window.location='@{/shipments/{id}(id=${r.id()})}'|">
+                    <td class="fw-bold" th:text="'#' + ${r.id()}">#1</td>
+                    <td th:text="${#temporals.format(r.createdAt(), 'dd.MM.yyyy HH:mm')}">01.01.2026 10:00</td>
+                    <td th:text="${r.who()}">admin</td>
+                    <td th:text="${r.recipient() != '' ? r.recipient() : '—'}">Магазин</td>
+                    <td class="text-end" th:text="${r.positions()}">3</td>
+                    <td class="text-end fw-bold" th:text="${r.units()}">5</td>
+                    <td class="text-end">
+                        <span th:if="${r.cancelled()}" class="badge bg-danger">Отменена</span>
+                        <a th:href="@{/shipments/{id}(id=${r.id()})}" class="btn btn-sm btn-outline-primary"
+                           onclick="event.stopPropagation()">Детали</a>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(rows)}">
+                    <td colspan="7" class="text-center text-muted py-4">
+                        За этот период выгрузок нет. <a th:href="@{/shipments/new}">Провести первую</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+</body>
+</html>

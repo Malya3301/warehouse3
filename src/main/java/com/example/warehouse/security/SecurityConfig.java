@@ -38,7 +38,8 @@ public class SecurityConfig {
                         .requestMatchers("/dictionaries/**").hasAnyRole("ADMIN", "MANAGER")
 
                         // Работа со складом: кладовщик, руководитель, администратор
-                        .requestMatchers("/warehouses/**", "/stock/**", "/locations/**").hasAnyRole("ADMIN", "MANAGER", "WAREHOUSE")
+                        .requestMatchers("/warehouses/**", "/stock/**", "/locations/**", "/shipments/**")
+                        .hasAnyRole("ADMIN", "MANAGER", "WAREHOUSE")
 
                         // Сканер и поиск по коду: нужен и представителю (свои образцы), и первому этажу
                         .requestMatchers("/scan", "/api/scan/**").hasAnyRole("ADMIN", "MANAGER", "WAREHOUSE", "REPRESENTATIVE")

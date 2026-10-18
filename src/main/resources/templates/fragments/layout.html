@@ -26,6 +26,9 @@
                 <li class="nav-item" th:if="${canWorkWithStock}">
                     <a class="nav-link" th:href="@{/stock/receive}">📥 Приёмка</a>
                 </li>
+                <li class="nav-item" th:if="${canChangeStock}">
+                    <a class="nav-link" th:href="@{/shipments/new}">📤 Выгрузка</a>
+                </li>
                 <li class="nav-item">
                     <a class="nav-link" th:href="@{/scan}">🔍 Сканер</a>
                 </li>

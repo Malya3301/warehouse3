@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Выгрузка</title>
+    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+    <style>
+        .scan-field { font-size: 1.6rem; height: auto; padding: 0.5rem 0.8rem; font-family: monospace; }
+        .qty-input { width: 5.5rem; font-size: 1.3rem; text-align: center; font-weight: 700; }
+        .row-bad { background: #fff3cd !important; }
+        .row-bad td { background: #fff3cd !important; }
+        .big-total { font-size: 1.8rem; font-weight: 800; }
+        .cell-select { max-width: 240px; }
+    </style>
+</head>
+<body class="bg-light">
+<nav th:replace="~{fragments/layout :: navbar('')}"></nav>
+
+<div class="container-fluid py-4" style="max-width: 1100px;">
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
+
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+            <h1 class="mb-1">📤 Выгрузка</h1>
+            <div class="text-muted">Сканируйте оправы — строки добавляются сами. Повторный скан той же оправы — плюс одна штука.</div>
+        </div>
+        <div class="d-flex gap-2">
+            <a th:href="@{/shipments}" class="btn btn-outline-secondary">История выгрузок</a>
+            <a th:href="@{/}" class="btn btn-outline-secondary">← На главную</a>
+        </div>
+    </div>
+
+    <!-- Сканер: поле всегда в фокусе -->
+    <div class="card shadow-sm mb-3">
+        <div class="card-body py-3">
+            <div class="row g-2 align-items-center">
+                <div class="col-12 col-md-7">
+                    <input type="text" id="scanInput" class="form-control scan-field"
+                           inputmode="numeric" autocomplete="off" autofocus
+                           placeholder="Сканируйте штрихкод оправы…">
+                </div>
+                <div class="col-auto">
+                    <button type="button" class="btn btn-primary btn-lg" onclick="scanner.handleValue()">Проверить</button>
+                </div>
+                <div class="col-auto">
+                    <button type="button" class="btn btn-outline-primary btn-lg" id="cameraBtn" onclick="toggleCamera()">
+                        📷 Камера
+                    </button>
+                </div>
+            </div>
+            <div id="cameraBox" class="mt-3" style="max-width: 380px;"></div>
+            <div id="scanMessage" class="mt-2 fw-semibold"></div>
+        </div>
+    </div>
+
+    <!-- Список позиций -->
+    <div class="card shadow-sm mb-3">
+        <div class="card-header fw-bold d-flex justify-content-between align-items-center">
+            <span>Позиции выгрузки</span>
+            <span class="big-total">Итого: <span id="totalUnits">0</span> шт.</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0" id="linesTable">
+                <thead class="table-light">
+                <tr>
+                    <th>Товар</th>
+                    <th>Ячейка списания</th>
+                    <th class="text-center">Количество</th>
+                    <th class="text-end">Доступно</th>
+                    <th></th>
+                </tr>
+                </thead>
+                <tbody id="linesBody">
+                <tr id="emptyRow">
+                    <td colspan="5" class="text-center text-muted py-4">
+                        Пока ничего не отсканировано. Наведите сканер на штрихкод оправы.
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Кому и комментарий -->
+    <div class="card shadow-sm mb-3">
+        <div class="card-body row g-3">
+            <div class="col-12 col-md-6">
+                <label class="form-label fw-bold" for="recipient">Кому (магазин или получатель, необязательно)</label>
+                <input type="text" id="recipient" class="form-control form-control-lg" placeholder="Например: Магазин «Оптика на Ленина»">
+            </div>
+            <div class="col-12 col-md-6">
+                <label class="form-label fw-bold" for="comment">Комментарий (необязательно)</label>
+                <input type="text" id="comment" class="form-control form-control-lg" placeholder="Например: отгрузка по счёту 12">
+            </div>
+        </div>
+    </div>
+
+    <div class="d-grid mb-4">
+        <button type="button" id="submitBtn" class="btn btn-success btn-lg py-3" disabled
+                style="font-size: 1.5rem;" onclick="openConfirm()">
+            ✅ Провести выгрузку
+        </button>
+        <div id="submitHint" class="text-muted text-center mt-2">Отсканируйте хотя бы одну оправу</div>
+    </div>
+
+    <!-- Скрытая форма: отправляется только после подтверждения в окне ниже -->
+    <form th:action="@{/shipments}" th:object="${shipmentForm}" method="post" id="shipForm">
+        <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+        <input type="hidden" th:field="*{recipient}" id="formRecipient">
+        <input type="hidden" th:field="*{comment}" id="formComment">
+        <span id="hiddenLines"></span>
+    </form>
+</div>
+
+<!-- Окно подтверждения: сводка перед записью -->
+<div class="modal fade" id="confirmModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Проверьте выгрузку</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="fw-bold" id="confirmRecipient"></p>
+                <table class="table table-sm align-middle">
+                    <thead><tr><th>Товар</th><th>Из ячейки</th><th class="text-end">Штук</th></tr></thead>
+                    <tbody id="confirmBody"></tbody>
+                </table>
+                <p class="mb-0">Будет списано всего: <strong id="confirmTotal">0</strong> шт.
+                    одной операцией. Ошиблись? Закройте окно и поправьте список.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-lg" data-bs-dismiss="modal">← Назад</button>
+                <button type="button" class="btn btn-success btn-lg" onclick="submitShipment()">✅ Подтвердить и провести</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+<script th:src="@{/js/html5-qrcode.min.js}"></script>
+<script th:src="@{/js/scanner.js}"></script>
+<script>
+    /* Состояние страницы: строки выгрузки.
+       line = { variantId, barcode, title, subtitle, cells: [{id, code, qty}], cellId, qty } */
+    var lines = [];
+    var confirmModal;
+
+    var messageBox = document.getElementById('scanMessage');
+
+    function showMessage(text, ok) {
+        messageBox.textContent = text || '';
+        messageBox.className = 'mt-2 fw-semibold ' + (ok ? 'text-success' : 'text-danger');
+    }
+
+    function escapeHtml(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    /* === СКАНИРОВАНИЕ === */
+    function onScan(code) {
+        fetch('/api/scan/' + encodeURIComponent(code), { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (result) {
+                if (!result.found) {
+                    scanner.beep(false);
+                    showMessage(result.message || 'Код не найден', false);
+                } else if (result.type === 'VARIANT') {
+                    addVariantLine(result);
+                } else {
+                    /* Код ячейки на выгрузке обработает шаг 8; пока — понятная подсказка */
+                    scanner.beep(false);
+                    showMessage('Это ячейка ' + result.title + '. Здесь сканируйте оправы (коды, начинающиеся с 1).', false);
+                }
+                scanner.focus();
+            })
+            .catch(function (err) {
+                scanner.beep(false);
+                showMessage('Сервер не ответил: ' + err.message, false);
+            });
+    }
+
+    function addVariantLine(result) {
+        /* В доступный остаток входят только обычные ячейки: чемоданы и витрина — образцы */
+        var cells = (result.cells || []).filter(function (c) { return !c.suitcase; });
+        var variantId = String(result.url || '').replace('/variants/', '');
+        var existing = null;
+        for (var i = 0; i < lines.length; i++) {
+            if (lines[i].variantId === variantId) {
+                existing = lines[i];
+            }
+        }
+        if (existing) {
+            existing.qty += 1;
+            existing.cells = cells;
+            scanner.beep(true);
+            showMessage('+1: ' + result.title + ' ' + (result.subtitle || ''), true);
+            render();
+            return;
+        }
+        if (cells.length === 0) {
+            scanner.beep(false);
+            showMessage(result.title + ' — на складе нет ни одной штуки, отгружать нечего.', false);
+            render();
+            return;
+        }
+        /* Одна ячейка — подставляем её. Несколько — с наибольшим остатком, но можно выбрать другую. */
+        var best = cells[0];
+        cells.forEach(function (c) { if (c.qty > best.qty) { best = c; } });
+        lines.push({
+            variantId: variantId,
+            barcode: result.barcode,
+            title: result.title,
+            subtitle: result.subtitle,
+            cells: cells,
+            cellId: best.id,
+            qty: 1
+        });
+        scanner.beep(true);
+        showMessage('Добавлено: ' + result.title + ' ' + (result.subtitle || '') + ' → ' + best.code, true);
+        render();
+    }
+
+    /* === ОТРИСОВКА === */
+    function render() {
+        var body = document.getElementById('linesBody');
+        var html = '';
+        if (lines.length === 0) {
+            html = '<tr id="emptyRow"><td colspan="5" class="text-center text-muted py-4">' +
+                'Пока ничего не отсканировано. Наведите сканер на штрихкод оправы.</td></tr>';
+        }
+        lines.forEach(function (line, idx) {
+            var cell = findCell(line);
+            var available = cell ? cell.qty : 0;
+            var totalAvailable = line.cells.reduce(function (s, c) { return s + c.qty; }, 0);
+            var bad = line.qty > available;
+
+            html += '<tr class="' + (bad ? 'row-bad' : '') + '">';
+            html += '<td><div class="fw-bold">' + escapeHtml(line.title) + '</div>' +
+                    '<div class="text-muted small">' + escapeHtml(line.subtitle || '') +
+                    ' · <span class="font-monospace">' + escapeHtml(line.barcode) + '</span></div>';
+            if (bad && totalAvailable > available) {
+                /* Нужное количество есть на складе, но не в этой ячейке: предложить разбить */
+                html += '<div class="text-warning small fw-bold mt-1">⚠️ В ячейке ' + escapeHtml(cell ? cell.code : '?') +
+                        ' только ' + available + ' шт., а всего на складе ' + totalAvailable +
+                        ' шт. Разбейте списание: уменьшите количество здесь и отсканируйте ещё раз, выбрав другую ячейку.</div>';
+            } else if (bad) {
+                html += '<div class="text-danger small fw-bold mt-1">⚠️ В ячейке ' + escapeHtml(cell ? cell.code : '?') +
+                        ' только ' + available + ' шт. Уменьшите количество или выберите другую ячейку.</div>';
+            }
+            html += '</td>';
+
+            /* Выбор ячейки списания */
+            html += '<td><select class="form-select cell-select" onchange="setCell(' + idx + ', this.value)">';
+            line.cells.forEach(function (c) {
+                html += '<option value="' + c.id + '"' + (c.id === line.cellId ? ' selected' : '') + '>' +
+                        escapeHtml(c.code) + ' — ' + c.qty + ' шт.</option>';
+            });
+            html += '</select></td>';
+
+            /* Количество: кнопки + и −, можно вбить руками */
+            html += '<td class="text-center"><div class="btn-group" role="group">' +
+                    '<button type="button" class="btn btn-outline-secondary btn-lg" onclick="changeQty(' + idx + ', -1)">−</button>' +
+                    '<input type="number" class="form-control qty-input" min="1" value="' + line.qty + '"' +
+                    ' onchange="setQty(' + idx + ', this.value)">' +
+                    '<button type="button" class="btn btn-outline-secondary btn-lg" onclick="changeQty(' + idx + ', 1)">+</button>' +
+                    '</div></td>';
+
+            html += '<td class="text-end fs-5">' + available + ' шт.</td>';
+            html += '<td class="text-end"><button type="button" class="btn btn-outline-danger" ' +
+                    'onclick="removeLine(' + idx + ')" title="Убрать строку">🗑️</button></td>';
+            html += '</tr>';
+        });
+        body.innerHTML = html;
+        updateTotals();
+    }
+
+    function findCell(line) {
+        for (var i = 0; i < line.cells.length; i++) {
+            if (line.cells[i].id === line.cellId) { return line.cells[i]; }
+        }
+        return null;
+    }
+
+    function updateTotals() {
+        var total = lines.reduce(function (s, l) { return s + l.qty; }, 0);
+        document.getElementById('totalUnits').textContent = total;
+
+        var bad = lines.some(function (l) {
+            var c = findCell(l);
+            return !c || l.qty > c.qty || l.qty < 1;
+        });
+        var btn = document.getElementById('submitBtn');
+        var hint = document.getElementById('submitHint');
+        btn.disabled = lines.length === 0 || bad;
+        if (lines.length === 0) {
+            hint.textContent = 'Отсканируйте хотя бы одну оправу';
+        } else if (bad) {
+            hint.textContent = 'Нельзя провести: в выделенных строках количество больше остатка в выбранной ячейке';
+            hint.className = 'text-danger text-center mt-2 fw-bold';
+        } else {
+            hint.textContent = 'Всего позиций: ' + lines.length + '. Перед записью появится окно подтверждения.';
+            hint.className = 'text-muted text-center mt-2';
+        }
+    }
+
+    /* === ДЕЙСТВИЯ СО СТРОКАМИ === */
+    function changeQty(idx, delta) {
+        lines[idx].qty = Math.max(1, lines[idx].qty + delta);
+        render();
+        scanner.focus();
+    }
+    function setQty(idx, value) {
+        var q = parseInt(value, 10);
+        lines[idx].qty = isNaN(q) || q < 1 ? 1 : q;
+        render();
+        scanner.focus();
+    }
+    function setCell(idx, value) {
+        lines[idx].cellId = parseInt(value, 10);
+        render();
+        scanner.focus();
+    }
+    function removeLine(idx) {
+        lines.splice(idx, 1);
+        render();
+        scanner.focus();
+    }
+
+    /* === ПОДТВЕРЖДЕНИЕ И ОТПРАВКА === */
+    function openConfirm() {
+        var body = document.getElementById('confirmBody');
+        var html = '';
+        var total = 0;
+        lines.forEach(function (l) {
+            var c = findCell(l);
+            html += '<tr><td>' + escapeHtml(l.title) + ' <span class="text-muted">' + escapeHtml(l.subtitle || '') + '</span></td>' +
+                    '<td class="fw-bold font-monospace">' + escapeHtml(c ? c.code : '—') + '</td>' +
+                    '<td class="text-end fw-bold">' + l.qty + '</td></tr>';
+            total += l.qty;
+        });
+        body.innerHTML = html;
+        document.getElementById('confirmTotal').textContent = total;
+        var recipient = document.getElementById('recipient').value.trim();
+        document.getElementById('confirmRecipient').textContent = recipient ? ('Кому: ' + recipient) : '';
+        confirmModal.show();
+    }
+
+    function submitShipment() {
+        var hidden = document.getElementById('hiddenLines');
+        var html = '';
+        lines.forEach(function (l, idx) {
+            html += '<input type="hidden" name="lines[' + idx + '].variantId" value="' + l.variantId + '">' +
+                    '<input type="hidden" name="lines[' + idx + '].locationId" value="' + l.cellId + '">' +
+                    '<input type="hidden" name="lines[' + idx + '].qty" value="' + l.qty + '">';
+        });
+        hidden.innerHTML = html;
+        document.getElementById('formRecipient').value = document.getElementById('recipient').value;
+        document.getElementById('formComment').value = document.getElementById('comment').value;
+        confirmModal.hide();
+        document.getElementById('shipForm').submit();
+    }
+
+    /* === КАМЕРА === */
+    function toggleCamera() {
+        var box = document.getElementById('cameraBox');
+        var btn = document.getElementById('cameraBtn');
+        if (scanner.cameraRunning) {
+            scanner.stopCamera();
+            box.innerHTML = '';
+            btn.textContent = '📷 Камера';
+            scanner.focus();
+            return;
+        }
+        box.innerHTML = '<div id="cameraReader" class="border rounded bg-white"></div>';
+        btn.textContent = '⏹ Стоп';
+        scanner.startCamera('cameraReader');
+    }
+
+    var scanner = WScanner.attach(document.getElementById('scanInput'), {
+        onScan: onScan,
+        onMessage: showMessage
+    });
+
+    /* Курсор всегда в поле сканера: клик мимо элементов управления возвращает фокус */
+    document.addEventListener('click', function (event) {
+        if (event.target.closest('a, button, input, select, textarea, .modal')) { return; }
+        scanner.focus();
+    });
+
+    window.addEventListener('load', function () {
+        confirmModal = new bootstrap.Modal(document.getElementById('confirmModal'));
+        render();
+        scanner.focus();
+    });
+</script>
+</body>
+</html>

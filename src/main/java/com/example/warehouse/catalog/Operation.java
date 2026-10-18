@@ -39,6 +39,10 @@ public class Operation {
     @Column(columnDefinition = "TEXT")
     private String comment;
 
+    /** «Кому»: название магазина или получатель свободным текстом (миграция V8). */
+    @Column(length = 255)
+    private String recipient;
+
     private String reason;
 
     @ManyToOne(fetch = FetchType.LAZY)

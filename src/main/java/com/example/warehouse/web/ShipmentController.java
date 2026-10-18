@@ -1,0 +1,258 @@
+package com.example.warehouse.web;
+
+import com.example.warehouse.catalog.AppUser;
+import com.example.warehouse.catalog.Location;
+import com.example.warehouse.catalog.Movement;
+import com.example.warehouse.catalog.Operation;
+import com.example.warehouse.catalog.Variant;
+import com.example.warehouse.catalog.repository.AppUserRepository;
+import com.example.warehouse.catalog.repository.LocationRepository;
+import com.example.warehouse.catalog.repository.MovementRepository;
+import com.example.warehouse.catalog.repository.OperationRepository;
+import com.example.warehouse.catalog.repository.VariantRepository;
+import com.example.warehouse.service.ScanService;
+import com.example.warehouse.service.StockService;
+import com.example.warehouse.web.dto.Breadcrumb;
+import com.example.warehouse.web.dto.ShipmentForm;
+import com.example.warehouse.web.dto.ShipmentRowDto;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.ModelMap;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Выгрузка (шаг 7): страница сканирования, проведение одной операцией SHIPMENT
+ * через StockService, отмена обратной операцией и история выгрузок.
+ *
+ * Остаток меняет ТОЛЬКО StockService (AGENTS.md): контроллер лишь собирает строки
+ * из идентификаторов и передаёт их в shipStock — в одной транзакции.
+ */
+@Controller
+@RequestMapping("/shipments")
+@RequiredArgsConstructor
+@Slf4j
+public class ShipmentController {
+
+    private final StockService stockService;
+    private final VariantRepository variantRepository;
+    private final LocationRepository locationRepository;
+    private final OperationRepository operationRepository;
+    private final MovementRepository movementRepository;
+    private final AppUserRepository appUserRepository;
+
+    /** Страница «Выгрузка»: поле сканера всегда в фокусе, строки собираются на клиенте. */
+    @GetMapping("/new")
+    public String newShipmentPage(ModelMap modelMap) {
+        modelMap.addAttribute("breadcrumbs", List.of(
+                Breadcrumb.of("/", "Главная"),
+                Breadcrumb.of("/shipments", "Выгрузки"),
+                Breadcrumb.current("Новая выгрузка")));
+        modelMap.addAttribute("shipmentForm", new ShipmentForm());
+        return "shipments/new";
+    }
+
+    /**
+     * Проведение выгрузки: одна операция SHIPMENT + по движению на строку, всё в одной
+     * транзакции (StockService.shipStock). Любая ошибка — откат целиком.
+     */
+    @PostMapping
+    public String createShipment(@ModelAttribute("shipmentForm") ShipmentForm form,
+                                 RedirectAttributes redirectAttributes) {
+        try {
+            List<StockService.ShipmentLine> lines = new ArrayList<>();
+            if (form.getLines() != null) {
+                for (ShipmentForm.Line line : form.getLines()) {
+                    if (line.getVariantId() == null || line.getLocationId() == null) {
+                        continue;
+                    }
+                    Variant variant = variantRepository.findById(line.getVariantId())
+                            .orElseThrow(() -> new IllegalArgumentException(
+                                    "Вариант не найден (id " + line.getVariantId() + "). Обновите страницу и отсканируйте товар заново."));
+                    Location location = locationRepository.findById(line.getLocationId())
+                            .orElseThrow(() -> new IllegalArgumentException(
+                                    "Ячейка не найдена (id " + line.getLocationId() + "). Обновите страницу и отсканируйте товар заново."));
+                    lines.add(new StockService.ShipmentLine(variant, location, line.getQty()));
+                }
+            }
+            if (lines.isEmpty()) {
+                throw new IllegalArgumentException("Выгрузка пуста: отсканируйте хотя бы одну оправу");
+            }
+
+            Operation operation = stockService.shipStock(lines, currentUser(), form.getRecipient(), form.getComment());
+            log.info("Выгрузка #{} проведена: {} строк, кому='{}'", operation.getId(), lines.size(), form.getRecipient());
+            return "redirect:/shipments/" + operation.getId() + "/done";
+
+        } catch (RuntimeException e) {
+            log.warn("Выгрузка отклонена: {}", e.getMessage());
+            redirectAttributes.addFlashAttribute("error", "Выгрузка не проведена: " + e.getMessage());
+            return "redirect:/shipments/new";
+        }
+    }
+
+    /** Итог после проведения: «Выгрузка проведена», кнопки «Новая», «Отменить», ссылка на журнал. */
+    @GetMapping("/{id}/done")
+    public String donePage(@PathVariable Long id, ModelMap modelMap) {
+        return showShipment(id, true, modelMap);
+    }
+
+    /** Детали выгрузки из журнала. */
+    @GetMapping("/{id}")
+    public String detailPage(@PathVariable Long id, ModelMap modelMap) {
+        return showShipment(id, false, modelMap);
+    }
+
+    /** Отмена выгрузки: обратная операция через reverses_id, ничего не удаляется. */
+    @PostMapping("/{id}/cancel")
+    public String cancel(@PathVariable Long id, RedirectAttributes redirectAttributes) {
+        try {
+            Operation shipment = operationRepository.findById(id)
+                    .orElseThrow(() -> new IllegalArgumentException("Выгрузка не найдена"));
+            if (!"SHIPMENT".equals(shipment.getType())) {
+                throw new IllegalArgumentException("Это не выгрузка");
+            }
+            stockService.reverseOperation(id, currentUser(), "Отмена выгрузки #" + id);
+            redirectAttributes.addFlashAttribute("success", "Выгрузка #" + id + " отменена, остатки возвращены на склад");
+        } catch (RuntimeException e) {
+            log.warn("Отмена выгрузки #{} не выполнена: {}", id, e.getMessage());
+            redirectAttributes.addFlashAttribute("error", "Не удалось отменить: " + e.getMessage());
+        }
+        return "redirect:/shipments/" + id + "/done";
+    }
+
+    /** История выгрузок: дата, кто, кому, сколько позиций и штук; фильтр по датам и тексту. */
+    @GetMapping
+    public String history(@RequestParam(required = false) String from,
+                          @RequestParam(required = false) String to,
+                          @RequestParam(required = false) String q,
+                          ModelMap modelMap) {
+        LocalDate fromDate = parseDate(from, LocalDate.now().minusDays(30));
+        LocalDate toDate = parseDate(to, LocalDate.now());
+        Instant fromInstant = fromDate.atStartOfDay(ZoneId.systemDefault()).toInstant();
+        Instant toInstant = toDate.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant();
+
+        List<Operation> shipments = operationRepository.findShipmentsBetween(fromInstant, toInstant);
+
+        // Позиции/штуки и признак отмены — двумя запросами на весь список, а не по запросу на строку (N+1).
+        Set<Long> cancelledIds = new HashSet<>();
+        Map<Long, int[]> summary = new HashMap<>();
+        if (!shipments.isEmpty()) {
+            List<Long> ids = shipments.stream().map(Operation::getId).toList();
+            for (Operation reversal : operationRepository.findReversalsFor(ids)) {
+                if (reversal.getReverses() != null) {
+                    cancelledIds.add(reversal.getReverses().getId());
+                }
+            }
+            for (Object[] row : movementRepository.summarizeByOperationIds(ids)) {
+                summary.put(((Number) row[0]).longValue(),
+                        new int[]{((Number) row[1]).intValue(), ((Number) row[2]).intValue()});
+            }
+        }
+
+        String needle = (q == null || q.isBlank()) ? null : q.trim().toLowerCase();
+        List<ShipmentHistoryRow> rows = new ArrayList<>();
+        for (Operation op : shipments) {
+            int[] sum = summary.getOrDefault(op.getId(), new int[]{0, 0});
+            int positions = sum[0];
+            int units = sum[1];
+            String who = op.getUser() != null ? displayName(op.getUser()) : "—";
+            String recipient = op.getRecipient() == null ? "" : op.getRecipient();
+
+            if (needle != null) {
+                String haystack = (recipient + " " + (op.getComment() == null ? "" : op.getComment()) + " " + who).toLowerCase();
+                if (!haystack.contains(needle)) {
+                    continue;
+                }
+            }
+            rows.add(new ShipmentHistoryRow(op.getId(), op.getCreatedAt(), who, recipient,
+                    positions, units, cancelledIds.contains(op.getId())));
+        }
+
+        modelMap.addAttribute("rows", rows);
+        modelMap.addAttribute("from", fromDate.toString());
+        modelMap.addAttribute("to", toDate.toString());
+        modelMap.addAttribute("q", q);
+        modelMap.addAttribute("breadcrumbs", List.of(
+                Breadcrumb.of("/", "Главная"),
+                Breadcrumb.current("История выгрузок")));
+        return "shipments/history";
+    }
+
+    /** Строка истории выгрузок. */
+    public record ShipmentHistoryRow(Long id, Instant createdAt, String who, String recipient,
+                                     int positions, int units, boolean cancelled) {
+    }
+
+    private String showShipment(Long id, boolean justDone, ModelMap modelMap) {
+        Operation operation = operationRepository.findById(id).orElse(null);
+        if (operation == null || !"SHIPMENT".equals(operation.getType())) {
+            modelMap.addAttribute("breadcrumbs", List.of(Breadcrumb.of("/", "Главная")));
+            modelMap.addAttribute("error", "Выгрузка #" + id + " не найдена");
+            return "shipments/show";
+        }
+
+        List<ShipmentRowDto> rows = new ArrayList<>();
+        int totalUnits = 0;
+        for (Movement m : movementRepository.findByOperationId(id)) {
+            Variant v = m.getVariant();
+            Location l = m.getLocation();
+            rows.add(new ShipmentRowDto(
+                    v.getId(), v.getBarcode(),
+                    v.getFrameModel().getBrand().getName(), v.getFrameModel().getCode(),
+                    v.getColor().getName(), ScanService.sizeLabel(v),
+                    l.getId(), l.getCode(), -m.getDelta()));
+            totalUnits += -m.getDelta();
+        }
+
+        modelMap.addAttribute("operation", operation);
+        modelMap.addAttribute("rows", rows);
+        modelMap.addAttribute("totalUnits", totalUnits);
+        modelMap.addAttribute("justDone", justDone);
+        modelMap.addAttribute("cancelled", operationRepository.existsByReversesId(id));
+        modelMap.addAttribute("breadcrumbs", List.of(
+                Breadcrumb.of("/", "Главная"),
+                Breadcrumb.of("/shipments", "Выгрузки"),
+                Breadcrumb.current("Выгрузка #" + id)));
+        return "shipments/show";
+    }
+
+    private LocalDate parseDate(String value, LocalDate fallback) {
+        if (value == null || value.isBlank()) {
+            return fallback;
+        }
+        try {
+            return LocalDate.parse(value.trim());
+        } catch (RuntimeException e) {
+            return fallback;
+        }
+    }
+
+    private AppUser currentUser() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return appUserRepository.findByUsername(auth.getName())
+                .orElseThrow(() -> new IllegalStateException("Пользователь не найден"));
+    }
+
+    private String displayName(AppUser user) {
+        return user.getFullName() != null && !user.getFullName().isBlank()
+                ? user.getFullName() : user.getUsername();
+    }
+}
