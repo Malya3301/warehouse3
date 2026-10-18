@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${kiosk} ? 'Сканер (первый этаж)' : 'Сканер'">Сканер</title>
+    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+    <style>
+        html, body { height: 100%; }
+        body { background: #f1f3f5; }
+
+        .scan-field { font-size: 2rem; height: auto; padding: 0.6rem 0.9rem; font-family: monospace; }
+        .scan-help { font-size: 1rem; }
+
+        /* Карточка результата: название главное, остальное — пояснения */
+        .result-card { border-left: 10px solid #0d6efd; }
+        .result-title { font-size: 2.6rem; font-weight: 800; line-height: 1.1; }
+        .result-sub { font-size: 1.3rem; color: #495057; }
+        .place-row { font-size: 1.5rem; }
+        .place-code { font-size: 2rem; font-weight: 800; font-family: monospace; }
+        .place-qty { font-size: 1.5rem; font-weight: 700; white-space: nowrap; }
+        .notfound { border-left-color: #dc3545; }
+        .notfound .result-title { color: #dc3545; }
+
+        /* Режим первого этажа: только поле и результат, крупно, на весь экран */
+        body.kiosk { background: #000; color: #fff; }
+        body.kiosk .kiosk-main { max-width: 100%; padding: 2vh 3vw; }
+        body.kiosk .scan-field { font-size: 3.2rem; background: #212529; color: #fff; border-color: #495057; }
+        body.kiosk .kiosk-label { font-size: 1.6rem; color: #dee2e6; }
+        body.kiosk .card { background: #191c1f; color: #fff; border-color: #343a40; }
+        body.kiosk .result-title { font-size: 6vh; color: #fff; }
+        body.kiosk .result-sub { font-size: 3.2vh; color: #ced4da; }
+        body.kiosk .place-row { font-size: 4vh; }
+        body.kiosk .place-code { font-size: 7vh; color: #ffd43b; }
+        body.kiosk .place-qty { font-size: 4vh; }
+        body.kiosk .text-muted { color: #adb5bd !important; }
+        body.kiosk .notfound { border-left-color: #ff6b6b; }
+        body.kiosk .notfound .result-title { color: #ff6b6b; }
+    </style>
+</head>
+<body th:classappend="${kiosk} ? 'kiosk' : ''">
+
+<!-- В режиме первого этажа меню убирается: на экране только поле ввода и результат.
+     th:unless отдельным тегом: вместе с th:replace на одном теге он не срабатывает
+     (у th:replace более высокий приоритет). -->
+<th:block th:unless="${kiosk}">
+    <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
+</th:block>
+
+<div th:class="${kiosk} ? 'kiosk-main' : 'container py-4'">
+    <div th:unless="${kiosk}">
+        <div th:replace="~{fragments/layout :: messages}"></div>
+        <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2" th:unless="${kiosk}">
+        <div>
+            <h1 class="mb-1">🔍 Сканер</h1>
+            <div class="text-muted">Отсканируйте штрихкод оправы или ячейки</div>
+        </div>
+        <div class="d-flex gap-2">
+            <a th:href="@{/scan(kiosk=1)}" class="btn btn-outline-dark" target="_blank" rel="noopener">
+                Режим для первого этажа
+            </a>
+            <a th:href="@{/}" class="btn btn-outline-secondary">← На главную</a>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-3">
+        <div class="card-body">
+            <label class="form-label kiosk-label fw-bold" for="scanInput">Штрихкод</label>
+            <input type="text" id="scanInput" class="form-control scan-field"
+                   inputmode="numeric" autocomplete="off" autofocus
+                   placeholder="Наведите сканер или введите номер">
+
+            <div class="d-flex gap-2 mt-3 flex-wrap">
+                <button type="button" class="btn btn-primary btn-lg" onclick="scanner.handleValue()">
+                    Проверить код
+                </button>
+                <button type="button" class="btn btn-outline-primary btn-lg" id="cameraBtn" onclick="toggleCamera()">
+                    📷 Сканировать камерой
+                </button>
+                <a th:href="@{/scan}" class="btn btn-outline-secondary btn-lg" th:unless="${kiosk}">Очистить</a>
+            </div>
+
+            <div id="cameraBox" class="mt-3" style="max-width: 420px;"></div>
+            <div id="scanMessage" class="scan-help mt-2"></div>
+        </div>
+    </div>
+
+    <!-- Результат поиска: заполняется скриптом ниже -->
+    <div id="resultArea" th:attr="data-initial-code=${initialCode}"></div>
+</div>
+
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+<script th:src="@{/js/html5-qrcode.min.js}"></script>
+<script th:src="@{/js/scanner.js}"></script>
+<script th:inline="javascript">
+    /*<![CDATA[*/
+    var IS_KIOSK = /*[[${kiosk}]]*/ false;
+    var INITIAL_CODE = /*[[${initialCode}]]*/ null;
+    /*]]>*/
+
+    var resultArea = document.getElementById('resultArea');
+    var messageBox = document.getElementById('scanMessage');
+
+    function showMessage(text, ok) {
+        messageBox.textContent = text || '';
+        messageBox.className = 'scan-help mt-2 ' + (ok ? 'text-success' : 'text-danger');
+    }
+
+    function escapeHtml(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    /** Крупная карточка результата: название ячейки/оправы — самым крупным шрифтом. */
+    function renderResult(result) {
+        if (!result || !result.found) {
+            var message = (result && result.message) ? result.message : 'Код не найден.';
+            resultArea.innerHTML =
+                '<div class="card shadow-sm result-card notfound"><div class="card-body">' +
+                '<div class="result-title">Код не найден</div>' +
+                '<div class="result-sub mt-2">' + escapeHtml(message) + '</div>' +
+                '</div></div>';
+            return;
+        }
+
+        var html = '<div class="card shadow-sm result-card"><div class="card-body">';
+        html += '<div class="result-title">' + escapeHtml(result.title) + '</div>';
+        html += '<div class="result-sub mt-1">' + escapeHtml(result.subtitle || '') + '</div>';
+
+        if (result.type === 'VARIANT') {
+            html += '<div class="mt-3 mb-2 place-row">Лежит:</div>';
+            if (!result.cells || result.cells.length === 0) {
+                html += '<div class="place-row text-danger">На складе нет: ' +
+                        'ни одной ячейки с этой оправой.</div>';
+            } else {
+                html += '<div class="list-group">';
+                result.cells.forEach(function (cell) {
+                    html += '<a href="' + escapeHtml(cell.url) + '" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">';
+                    html += '<span><span class="place-code">' + escapeHtml(cell.code) + '</span>';
+                    html += '<span class="text-muted ms-2">' + escapeHtml(cell.warehouseName || '') +
+                            (cell.suitcase ? ' · ' + escapeHtml(cell.typeLabel()) : '') + '</span></span>';
+                    html += '<span class="place-qty">' + cell.qty + ' шт.</span>';
+                    html += '</a>';
+                });
+                html += '</div>';
+            }
+            html += '<div class="mt-3 place-row">Всего на складе: <strong>' + result.totalQty + ' шт.</strong>';
+            if (result.suitcaseQty > 0) {
+                html += ' · в чемоданах и на витрине: <strong>' + result.suitcaseQty + ' шт.</strong>';
+            }
+            html += '</div>';
+        } else if (result.type === 'CELL') {
+            html += '<div class="mt-3 mb-2 place-row">В ячейке ' +
+                    '<span class="place-qty">' + result.totalQty + ' шт.</span>:</div>';
+            if (!result.items || result.items.length === 0) {
+                html += '<div class="place-row text-muted">Пусто.</div>';
+            } else {
+                html += '<div class="list-group">';
+                result.items.forEach(function (item) {
+                    html += '<a href="' + escapeHtml(item.url) + '" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">';
+                    html += '<span><span class="place-code">' + escapeHtml(item.title) + '</span>';
+                    html += '<span class="text-muted ms-2">' + escapeHtml(item.sizeLabel || '') +
+                            ' · ' + escapeHtml(item.barcode) + '</span></span>';
+                    html += '<span class="place-qty">' + item.qty + ' шт.</span>';
+                    html += '</a>';
+                });
+                html += '</div>';
+            }
+        }
+
+        if (result.url) {
+            html += '<div class="mt-3"><a class="btn btn-outline-primary btn-lg" href="' +
+                    escapeHtml(result.url) + '">Открыть карточку</a></div>';
+        }
+        html += '</div></div>';
+        resultArea.innerHTML = html;
+    }
+
+    function lookup(code) {
+        fetch('/api/scan/' + encodeURIComponent(code), { headers: { 'Accept': 'application/json' } })
+            .then(function (response) {
+                if (!response.ok) {
+                    throw new Error('HTTP ' + response.status);
+                }
+                return response.json();
+            })
+            .then(function (result) {
+                renderResult(result);
+                scanner.beep(!!result.found);
+                showMessage(result.found ? '' : (result.message || 'Код не найден.'), !!result.found);
+                scanner.focus();
+            })
+            .catch(function (err) {
+                renderResult(null);
+                showMessage('Не удалось получить ответ сервера: ' + err.message, false);
+            });
+    }
+
+    var scanner = WScanner.attach(document.getElementById('scanInput'), {
+        onScan: lookup,
+        onMessage: showMessage
+    });
+
+    function toggleCamera() {
+        var box = document.getElementById('cameraBox');
+        var btn = document.getElementById('cameraBtn');
+        if (scanner.cameraRunning) {
+            scanner.stopCamera();
+            box.innerHTML = '';
+            btn.textContent = '📷 Сканировать камерой';
+            scanner.focus();
+            return;
+        }
+        box.innerHTML = '<div id="cameraReader" class="border rounded bg-white"></div>';
+        btn.textContent = '⏹ Остановить камеру';
+        scanner.startCamera('cameraReader');
+    }
+
+    // Курсор всегда в поле ввода: клик по пустому месту не должен его терять.
+    document.addEventListener('click', function (event) {
+        if (event.target.closest('a, button, input, select, textarea')) {
+            return;
+        }
+        scanner.focus();
+    });
+
+    window.addEventListener('load', function () {
+        if (INITIAL_CODE) {
+            lookup(INITIAL_CODE);
+        }
+        scanner.focus();
+    });
+</script>
+</body>
+</html>

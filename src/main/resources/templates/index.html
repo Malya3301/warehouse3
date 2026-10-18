@@ -6,12 +6,13 @@
     <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
 </head>
 <body class="bg-light">
+<nav th:replace="~{fragments/layout :: navbar('')}"></nav>
 <div class="container py-5">
     <h1 class="mb-4 text-center">🏭 Складской учёт оправ</h1>
 
     <div class="row g-4">
-        <!-- Справочники -->
-        <div class="col-12 col-md-6">
+        <!-- Справочники: только ADMIN и MANAGER (см. SecurityConfig, /dictionaries/**) -->
+        <div class="col-12 col-md-6" th:if="${canEditCatalog}">
             <a th:href="@{/dictionaries}" class="btn btn-outline-primary btn-lg w-100 py-3">
                 📚 Справочники
                 <br>
@@ -19,8 +20,8 @@
             </a>
         </div>
 
-        <!-- Склады -->
-        <div class="col-12 col-md-6">
+        <!-- Склады: ADMIN, MANAGER, WAREHOUSE -->
+        <div class="col-12 col-md-6" th:if="${canWorkWithStock}">
             <a th:href="@{/warehouses}" class="btn btn-outline-info btn-lg w-100 py-3">
                 🏭 Склады
                 <br>
@@ -28,8 +29,8 @@
             </a>
         </div>
 
-        <!-- Приёмка товара -->
-        <div class="col-12 col-md-6">
+        <!-- Приёмка товара: только те, кто меняет остатки -->
+        <div class="col-12 col-md-6" th:if="${canChangeStock}">
             <a th:href="@{/stock/receive}" class="btn btn-success btn-lg w-100 py-3">
                 📦 Приёмка товара
                 <br>
@@ -37,17 +38,26 @@
             </a>
         </div>
 
-        <!-- Сканирование (заглушка) -->
-        <div class="col-12 col-md-6">
-            <a href="#" class="btn btn-outline-secondary btn-lg w-100 py-3 disabled">
-                🔍 Сканирование
+        <!-- Обзор склада -->
+        <div class="col-12 col-md-6" th:if="${canWorkWithStock}">
+            <a th:href="@{/stock/overview}" class="btn btn-outline-dark btn-lg w-100 py-3">
+                📦 Обзор склада
                 <br>
-                <small class="text-muted">В разработке</small>
+                <small class="text-muted">Все ячейки, фильтры, поиск, итоги</small>
+            </a>
+        </div>
+
+        <!-- Сканер: доступен всем вошедшим (см. SecurityConfig, /scan) -->
+        <div class="col-12 col-md-6">
+            <a th:href="@{/scan}" class="btn btn-outline-primary btn-lg w-100 py-3">
+                🔍 Сканер
+                <br>
+                <small class="text-muted">Найти оправу или ячейку по штрихкоду</small>
             </a>
         </div>
 
         <!-- Перемещение (заглушка) -->
-        <div class="col-12 col-md-6">
+        <div class="col-12 col-md-6" th:if="${canWorkWithStock}">
             <a href="#" class="btn btn-outline-secondary btn-lg w-100 py-3 disabled">
                 🔄 Перемещение
                 <br>
@@ -56,17 +66,40 @@
         </div>
 
         <!-- Заказы магазинов (заглушка) -->
-        <div class="col-12 col-md-6">
+        <div class="col-12 col-md-6" th:if="${canEditCatalog}">
             <a href="#" class="btn btn-outline-secondary btn-lg w-100 py-3 disabled">
                 🛒 Заказы магазинов
                 <br>
                 <small class="text-muted">В разработке</small>
             </a>
         </div>
+
+        <!-- Сверка остатков (лежит под /stock/**, доступна тем, кто работает со складом) -->
+        <div class="col-12 col-md-6" th:if="${canWorkWithStock}">
+            <a th:href="@{/stock/reconciliation}" class="btn btn-outline-warning btn-lg w-100 py-3">
+                ⚖️ Сверка остатков
+                <br>
+                <small class="text-muted">Проверка соответствия stock и movements</small>
+            </a>
+        </div>
+
+        <!--
+          Представителю доступны карточки вариантов и этикетки (/variants/**, /barcode/**),
+          но попасть на них он может со сканера (шаг 6) — отдельного обзора образцов пока нет.
+        -->
+        <div class="col-12" th:if="${isRepresentative}">
+            <div class="alert alert-info mb-0">
+                Ваши образцы и этикетки открываются по штрихкоду — воспользуйтесь страницей
+                <a th:href="@{/scan}" class="alert-link">«Сканер»</a>.
+            </div>
+        </div>
     </div>
 
     <div class="text-center mt-5">
-        <a th:href="@{/logout}" class="btn btn-outline-danger">Выйти</a>
+        <form th:action="@{/logout}" method="post" class="d-inline">
+            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+            <button type="submit" class="btn btn-outline-danger">Выйти</button>
+        </form>
     </div>
 </div>
 <script th:src="@{/js/bootstrap.bundle.min.js}"></script>

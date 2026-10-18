@@ -40,6 +40,9 @@ public class SecurityConfig {
                         // Работа со складом: кладовщик, руководитель, администратор
                         .requestMatchers("/warehouses/**", "/stock/**", "/locations/**").hasAnyRole("ADMIN", "MANAGER", "WAREHOUSE")
 
+                        // Сканер и поиск по коду: нужен и представителю (свои образцы), и первому этажу
+                        .requestMatchers("/scan", "/api/scan/**").hasAnyRole("ADMIN", "MANAGER", "WAREHOUSE", "REPRESENTATIVE")
+
                         // Просмотр карточек и картинок штрихкодов — всем, кто вошёл
                         // (в том числе представителю: ему нужны этикетки и остатки по своим образцам)
                         .requestMatchers("/barcode/**", "/variants/**", "/").authenticated()
