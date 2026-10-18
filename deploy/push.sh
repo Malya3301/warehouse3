@@ -43,6 +43,13 @@ cp -f "$JAR_PATH" ./warehouse.jar
 echo "Jar готов: $(du -h ./warehouse.jar | cut -f1)"
 
 # --- 2. Заливка файлов на сервер --------------------------------------------
+# Проверяем готовность сервера ДО заливки, чтобы не получить непонятную ошибку.
+if ! ssh "$SERVER" "command -v rsync >/dev/null 2>&1"; then
+    echo "Ошибка: на сервере $SERVER не найден rsync (нужен для заливки файлов)." >&2
+    echo "Установите его: ssh $SERVER 'apt-get update && apt-get install -y rsync'" >&2
+    exit 1
+fi
+
 echo "[$(date '+%F %T')] Заливаю файлы на $SERVER:$REMOTE_DIR"
 ssh "$SERVER" "mkdir -p '$REMOTE_DIR' '$REMOTE_DIR/deploy'"
 
@@ -57,6 +64,16 @@ rsync -av --exclude '.env' ./deploy/ "$SERVER:$REMOTE_DIR/deploy/"
 rsync -av ./.env.example "$SERVER:$REMOTE_DIR/"
 
 # --- 3. Пересборка и перезапуск на сервере -----------------------------------
+# Без .env compose упадёт с непонятной ошибкой — останавливаемся и подсказываем.
+# Проверка идёт после заливки: так на самом первом запуске .env.example уже лежит на сервере.
+if ! ssh "$SERVER" "test -f '$REMOTE_DIR/.env'"; then
+    echo "Ошибка: на сервере нет файла $REMOTE_DIR/.env — запуск контейнеров отменён." >&2
+    echo "Создайте .env из .env.example и заполните пароли:" >&2
+    echo "    ssh $SERVER 'cd $REMOTE_DIR && cp .env.example .env && chmod 600 .env && nano .env'" >&2
+    echo "Обязательны POSTGRES_PASSWORD и APP_ADMIN_PASSWORD. Затем повторите ./deploy/push.sh" >&2
+    exit 1
+fi
+
 echo "[$(date '+%F %T')] Пересобираю образ и перезапускаю контейнеры на сервере"
 ssh "$SERVER" "cd '$REMOTE_DIR' && docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build"
 

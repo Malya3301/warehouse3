@@ -93,6 +93,10 @@ psql -h 127.0.0.1 -U postgres -c "CREATE DATABASE warehouse_test;"
    `Dockerfile`, оба compose-файла, `deploy/` и `.env.example` в `/opt/warehouse` и запустит
    `docker compose up -d --build`. Тома и `.env` на сервере он не трогает.
 
+   При самом первом запуске файла `.env` на сервере ещё нет: скрипт зальёт файлы, а затем
+   остановится и попросит создать `.env` (шаг 3). После создания `.env` запустите `./deploy/push.sh`
+   ещё раз — он пересоберёт образ и поднимет контейнеры.
+
 3. На сервере создайте файл переменных окружения и заполните пароли:
 
    ```bash
@@ -163,6 +167,9 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml logs --tail=200
 ```
 
 ### Смена пароля администратора
+
+> Пароль администратора перезаписывается из `APP_ADMIN_PASSWORD` при каждом перезапуске
+> приложения, поэтому менять его нужно в `.env`, а не в интерфейсе.
 
 ```bash
 cd /opt/warehouse
