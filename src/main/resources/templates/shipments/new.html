@@ -142,6 +142,10 @@
 <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
 <script th:src="@{/js/html5-qrcode.min.js}"></script>
 <script th:src="@{/js/scanner.js}"></script>
+<script th:inline="javascript">
+    /* Сохранённая форма после ошибки (flash-атрибут). Обычно пустая. */
+    var SAVED_FORM = /*[[${shipmentForm}]]*/ {"recipient": null, "comment": null, "lines": []};
+</script>
 <script>
     /* Состояние страницы: строки выгрузки.
        line = { variantId, barcode, title, subtitle, cells: [{id, code, qty}], cellId, qty } */
@@ -185,8 +189,11 @@
     }
 
     function addVariantLine(result) {
-        /* В доступный остаток входят только обычные ячейки: чемоданы и витрина — образцы */
-        var cells = (result.cells || []).filter(function (c) { return !c.suitcase; });
+        /* В доступный остаток входят только обычные ячейки: чемоданы и витрина — образцы.
+           Имена полей — как в JSON /api/scan (record ScanCellRef): locationId, locationType. */
+        var cells = (result.cells || []).filter(function (c) {
+            return c.locationType !== 'SUITCASE' && c.locationType !== 'SHOWCASE';
+        });
         var variantId = String(result.url || '').replace('/variants/', '');
         var existing = null;
         for (var i = 0; i < lines.length; i++) {
@@ -204,7 +211,7 @@
         }
         if (cells.length === 0) {
             scanner.beep(false);
-            showMessage(result.title + ' — на складе нет ни одной штуки, отгружать нечего.', false);
+            showMessage(result.title + ' — нет в наличии на складе, отгружать нечего.', false);
             render();
             return;
         }
@@ -217,7 +224,7 @@
             title: result.title,
             subtitle: result.subtitle,
             cells: cells,
-            cellId: best.id,
+            cellId: best.locationId,
             qty: 1
         });
         scanner.beep(true);
@@ -237,13 +244,17 @@
             var cell = findCell(line);
             var available = cell ? cell.qty : 0;
             var totalAvailable = line.cells.reduce(function (s, c) { return s + c.qty; }, 0);
-            var bad = line.qty > available;
+            var noCell = !cell;
+            var bad = noCell || line.qty > available;
 
             html += '<tr class="' + (bad ? 'row-bad' : '') + '">';
             html += '<td><div class="fw-bold">' + escapeHtml(line.title) + '</div>' +
                     '<div class="text-muted small">' + escapeHtml(line.subtitle || '') +
                     ' · <span class="font-monospace">' + escapeHtml(line.barcode) + '</span></div>';
-            if (bad && totalAvailable > available) {
+            if (noCell) {
+                html += '<div class="text-danger small fw-bold mt-1">⚠️ Не выбрана ячейка списания. ' +
+                        'Выберите ячейку справа — без неё выгрузку провести нельзя.</div>';
+            } else if (bad && totalAvailable > available) {
                 /* Нужное количество есть на складе, но не в этой ячейке: предложить разбить */
                 html += '<div class="text-warning small fw-bold mt-1">⚠️ В ячейке ' + escapeHtml(cell ? cell.code : '?') +
                         ' только ' + available + ' шт., а всего на складе ' + totalAvailable +
@@ -256,8 +267,12 @@
 
             /* Выбор ячейки списания */
             html += '<td><select class="form-select cell-select" onchange="setCell(' + idx + ', this.value)">';
+            if (noCell) {
+                /* Пустой вариант: пока ячейка не выбрана, отправлять нечего */
+                html += '<option value="" selected>Выберите ячейку…</option>';
+            }
             line.cells.forEach(function (c) {
-                html += '<option value="' + c.id + '"' + (c.id === line.cellId ? ' selected' : '') + '>' +
+                html += '<option value="' + c.locationId + '"' + (c.locationId === line.cellId ? ' selected' : '') + '>' +
                         escapeHtml(c.code) + ' — ' + c.qty + ' шт.</option>';
             });
             html += '</select></td>';
@@ -281,7 +296,7 @@
 
     function findCell(line) {
         for (var i = 0; i < line.cells.length; i++) {
-            if (line.cells[i].id === line.cellId) { return line.cells[i]; }
+            if (line.cells[i].locationId === line.cellId) { return line.cells[i]; }
         }
         return null;
     }
@@ -292,7 +307,7 @@
 
         var bad = lines.some(function (l) {
             var c = findCell(l);
-            return !c || l.qty > c.qty || l.qty < 1;
+            return !c || !l.cellId || l.qty > c.qty || l.qty < 1;
         });
         var btn = document.getElementById('submitBtn');
         var hint = document.getElementById('submitHint');
@@ -300,7 +315,7 @@
         if (lines.length === 0) {
             hint.textContent = 'Отсканируйте хотя бы одну оправу';
         } else if (bad) {
-            hint.textContent = 'Нельзя провести: в выделенных строках количество больше остатка в выбранной ячейке';
+            hint.textContent = 'Нельзя провести: в выделенных строках не выбрана ячейка или количество больше остатка';
             hint.className = 'text-danger text-center mt-2 fw-bold';
         } else {
             hint.textContent = 'Всего позиций: ' + lines.length + '. Перед записью появится окно подтверждения.';
@@ -332,7 +347,36 @@
     }
 
     /* === ПОДТВЕРЖДЕНИЕ И ОТПРАВКА === */
+    /**
+     * Проверка перед окном подтверждения и отправкой: у каждой строки должна быть
+     * выбранная ячейка и количество не больше остатка. Кнопка «Провести» уже
+     * заблокирована (updateTotals), но проверяем ещё раз — защита от рассинхрона.
+     */
+    function validateLines(showError) {
+        for (var i = 0; i < lines.length; i++) {
+            var l = lines[i];
+            var c = findCell(l);
+            if (!c || !l.cellId) {
+                if (showError) { showMessage('Строка «' + l.title + '»: не выбрана ячейка списания.', false); }
+                return false;
+            }
+            if (l.qty < 1 || l.qty > c.qty) {
+                if (showError) {
+                    showMessage('Строка «' + l.title + '»: в ячейке ' + c.code + ' только ' + c.qty +
+                            ' шт., а указано ' + l.qty + '.', false);
+                }
+                return false;
+            }
+        }
+        return lines.length > 0;
+    }
+
     function openConfirm() {
+        if (!validateLines(true)) {
+            render();
+            scanner.focus();
+            return;
+        }
         var body = document.getElementById('confirmBody');
         var html = '';
         var total = 0;
@@ -351,11 +395,18 @@
     }
 
     function submitShipment() {
+        if (!validateLines(true)) {
+            confirmModal.hide();
+            render();
+            scanner.focus();
+            return;
+        }
         var hidden = document.getElementById('hiddenLines');
         var html = '';
         lines.forEach(function (l, idx) {
             html += '<input type="hidden" name="lines[' + idx + '].variantId" value="' + l.variantId + '">' +
                     '<input type="hidden" name="lines[' + idx + '].locationId" value="' + l.cellId + '">' +
+                    '<input type="hidden" name="lines[' + idx + '].barcode" value="' + escapeHtml(l.barcode) + '">' +
                     '<input type="hidden" name="lines[' + idx + '].qty" value="' + l.qty + '">';
         });
         hidden.innerHTML = html;
@@ -394,9 +445,51 @@
 
     window.addEventListener('load', function () {
         confirmModal = new bootstrap.Modal(document.getElementById('confirmModal'));
+        restoreSavedForm();
         render();
         scanner.focus();
     });
+
+    /* === ВОССТАНОВЛЕНИЕ ПОСЛЕ ОШИБКИ ФОРМЫ ===
+       Если сервер вернул нас сюда с сохранённой формой (flash), восстанавливаем
+       «Кому»/«Комментарий» и строки: по штрихкоду заново спрашиваем /api/scan —
+       остатки и список ячеек всегда свежие. */
+    function restoreSavedForm() {
+        if (!SAVED_FORM) { return; }
+        if (SAVED_FORM.recipient) { document.getElementById('recipient').value = SAVED_FORM.recipient; }
+        if (SAVED_FORM.comment) { document.getElementById('comment').value = SAVED_FORM.comment; }
+        (SAVED_FORM.lines || []).forEach(function (saved) {
+            if (!saved.barcode) { return; }
+            fetch('/api/scan/' + encodeURIComponent(saved.barcode), { headers: { 'Accept': 'application/json' } })
+                .then(function (r) { return r.json(); })
+                .then(function (result) {
+                    if (!result.found || result.type !== 'VARIANT') { return; }
+                    /* Строку создаём напрямую (не addVariantLine): одна сохранённая строка —
+                       одна восстановленная, даже если тот же вариант встречался дважды
+                       с разными ячейками. */
+                    var cells = (result.cells || []).filter(function (c) {
+                        return c.locationType !== 'SUITCASE' && c.locationType !== 'SHOWCASE';
+                    });
+                    if (cells.length === 0) { return; }
+                    var best = cells[0];
+                    cells.forEach(function (c) { if (c.qty > best.qty) { best = c; } });
+                    var savedCell = parseInt(saved.locationId, 10);
+                    var savedQty = parseInt(saved.qty, 10);
+                    lines.push({
+                        variantId: String(result.url || '').replace('/variants/', ''),
+                        barcode: result.barcode,
+                        title: result.title,
+                        subtitle: result.subtitle,
+                        cells: cells,
+                        cellId: (savedCell && cells.some(function (c) { return c.locationId === savedCell; }))
+                                ? savedCell : best.locationId,
+                        qty: savedQty > 0 ? savedQty : 1
+                    });
+                    render();
+                })
+                .catch(function () { /* строку не восстановили — остальные не мешаем */ });
+        });
+    }
 </script>
 </body>
 </html>

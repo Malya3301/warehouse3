@@ -9,6 +9,10 @@ import java.util.List;
  *
  * Клиент присылает только идентификаторы и количество: остатки, правила ячейки
  * и существование вариантов сервер проверяет сам (StockService.shipStock).
+ *
+ * Идентификаторы намеренно String: битый клиент (например, «undefined» после сбоя JS)
+ * не должен ронять привязку параметров в белую страницу 400 — контроллер парсит их сам
+ * и возвращает понятное сообщение на странице выгрузки с сохранёнными данными.
  */
 public class ShipmentForm {
 
@@ -17,14 +21,18 @@ public class ShipmentForm {
     private List<Line> lines = new ArrayList<>();
 
     public static class Line {
-        private Long variantId;
-        private Long locationId;
+        private String variantId;
+        private String locationId;
+        /** Штрихкод — для восстановления строки на странице после ошибки формы. */
+        private String barcode;
         private int qty;
 
-        public Long getVariantId() { return variantId; }
-        public void setVariantId(Long variantId) { this.variantId = variantId; }
-        public Long getLocationId() { return locationId; }
-        public void setLocationId(Long locationId) { this.locationId = locationId; }
+        public String getVariantId() { return variantId; }
+        public void setVariantId(String variantId) { this.variantId = variantId; }
+        public String getLocationId() { return locationId; }
+        public void setLocationId(String locationId) { this.locationId = locationId; }
+        public String getBarcode() { return barcode; }
+        public void setBarcode(String barcode) { this.barcode = barcode; }
         public int getQty() { return qty; }
         public void setQty(int qty) { this.qty = qty; }
     }

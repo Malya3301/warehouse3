@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.time.Instant;
@@ -66,7 +67,10 @@ public class ShipmentController {
                 Breadcrumb.of("/", "Главная"),
                 Breadcrumb.of("/shipments", "Выгрузки"),
                 Breadcrumb.current("Новая выгрузка")));
-        modelMap.addAttribute("shipmentForm", new ShipmentForm());
+        // После ошибки формы во flash лежит сохранённая форма — не затираем её пустой.
+        if (!modelMap.containsAttribute("shipmentForm")) {
+            modelMap.addAttribute("shipmentForm", new ShipmentForm());
+        }
         return "shipments/new";
     }
 
@@ -81,15 +85,23 @@ public class ShipmentController {
             List<StockService.ShipmentLine> lines = new ArrayList<>();
             if (form.getLines() != null) {
                 for (ShipmentForm.Line line : form.getLines()) {
-                    if (line.getVariantId() == null || line.getLocationId() == null) {
+                    if (isBlank(line.getVariantId()) || isBlank(line.getLocationId())) {
                         continue;
                     }
-                    Variant variant = variantRepository.findById(line.getVariantId())
+                    Long variantId = parseId(line.getVariantId());
+                    Long locationId = parseId(line.getLocationId());
+                    if (variantId == null || locationId == null) {
+                        throw new IllegalArgumentException(
+                                "Строка выгрузки повреждена: неверный номер товара или ячейки («" +
+                                line.getVariantId() + "» / «" + line.getLocationId() + "»). " +
+                                "Обновите страницу и отсканируйте товар заново.");
+                    }
+                    Variant variant = variantRepository.findById(variantId)
                             .orElseThrow(() -> new IllegalArgumentException(
-                                    "Вариант не найден (id " + line.getVariantId() + "). Обновите страницу и отсканируйте товар заново."));
-                    Location location = locationRepository.findById(line.getLocationId())
+                                    "Вариант не найден (id " + variantId + "). Обновите страницу и отсканируйте товар заново."));
+                    Location location = locationRepository.findById(locationId)
                             .orElseThrow(() -> new IllegalArgumentException(
-                                    "Ячейка не найдена (id " + line.getLocationId() + "). Обновите страницу и отсканируйте товар заново."));
+                                    "Ячейка не найдена (id " + locationId + "). Обновите страницу и отсканируйте товар заново."));
                     lines.add(new StockService.ShipmentLine(variant, location, line.getQty()));
                 }
             }
@@ -104,6 +116,8 @@ public class ShipmentController {
         } catch (RuntimeException e) {
             log.warn("Выгрузка отклонена: {}", e.getMessage());
             redirectAttributes.addFlashAttribute("error", "Выгрузка не проведена: " + e.getMessage());
+            // Введённые данные сохраняются: страница восстановит строки и «Кому»/«Комментарий».
+            redirectAttributes.addFlashAttribute("shipmentForm", form);
             return "redirect:/shipments/new";
         }
     }
@@ -245,6 +259,25 @@ public class ShipmentController {
         }
     }
 
+    /**
+     * Ошибки привязки формы (например, нечисловое количество) не должны отдавать белую
+     * страницу 400: возвращаем кладовщика на страницу выгрузки с понятным сообщением.
+     * Идентификаторы специально String (ShipmentForm), поэтому «undefined» сюда не попадает —
+     * он обрабатывается в createShipment как обычная ошибка строки.
+     */
+    @ExceptionHandler(org.springframework.validation.BindException.class)
+    public String handleBindException(org.springframework.validation.BindException e,
+                                      RedirectAttributes redirectAttributes) {
+        String field = e.getFieldError() != null ? e.getFieldError().getField() : "форма";
+        log.warn("Форма выгрузки отклонена при привязке: {}", e.getMessage());
+        redirectAttributes.addFlashAttribute("error",
+                "Выгрузка не проведена: неверно заполнено поле «" + field + "». Проверьте значения и попробуйте ещё раз.");
+        if (e.getTarget() instanceof ShipmentForm failedForm) {
+            redirectAttributes.addFlashAttribute("shipmentForm", failedForm);
+        }
+        return "redirect:/shipments/new";
+    }
+
     private AppUser currentUser() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         return appUserRepository.findByUsername(auth.getName())
@@ -254,5 +287,21 @@ public class ShipmentController {
     private String displayName(AppUser user) {
         return user.getFullName() != null && !user.getFullName().isBlank()
                 ? user.getFullName() : user.getUsername();
+    }
+
+    /** Идентификаторы приходят строками: «undefined»/мусор не должны ронять привязку в 400. */
+    private Long parseId(String value) {
+        if (isBlank(value)) {
+            return null;
+        }
+        try {
+            return Long.parseLong(value.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 }
