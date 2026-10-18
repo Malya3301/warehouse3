@@ -1,0 +1,14 @@
+# Переопределение для сборки образа приложения (используется локально и в deploy/push.sh).
+# Сам docker-compose.yml остаётся конфигурацией «на готовых образах» и без этого
+# файла валиден сам по себе: docker compose -f docker-compose.yml config.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # По умолчанию — скопированный в корень jar (см. deploy/push.sh и README).
+        JAR_FILE: ${JAR_FILE:-warehouse.jar}

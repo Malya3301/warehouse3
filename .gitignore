@@ -32,3 +32,16 @@ build/
 ### VS Code ###
 .vscode/
 .aider*
+
+### Развёртывание (Docker) ###
+# Реальные переменные окружения на бою (образец — .env.example)
+.env
+# jar, который deploy/push.sh кладёт в корень для сборки образа
+/warehouse.jar
+# Каталог с резервными копиями БД (создаётся deploy/backup.sh)
+backups/
+# Том загружаемых файлов при локальном запуске
+uploads/
+# Логи
+*.log
+logs/

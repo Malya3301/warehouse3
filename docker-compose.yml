@@ -1,0 +1,92 @@
+# Прод-конфигурация сервера: используются ГОТОВЫЕ образы (image), сборки нет.
+# Образ приложения собирается отдельным файлом docker-compose.build.yml
+# (см. deploy/push.sh: он передаёт оба файла и флаг --build).
+#
+# Запуск на сервере:  docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+# Переменные окружения — в /opt/warehouse/.env (образец: .env.example).
+#
+# Проверка конфигурации: docker compose config (читает .env из текущего каталога).
+# Без заполненного .env команда намеренно завершится ошибкой: пустой пароль БД недопустим.
+
+name: warehouse
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-warehouse}
+      POSTGRES_USER: ${POSTGRES_USER:-warehouse}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
+      TZ: ${TZ:-Europe/Moscow}
+      PGTZ: ${TZ:-Europe/Moscow}
+    # Настройки под скромный сервер (2 vCPU / 2 ГБ RAM, лимит контейнера 384 МБ).
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - max_connections=30
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - effective_cache_size=512MB
+      - -c
+      - wal_compression=on
+      - -c
+      - log_min_duration_statement=1000
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Порт БД наружу НЕ публикуется: доступен только сервису app внутри сети compose.
+    mem_limit: 384m
+    shm_size: 128mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  app:
+    image: ${APP_IMAGE:-warehouse-app:latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      TZ: ${TZ:-Europe/Moscow}
+      # Память JVM: при лимите контейнера 768 МБ это ≈460 МБ кучи.
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -Xss512k}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-warehouse}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-warehouse}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
+      # Пароль администратора: обязателен в prod, приложение без него не стартует.
+      APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-}
+      # Остальные роли создаются только если пароль явно задан (иначе пропускаются).
+      APP_MANAGER_PASSWORD: ${APP_MANAGER_PASSWORD:-}
+      APP_WAREHOUSE_PASSWORD: ${APP_WAREHOUSE_PASSWORD:-}
+      APP_REPRESENTATIVE_PASSWORD: ${APP_REPRESENTATIVE_PASSWORD:-}
+    # Наружу отдаём только через nginx на 127.0.0.1:8080.
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    volumes:
+      # Том под будущие загружаемые файлы (фото моделей и т. п.).
+      - uploads:/app/uploads
+    mem_limit: 768m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  pgdata:
+  uploads:

@@ -1,0 +1,36 @@
+# Контекст сборки образа приложения. Внутри нужен ТОЛЬКО готовый jar (warehouse.jar в корне),
+# Dockerfile и docker-compose*.yml — всё остальное исключаем, чтобы контекст был крошечным.
+
+.git
+.gitignore
+.gitattributes
+.idea
+*.iml
+.mvn
+mvnw
+mvnw.cmd
+.aider*
+.vscode
+
+# Исходники и результаты сборки: jar приходит отдельным файлом (см. deploy/push.sh).
+src
+pom.xml
+target
+
+# Секреты и данные, которых в образе быть не должно.
+.env
+backups
+uploads
+*.log
+
+# Отчёты, документация и служебные файлы проекта.
+*.md
+HELP.md
+.agents
+.codex
+.aws
+
+# Сам контекст сборки: файлы развёртывания не нужны внутри образа.
+docker-compose*.yml
+.dockerignore
+deploy
