@@ -34,4 +34,5 @@ public class Variant {
 
     @Column(name = "is_archived", nullable = false)
     private boolean archived = false;
+
 }

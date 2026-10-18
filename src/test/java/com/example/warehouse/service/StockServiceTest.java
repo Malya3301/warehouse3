@@ -1,0 +1,227 @@
+package com.example.warehouse.service;
+
+import com.example.warehouse.catalog.*;
+import com.example.warehouse.catalog.repository.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest
+@Transactional
+class StockServiceTest {
+
+    @Autowired
+    private StockService stockService;
+
+    @Autowired
+    private StockRepository stockRepository;
+
+    @Autowired
+    private MovementRepository movementRepository;
+
+    @Autowired
+    private OperationRepository operationRepository;
+
+    @Autowired
+    private WarehouseRepository warehouseRepository;
+
+    @Autowired
+    private LocationRepository locationRepository;
+
+    @Autowired
+    private BrandRepository brandRepository;
+
+    @Autowired
+    private ColorRepository colorRepository;
+
+    @Autowired
+    private FrameModelRepository frameModelRepository;
+
+    @Autowired
+    private VariantRepository variantRepository;
+
+    @Autowired
+    private AppUserRepository appUserRepository;
+
+    private AppUser testUser;
+    private Warehouse testWarehouse;
+    private Location cell1;
+    private Location cell2;
+    private Variant variantModelA;
+    private Variant variantModelA2;
+    private Variant variantModelB;
+
+    @BeforeEach
+    void setUp() {
+        testUser = appUserRepository.findByUsername("admin").orElseGet(() -> {
+            AppUser u = new AppUser();
+            u.setUsername("test_admin_" + UUID.randomUUID());
+            u.setPassword("hash");
+            u.setRole("ADMIN");
+            return appUserRepository.save(u);
+        });
+
+        testWarehouse = new Warehouse();
+        testWarehouse.setName("Test Warehouse " + UUID.randomUUID());
+        testWarehouse.setType("WAREHOUSE");
+        testWarehouse = warehouseRepository.save(testWarehouse);
+
+        cell1 = new Location();
+        cell1.setWarehouse(testWarehouse);
+        cell1.setCode("T-1-1-" + UUID.randomUUID().toString().substring(0, 5));
+        cell1.setRackCode("T");
+        cell1.setShelfNumber(1);
+        cell1.setCellNumber(1);
+        cell1.setType("SHELF");
+        cell1.setBarcode(String.valueOf(System.currentTimeMillis() + 1));
+        cell1 = locationRepository.save(cell1);
+
+        cell2 = new Location();
+        cell2.setWarehouse(testWarehouse);
+        cell2.setCode("T-1-2-" + UUID.randomUUID().toString().substring(0, 5));
+        cell2.setRackCode("T");
+        cell2.setShelfNumber(1);
+        cell2.setCellNumber(2);
+        cell2.setType("SHELF");
+        cell2.setBarcode(String.valueOf(System.currentTimeMillis() + 2));
+        cell2 = locationRepository.save(cell2);
+
+        Brand brand = new Brand();
+        brand.setName("Brand " + UUID.randomUUID());
+        brand = brandRepository.save(brand);
+
+        Color color1 = new Color();
+        color1.setCode("TC1-" + UUID.randomUUID().toString().substring(0, 5));
+        color1.setName("Test Color 1");
+        color1 = colorRepository.save(color1);
+
+        Color color2 = new Color();
+        color2.setCode("TC2-" + UUID.randomUUID().toString().substring(0, 5));
+        color2.setName("Test Color 2");
+        color2 = colorRepository.save(color2);
+
+        FrameModel modelA = new FrameModel();
+        modelA.setBrand(brand);
+        modelA.setCode("MA-" + UUID.randomUUID().toString().substring(0, 5));
+        modelA = frameModelRepository.save(modelA);
+
+        FrameModel modelB = new FrameModel();
+        modelB.setBrand(brand);
+        modelB.setCode("MB-" + UUID.randomUUID().toString().substring(0, 5));
+        modelB = frameModelRepository.save(modelB);
+
+        variantModelA = new Variant();
+        variantModelA.setFrameModel(modelA);
+        variantModelA.setColor(color1);
+        variantModelA.setSizeLens(50);
+        variantModelA.setSizeBridge(18);
+        variantModelA.setSizeTemple(140);
+        variantModelA.setBarcode("10" + System.currentTimeMillis() % 1000000);
+        variantModelA = variantRepository.save(variantModelA);
+
+        variantModelA2 = new Variant();
+        variantModelA2.setFrameModel(modelA);
+        variantModelA2.setColor(color2);
+        variantModelA2.setSizeLens(52);
+        variantModelA2.setSizeBridge(18);
+        variantModelA2.setSizeTemple(140);
+        variantModelA2.setBarcode("11" + (System.currentTimeMillis() + 1) % 1000000);
+        variantModelA2 = variantRepository.save(variantModelA2);
+
+        variantModelB = new Variant();
+        variantModelB.setFrameModel(modelB);
+        variantModelB.setColor(color1);
+        variantModelB.setSizeLens(55);
+        variantModelB.setSizeBridge(18);
+        variantModelB.setSizeTemple(145);
+        variantModelB.setBarcode("12" + (System.currentTimeMillis() + 2) % 1000000);
+        variantModelB = variantRepository.save(variantModelB);
+    }
+
+    @Test
+    void testReceiveStockSuccess() {
+        stockService.receiveStock(variantModelA, cell1, 10, testUser, "Первичный приход");
+
+        Stock stock = stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).orElseThrow();
+        assertEquals(10, stock.getQty());
+
+        List<Movement> movements = movementRepository.findByLocationIdOrderByOperationCreatedAtDesc(cell1.getId());
+        assertEquals(1, movements.size());
+        assertEquals(10, movements.get(0).getDelta());
+    }
+
+    @Test
+    void testDisallowSecondModelInSameCell() {
+        stockService.receiveStock(variantModelA, cell1, 5, testUser, "Приём модели А");
+
+        // Попытка принять модель B в ту же ячейку должна выбросить IllegalStateException
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> {
+            stockService.receiveStock(variantModelB, cell1, 3, testUser, "Приём модели B");
+        });
+        assertTrue(ex.getMessage().contains("уже находится другая модель"));
+
+        // В то же время второй вариант ТОЙ ЖЕ модели А должен успешно приниматься в ячейку
+        assertDoesNotThrow(() -> {
+            stockService.receiveStock(variantModelA2, cell1, 4, testUser, "Приём второго варианта модели А");
+        });
+
+        Stock stockA1 = stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).orElseThrow();
+        Stock stockA2 = stockRepository.findByVariantIdAndLocationId(variantModelA2.getId(), cell1.getId()).orElseThrow();
+        assertEquals(5, stockA1.getQty());
+        assertEquals(4, stockA2.getQty());
+    }
+
+    @Test
+    void testNegativeStockRejection() {
+        stockService.receiveStock(variantModelA, cell1, 5, testUser, "Приём");
+
+        // Списание больше чем есть должно выбросить исключение и не создать отрицательный остаток
+        assertThrows(IllegalStateException.class, () -> {
+            stockService.adjustStock(variantModelA, cell1, -10, "Корректировка недостачи", testUser, "Ошибка");
+        });
+
+        Stock stock = stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).orElseThrow();
+        assertEquals(5, stock.getQty());
+    }
+
+    @Test
+    void testReverseOperation() {
+        Operation receiptOp = stockService.receiveStock(variantModelA, cell1, 8, testUser, "Приём для отмены");
+        assertEquals(8, stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).get().getQty());
+
+        Operation reverseOp = stockService.reverseOperation(receiptOp.getId(), testUser, "Отмена приёма");
+        assertNotNull(reverseOp);
+        assertEquals("REVERSE", reverseOp.getType());
+        assertEquals(receiptOp.getId(), reverseOp.getReverses().getId());
+
+        Stock stockAfterReverse = stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).orElseThrow();
+        assertEquals(0, stockAfterReverse.getQty());
+
+        // Повторная отмена должна быть запрещена
+        assertThrows(IllegalStateException.class, () -> {
+            stockService.reverseOperation(receiptOp.getId(), testUser, "Повторная отмена");
+        });
+    }
+
+    @Test
+    void testClearCellCreatesOperationAndZeroesStock() {
+        stockService.receiveStock(variantModelA, cell1, 7, testUser, "Приём");
+        stockService.receiveStock(variantModelA2, cell1, 3, testUser, "Приём 2");
+
+        Operation clearOp = stockService.clearCell(cell1, testUser, "Полная очистка ячейки");
+        assertEquals("CLEAR_CELL", clearOp.getType());
+
+        assertEquals(0, stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).get().getQty());
+        assertEquals(0, stockRepository.findByVariantIdAndLocationId(variantModelA2.getId(), cell1.getId()).get().getQty());
+
+        List<Movement> cellMovements = movementRepository.findByOperationId(clearOp.getId());
+        assertEquals(2, cellMovements.size());
+    }
+}

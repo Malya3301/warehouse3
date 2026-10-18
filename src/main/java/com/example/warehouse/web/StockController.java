@@ -1,8 +1,13 @@
 package com.example.warehouse.web;
 
+import com.example.warehouse.catalog.repository.StockReconciliationProjection;
+import com.example.warehouse.web.dto.ReconciliationRowDto;
+import java.util.ArrayList;
+
 import com.example.warehouse.catalog.*;
 import com.example.warehouse.catalog.repository.*;
 import com.example.warehouse.service.StockService;
+import com.example.warehouse.web.dto.Breadcrumb;
 import com.example.warehouse.web.dto.CellInfo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,6 +41,9 @@ public class StockController {
         modelMap.addAttribute("brands", brandRepository.findByArchivedFalseOrderByName());
         modelMap.addAttribute("colors", colorRepository.findByArchivedFalseOrderByName());
         modelMap.addAttribute("warehouses", warehouseRepository.findAllByOrderByName());
+        modelMap.addAttribute("breadcrumbs", List.of(
+                Breadcrumb.of("/", "Главная"),
+                Breadcrumb.current("Приёмка на склад")));
         return "stock/receive";
     }
 
@@ -223,14 +231,41 @@ public class StockController {
         return Map.of();
     }
 
+    /**
+     * Печать этикеток после приёмки. Штрихкод — картинка (/barcode/{code}.png),
+     * размер этикетки выбирается (40x30 или 30x20 мм), см. variants/print-labels.html.
+     */
     @GetMapping("/print-labels")
     public String showPrintLabels(@RequestParam String barcode,
                                   @RequestParam String label,
                                   @RequestParam int qty,
+                                  @RequestParam(defaultValue = "40x30") String size,
                                   ModelMap modelMap) {
         modelMap.addAttribute("barcode", barcode);
         modelMap.addAttribute("label", label);
-        modelMap.addAttribute("qty", qty);
+        modelMap.addAttribute("breadcrumbs", List.of(
+                Breadcrumb.of("/", "Главная"),
+                Breadcrumb.current("Печать этикеток")));
+        modelMap.addAttribute("qty", Math.min(Math.max(qty, 1), 500));
+        modelMap.addAttribute("labelSize", "30x20".equals(size) ? "30x20" : "40x30");
         return "stock/print-labels";
+    }
+
+    @GetMapping("/reconciliation")
+    public String showReconciliation(ModelMap modelMap) {
+        modelMap.addAttribute("breadcrumbs", List.of(
+                Breadcrumb.of("/", "Главная"),
+                Breadcrumb.current("Сверка остатков")));
+        List<StockReconciliationProjection> discrepancies = stockService.checkDiscrepancies();
+        List<ReconciliationRowDto> rows = new ArrayList<>();
+        for (StockReconciliationProjection p : discrepancies) {
+            Variant v = p.getVariantId() != null ? variantRepository.findById(p.getVariantId()).orElse(null) : null;
+            Location l = p.getLocationId() != null ? locationRepository.findById(p.getLocationId()).orElse(null) : null;
+            int stockQty = p.getStockQty() != null ? p.getStockQty() : 0;
+            int movementsSum = p.getMovementsSum() != null ? p.getMovementsSum() : 0;
+            rows.add(new ReconciliationRowDto(v, l, stockQty, movementsSum, stockQty - movementsSum));
+        }
+        modelMap.addAttribute("discrepancies", rows);
+        return "stock/reconciliation";
     }
 }

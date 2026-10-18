@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="'Ячейка ' + ${location.code}">Ячейка</title>
+    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+</head>
+<body class="bg-light">
+<nav th:replace="~{fragments/layout :: navbar('')}"></nav>
+
+<div class="container py-4">
+<div th:replace="~{fragments/layout :: messages}"></div>
+<nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <div>
+            <h1 class="mb-1">
+                Ячейка <span th:text="${location.code}">A-1-1</span>
+                <span class="badge bg-secondary align-middle"
+                      th:text="${location.type == 'SUITCASE' ? 'Чемодан' : (location.type == 'SHOWCASE' ? 'Витрина' : 'Полка')}">Полка</span>
+            </h1>
+            <div>
+                <a th:href="@{/warehouses/{id}(id=${warehouse.id})}" class="text-decoration-none"
+                   th:text="'← ' + ${warehouse.name}">← Склад</a>
+                <span class="text-muted mx-1">·</span>
+                <a th:href="@{/stock/overview(tab='stock')}" class="text-decoration-none">Обзор склада</a>
+            </div>
+        </div>
+        <div class="text-end">
+            <div class="text-muted small">Всего в ячейке</div>
+            <div class="fs-3 fw-bold" th:text="${totalQty} + ' шт.'">0 шт.</div>
+        </div>
+    </div>
+
+    <div class="alert alert-info py-2" th:if="${location.rackCode != null}">
+        Стеллаж <strong th:text="${location.rackCode}">A</strong>,
+        полка <strong th:text="${location.shelfNumber}">1</strong>,
+        ячейка <strong th:text="${location.cellNumber}">1</strong>.
+        Штрихкод ячейки: <span class="badge bg-dark" th:text="${location.barcode}">2000001</span>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header fw-bold">Содержимое</div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th>Бренд</th>
+                    <th>Модель</th>
+                    <th>Цвет</th>
+                    <th>Размер</th>
+                    <th>Штрихкод</th>
+                    <th class="text-end">Количество</th>
+                    <th class="text-end">Действие</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="s : ${stocks}">
+                    <td th:text="${s.variant.frameModel.brand.name}">aaa</td>
+                    <td th:text="${s.variant.frameModel.code}">020</td>
+                    <td th:text="${s.variant.color.name}">Чёрный</td>
+                    <td th:text="${s.variant.sizeLens} + '-' + ${s.variant.sizeBridge} + '-' + ${s.variant.sizeTemple}">52-18-145</td>
+                    <td><span class="badge bg-dark" th:text="${s.variant.barcode}">1000001</span></td>
+                    <td class="text-end fw-bold" th:text="${s.qty}">0</td>
+                    <td class="text-end">
+                        <a th:href="@{/variants/{id}(id=${s.variant.id})}" class="btn btn-sm btn-outline-primary">Карточка</a>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(stocks)}">
+                    <td colspan="7" class="text-center text-muted py-4">
+                        Ячейка пуста.
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-header fw-bold">Последние движения (до 20)</div>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover mb-0 align-middle">
+                <thead class="table-light">
+                <tr>
+                    <th>Дата</th>
+                    <th>Операция</th>
+                    <th>Вариант</th>
+                    <th>Пользователь</th>
+                    <th class="text-end">Изменение</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="m : ${lastMovements}">
+                    <td th:text="${#temporals.format(m.operation.createdAt, 'dd.MM.yyyy HH:mm')}">01.01.2026 10:00</td>
+                    <td><span class="badge bg-dark" th:text="${m.operation.type}">RECEIPT</span></td>
+                    <td th:text="${m.variant.frameModel.brand.name} + ' ' + ${m.variant.frameModel.code} + ' ' + ${m.variant.color.name}">—</td>
+                    <td th:text="${m.operation.user.username}">admin</td>
+                    <td class="text-end fw-bold font-monospace"
+                        th:classappend="${m.delta > 0} ? ' text-success' : ' text-danger'"
+                        th:text="${m.delta > 0 ? '+' + m.delta : m.delta}">+1</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(lastMovements)}">
+                    <td colspan="5" class="text-center text-muted py-3">Движений по этой ячейке нет</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+</body>
+</html>

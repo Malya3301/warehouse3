@@ -17,4 +17,5 @@ public interface OperationRepository extends JpaRepository<Operation, Long> {
     // Получить операции, которые затрагивают конкретную локацию
     @Query("SELECT DISTINCT m.operation FROM Movement m WHERE m.location.id = :locationId ORDER BY m.operation.createdAt DESC")
     List<Operation> findByLocationIdOrderByCreatedAtDesc(@Param("locationId") Long locationId);
+    boolean existsByReversesId(Long operationId);
 }

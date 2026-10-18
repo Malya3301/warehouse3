@@ -32,9 +32,4 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
             @Param("rackCode") String rackCode,
             @Param("shelfNumber") Integer shelfNumber);
 
-    @Query("SELECT l FROM Location l LEFT JOIN Stock s ON l.id = s.location.id " +
-            "WHERE l.warehouse.id = :warehouseId AND l.type = 'SHELF' " +
-            "AND l.archived = false AND s.id IS NULL " +
-            "ORDER BY l.rackCode, l.shelfNumber, l.cellNumber")
-    List<Location> findEmptyCellsByWarehouse(@Param("warehouseId") Long warehouseId);
 }

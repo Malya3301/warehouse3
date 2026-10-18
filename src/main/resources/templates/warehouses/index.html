@@ -6,7 +6,10 @@
     <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
 </head>
 <body class="bg-light">
+<nav th:replace="~{fragments/layout :: navbar('')}"></nav>
 <div class="container py-4">
+<div th:replace="~{fragments/layout :: messages}"></div>
+<nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
     <div class="d-flex justify-content-between align-items-center mb-4">
         <h1>Склады</h1>
         <a th:href="@{/}" class="btn btn-outline-secondary">← На главную</a>

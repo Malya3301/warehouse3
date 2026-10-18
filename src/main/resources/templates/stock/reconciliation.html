@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Сверка остатков</title>
+    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+</head>
+<body class="bg-light">
+<nav th:replace="~{fragments/layout :: navbar('')}"></nav>
+<div class="container py-4">
+<div th:replace="~{fragments/layout :: messages}"></div>
+<nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>⚖️ Сверка остатков (Stock vs Movements)</h2>
+        <a th:href="@{/}" class="btn btn-outline-secondary">← На главную</a>
+    </div>
+
+    <div class="alert alert-info">
+        Сверка сравнивает текущий остаток в таблице <code>stock</code> с контрольной суммой всех движений в таблице <code>movements</code>.
+        В штатном режиме список расхождений должен быть пуст.
+    </div>
+
+    <div th:if="${#lists.isEmpty(discrepancies)}" class="card text-center p-5 border-success">
+        <div class="card-body">
+            <h4 class="text-success">✅ Расхождений не обнаружено!</h4>
+            <p class="text-muted mb-0">Все остатки в таблице <code>stock</code> полностью соответствуют журналу движений <code>movements</code>.</p>
+        </div>
+    </div>
+
+    <div th:unless="${#lists.isEmpty(discrepancies)}" class="card border-danger shadow-sm">
+        <div class="card-header bg-danger text-white d-flex justify-content-between align-items-center">
+            <span>Обнаружены расхождения: <strong th:text="${#lists.size(discrepancies)}"></strong></span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th>Ячейка</th>
+                    <th>Модель / Вариант</th>
+                    <th>Штрихкод</th>
+                    <th class="text-end">Остаток в stock</th>
+                    <th class="text-end">Сумма в movements</th>
+                    <th class="text-end">Разница</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="row : ${discrepancies}">
+                    <td>
+                        <span class="badge bg-secondary" th:text="${row.location != null ? row.location.code : 'Не указана'}">A-1-1</span>
+                    </td>
+                    <td>
+                        <strong th:text="${row.variant != null ? row.variant.frameModel.brand.name + ' ' + row.variant.frameModel.code : 'Неизвестный вариант'}">Brand Model</strong>
+                        <span class="text-muted" th:text="${row.variant != null ? ' (' + row.variant.color.name + ')' : ''}"></span>
+                    </td>
+                    <td>
+                        <code th:text="${row.variant != null ? row.variant.barcode : '—'}">1000000</code>
+                    </td>
+                    <td class="text-end font-monospace" th:text="${row.stockQty}">0</td>
+                    <td class="text-end font-monospace" th:text="${row.movementsSum}">10</td>
+                    <td class="text-end font-monospace text-danger fw-bold" th:text="${row.discrepancy > 0 ? '+' + row.discrepancy : row.discrepancy}">-10</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+</body>
+</html>

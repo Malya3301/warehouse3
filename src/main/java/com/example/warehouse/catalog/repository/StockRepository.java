@@ -17,16 +17,6 @@ public interface StockRepository extends JpaRepository<Stock, Long> {
     @Query("SELECT s FROM Stock s JOIN s.location l WHERE s.variant.id = :variantId AND l.type != 'SUITCASE' AND s.qty > 0 ORDER BY l.code")
     List<Stock> findAvailableByVariantId(@Param("variantId") Long variantId);
 
-    @Query("SELECT COALESCE(SUM(s.qty), 0) FROM Stock s WHERE s.variant.id = :variantId")
-    int sumTotalQtyByVariantId(@Param("variantId") Long variantId);
-
-    @Modifying
-    @Transactional
-    void deleteByLocationId(Long locationId);
-
-    @Query("SELECT COALESCE(SUM(s.qty), 0) FROM Stock s JOIN s.location l WHERE s.variant.id = :variantId AND l.type != 'SUITCASE'")
-    int sumAvailableQtyByVariantId(@Param("variantId") Long variantId);
-
     @Modifying
     @Query(value = """
         INSERT INTO stock (variant_id, location_id, qty) 
@@ -36,6 +26,31 @@ public interface StockRepository extends JpaRepository<Stock, Long> {
         """, nativeQuery = true)
     void upsertQty(@Param("variantId") Long variantId, @Param("locationId") Long locationId, @Param("delta") int delta);
 
+    @Query("SELECT COALESCE(SUM(s.qty), 0) FROM Stock s WHERE s.variant.id = :variantId")
+    int sumQtyByVariantId(@Param("variantId") Long variantId);
+
+    @Query("SELECT COALESCE(SUM(s.qty), 0) FROM Stock s WHERE s.location.id = :locationId")
+    int sumQtyByLocationId(@Param("locationId") Long locationId);
+
     @Query("SELECT s FROM Stock s WHERE s.qty > 0")
     List<Stock> findAllWithPositiveQty();
+
+    @Query("SELECT s FROM Stock s WHERE s.location.id = :locationId AND s.qty > 0")
+    List<Stock> findPositiveByLocationId(@Param("locationId") Long locationId);
+
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE Stock s SET s.qty = s.qty + :delta WHERE s.variant.id = :variantId AND s.location.id = :locationId AND (s.qty + :delta) >= 0")
+    int updateQtyAtomically(@Param("variantId") Long variantId, @Param("locationId") Long locationId, @Param("delta") int delta);
+
+    @Query(value = """
+        SELECT COALESCE(s.variant_id, m.variant_id) AS variantId,
+               COALESCE(s.location_id, m.location_id) AS locationId,
+               COALESCE(s.qty, 0) AS stockQty,
+               COALESCE(m.total_delta, 0) AS movementsSum
+        FROM stock s
+        FULL OUTER JOIN (SELECT variant_id, location_id, SUM(delta) as total_delta FROM movements GROUP BY variant_id, location_id) m
+        ON s.variant_id = m.variant_id AND s.location_id = m.location_id
+        WHERE COALESCE(s.qty, 0) != COALESCE(m.total_delta, 0)
+        """, nativeQuery = true)
+    List<StockReconciliationProjection> findDiscrepancies();
 }

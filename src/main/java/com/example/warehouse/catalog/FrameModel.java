@@ -6,7 +6,7 @@ import lombok.Setter;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "frame_models")
+@Table(name = "frame_models", uniqueConstraints = @UniqueConstraint(columnNames = {"brand_id", "code"}))
 @Getter @Setter @NoArgsConstructor
 public class FrameModel {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -16,9 +16,8 @@ public class FrameModel {
     @JoinColumn(name = "brand_id", nullable = false)
     private Brand brand;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false)
     private String code;
-    private String factoryArticle;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "gender_id")

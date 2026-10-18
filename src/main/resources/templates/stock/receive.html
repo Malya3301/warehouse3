@@ -25,24 +25,22 @@
     </style>
 </head>
 <body class="bg-light">
+<nav th:replace="~{fragments/layout :: navbar('')}"></nav>
 <div class="container py-4" style="max-width: 700px;">
+<div th:replace="~{fragments/layout :: messages}"></div>
+<nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
     <div class="d-flex justify-content-between align-items-center mb-4">
         <h1> Приёмка товара</h1>
         <a th:href="@{/}" class="btn btn-outline-secondary">← На главную</a>
     </div>
 
-    <div th:if="${success}" class="alert alert-success alert-dismissible fade show">
-        <span th:text="${success}"></span>
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        <a th:href="@{/stock/print-labels(barcode=${variantBarcode}, label=${variantLabel}, qty=${qtyToPrint})}"
-           class="btn btn-sm btn-primary ms-3 mt-2" target="_blank">️ Распечатать этикетки</a>
-    </div>
-    <div th:if="${error}" class="alert alert-danger alert-dismissible fade show">
-        <span th:text="${error}"></span>
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    <!-- Страница доступна только ролям, меняющим остатки (см. SecurityConfig, /stock/**).
+         Форма дополнительно скрывается, если роль не та: сервер всё равно отклонит запрос. -->
+    <div class="alert alert-warning" th:unless="${canChangeStock}">
+        У вашей роли нет прав на приёмку товара. Обратитесь к кладовщику или руководителю.
     </div>
 
-    <div class="card shadow-sm">
+    <div class="card shadow-sm" th:if="${canChangeStock}">
         <div class="card-body">
             <form th:action="@{/stock/receive}" method="post" id="receiveForm">
                 <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
@@ -283,97 +281,63 @@
             document.getElementById('multiSize').checked ? 'none' : 'block';
     }
 
-    // === ЯЧЕЙКИ ===
+    // === ЯЧЕЙКИ: склад -> стеллаж -> полка -> ячейка ===
+    // Правило: читаем значения СНАЧАЛА, затем сбрасываем ТОЛЬКО дочерние списки.
+    // Старый resetDownstream очищал и родительский стеллаж, поэтому loadCells видел rackCode=''.
     function loadRacks() {
         const warehouseId = document.getElementById('warehouseSelect').value;
         const rackSelect = document.getElementById('rackSelect');
-
-        // Сбрасываем всё ниже по цепочке
-        resetDownstream('rackSelect');
-
-        if (!warehouseId) {
-            rackSelect.disabled = true;
-            return;
-        }
-
-        fetch(`/stock/racks?warehouseId=${warehouseId}`)
+        resetRacks();
+        if (!warehouseId) return;
+        fetch('/stock/racks?warehouseId='+encodeURIComponent(warehouseId))
             .then(r => r.json())
             .then(racks => {
                 rackSelect.disabled = false;
                 racks.forEach(rack => {
-                    // ВАЖНО: value должен быть именно кодом стеллажа (A, B...)
-                    rackSelect.innerHTML += `<option value="${rack}">Стеллаж ${rack}</option>`;
+                    rackSelect.innerHTML += '<option value="'+rack+'">Стеллаж '+rack+'</option>';
                 });
             });
     }
-
     function loadShelves() {
         const warehouseId = document.getElementById('warehouseSelect').value;
-        const rackCode = document.getElementById('rackSelect').value.toUpperCase(); // Берём значение из option
-
-        console.log("DEBUG loadShelves: rackCode =", rackCode); // Проверь в консоли браузера (F12)
-
-        const shelfSelect = document.getElementById('shelfSelect');
-        resetDownstream('shelfSelect');
-
-        if (!rackCode || rackCode === '') {
-            shelfSelect.disabled = true;
-            return;
-        }
-
-        fetch(`/stock/shelves?warehouseId=${warehouseId}&rackCode=${rackCode}`)
+        const rackCode = String(document.getElementById('rackSelect').value||'').trim().toUpperCase();
+        resetShelves();
+        if (!rackCode) return;
+        fetch('/stock/shelves?warehouseId='+encodeURIComponent(warehouseId)+'&rackCode='+encodeURIComponent(rackCode))
             .then(r => r.json())
             .then(shelves => {
+                if (!shelves.length) return;
+                const shelfSelect = document.getElementById('shelfSelect');
                 shelfSelect.disabled = false;
                 shelves.forEach(shelf => {
-                    shelfSelect.innerHTML += `<option value="${shelf}">Полка ${shelf}</option>`;
+                    shelfSelect.innerHTML += '<option value="'+shelf+'">Полка '+shelf+'</option>';
                 });
             });
     }
-
     function loadCells() {
         const warehouseId = document.getElementById('warehouseSelect').value;
-        const rackCode = document.getElementById('rackSelect').value.toUpperCase();
+        const rackCode = String(document.getElementById('rackSelect').value||'').trim().toUpperCase();
         const shelfNumber = document.getElementById('shelfSelect').value;
         const existingModelId = document.getElementById('existingModelId').value;
+        resetCellSelect();
+        if (!rackCode || !shelfNumber) return;
+        let url = '/stock/cells?warehouseId='+encodeURIComponent(warehouseId)+'&rackCode='+encodeURIComponent(rackCode)+'&shelfNumber='+encodeURIComponent(shelfNumber);
+        if (existingModelId && Number(existingModelId) > 0) url += '&existingModelId='+encodeURIComponent(existingModelId);
         const cellSelect = document.getElementById('cellSelect');
-
-        console.log("DEBUG loadCells: rackCode =", rackCode, ", shelfNumber =", shelfNumber);
-
-        cellSelect.innerHTML = '<option value="">4. Выберите ячейку</option>';
-
-        if (!shelfNumber || !rackCode || rackCode === '') {
-            cellSelect.disabled = false;
-            return;
-        }
-
-        let url = `/stock/cells?warehouseId=${warehouseId}&rackCode=${rackCode}&shelfNumber=${shelfNumber}`;
-        if (existingModelId && existingModelId > 0) {
-            url += `&existingModelId=${existingModelId}`;
-        }
-
         fetch(url)
             .then(r => r.json())
             .then(cells => {
                 cellSelect.disabled = false;
                 if (cells.length === 0) {
-                    cellSelect.innerHTML = '<option value="">⚠️ Ячейки не найдены (проверьте F12)</option>';
+                    cellSelect.innerHTML = '<option value="">Ячейки не найдены</option>';
                     return;
                 }
-
                 cells.forEach(cell => {
                     let optionText = cell.code;
                     let disabled = false;
-
-                    if (cell.status === 'EMPTY') {
-                        optionText += ' (пусто)';
-                    } else if (cell.status === 'SAME_MODEL') {
-                        optionText += ` ✅ (${cell.modelName}, ${cell.totalQty} шт.)`;
-                    } else if (cell.status === 'OTHER_MODEL') {
-                        optionText += ` ❌ Занято: ${cell.modelName} (${cell.totalQty} шт.)`;
-                        disabled = true;
-                    }
-
+                    if (cell.status === 'EMPTY') optionText += ' (пусто)';
+                    else if (cell.status === 'SAME_MODEL') optionText += ' ✅ ('+cell.modelName+', '+cell.totalQty+' шт.)';
+                    else if (cell.status === 'OTHER_MODEL') { optionText += ' ❌ Занято: '+cell.modelName+' ('+cell.totalQty+' шт.)'; disabled = true; }
                     const option = document.createElement('option');
                     option.value = cell.id;
                     option.textContent = optionText;
@@ -382,35 +346,31 @@
                 });
             })
             .catch(err => {
-                console.error("Ошибка загрузки ячеек:", err);
-                cellSelect.innerHTML = '<option value="">❌ Ошибка загрузки</option>';
+                console.error('Ошибка загрузки ячеек:', err);
+                cellSelect.innerHTML = '<option value="">Ошибка загрузки</option>';
             });
     }
-
-    function resetCells() {
-        document.getElementById('shelfSelect').value = '';
+    // Сброс только вниз по цепочке, родителей не трогаем
+    function resetRacks() {
+        document.getElementById('rackSelect').innerHTML = '<option value="">2. Выберите стеллаж</option>';
+        document.getElementById('rackSelect').disabled = true;
+        resetShelves();
+    }
+    function resetShelves() {
+        document.getElementById('shelfSelect').innerHTML = '<option value="">3. Выберите полку</option>';
         document.getElementById('shelfSelect').disabled = true;
+        resetCellSelect();
+    }
+    function resetCellSelect() {
         document.getElementById('cellSelect').innerHTML = '<option value="">4. Выберите ячейку</option>';
         document.getElementById('cellSelect').disabled = true;
-        document.getElementById('recommendedCellBlock').classList.add('d-none');
-        recommendedLocationId = null;
     }
-
+    function resetCells() { resetCellSelect(); document.getElementById('recommendedCellBlock').classList.add('d-none'); }
     function resetDownstream(startFrom) {
-        if (startFrom === 'rackSelect' || startFrom === 'shelfSelect' || startFrom === 'cellSelect') {
-            document.getElementById('rackSelect').innerHTML = '<option value="">2. Выберите стеллаж</option>';
-            document.getElementById('rackSelect').disabled = true;
-        }
-        if (startFrom === 'shelfSelect' || startFrom === 'cellSelect') {
-            document.getElementById('shelfSelect').innerHTML = '<option value="">3. Выберите полку</option>';
-            document.getElementById('shelfSelect').disabled = true;
-        }
-        if (startFrom === 'cellSelect') {
-            document.getElementById('cellSelect').innerHTML = '<option value="">4. Выберите ячейку</option>';
-            document.getElementById('cellSelect').disabled = true;
-        }
+        if (startFrom === 'rackSelect') resetRacks();
+        else if (startFrom === 'shelfSelect') resetShelves();
+        else resetCellSelect();
     }
-
     // === РЕКОМЕНДАЦИЯ ЯЧЕЙКИ ===
     function checkRecommendation() {
         const brandId = document.getElementById('brandSelect').value;

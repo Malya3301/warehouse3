@@ -2,6 +2,7 @@ package com.example.warehouse.web;
 
 import com.example.warehouse.catalog.*;
 import com.example.warehouse.catalog.repository.*;
+import com.example.warehouse.web.dto.Breadcrumb;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Controller;
@@ -24,6 +25,7 @@ public class DictionaryController {
     private final BrandRepository brandRepository;
     private final FrameModelRepository frameModelRepository;
     private final VariantRepository variantRepository;
+    private final com.example.warehouse.catalog.repository.StockRepository stockRepository;
 
     @GetMapping
     public String index() {
@@ -95,6 +97,33 @@ public class DictionaryController {
         return "redirect:/dictionaries/" + type;
     }
 
+    /**
+     * Архивация варианта. Правило AGENTS.md: нельзя архивировать вариант с ненулевым остатком.
+     * Физического удаления нет — только флаг «в архиве».
+     */
+    @PostMapping("/variants/{id}/archive")
+    public String archiveVariant(@PathVariable Long id, RedirectAttributes redirectAttributes) {
+        Variant variant = variantRepository.findById(id).orElse(null);
+        if (variant == null) {
+            redirectAttributes.addFlashAttribute("error", "Вариант не найден");
+            return "redirect:/dictionaries";
+        }
+
+        int qty = stockRepository.sumQtyByVariantId(id);
+        if (qty > 0) {
+            redirectAttributes.addFlashAttribute("error",
+                    "Нельзя архивировать: на складе осталось " + qty + " шт. ("
+                    + variant.getFrameModel().getCode() + " " + variant.getColor().getName()
+                    + "). Сначала оформите списание или перемещение.");
+            return "redirect:/dictionaries/models/" + variant.getFrameModel().getId() + "/variants";
+        }
+
+        variant.setArchived(true);
+        variantRepository.save(variant);
+        redirectAttributes.addFlashAttribute("success", "Вариант " + variant.getBarcode() + " перенесён в архив");
+        return "redirect:/dictionaries/models/" + variant.getFrameModel().getId() + "/variants";
+    }
+
     // === МОДЕЛИ ===
     @GetMapping("/brands/{brandId}/models")
     public String showModels(@PathVariable Long brandId, ModelMap modelMap) {
@@ -102,6 +131,11 @@ public class DictionaryController {
 
         Brand brand = brandRepository.findById(brandId).orElseThrow();
         modelMap.addAttribute("brand", brand);
+        modelMap.addAttribute("breadcrumbs", List.of(
+                Breadcrumb.of("/", "Главная"),
+                Breadcrumb.of("/dictionaries", "Справочники"),
+                Breadcrumb.of("/dictionaries/brands", "Бренды"),
+                Breadcrumb.current(brand.getName())));
 
         // 1. Модели
         List<FrameModel> models = frameModelRepository.findByBrand_IdAndArchivedFalseOrderByCodeDesc(brandId);
@@ -121,18 +155,19 @@ public class DictionaryController {
     }
 
     @PostMapping("/brands/{brandId}/models")
-    public String addModel(@PathVariable Long brandId, @RequestParam String code, @RequestParam String factoryArticle,
+    public String addModel(@PathVariable Long brandId, @RequestParam String code,
                            @RequestParam(required = false) Long genderId, @RequestParam(required = false) Long materialId,
                            @RequestParam(required = false) Long shapeId, RedirectAttributes redirectAttributes) {
 
         Brand brand = brandRepository.findById(brandId).orElseThrow();
-        if (frameModelRepository.findByCode(code).isPresent()) {
-            redirectAttributes.addFlashAttribute("error", "Модель с кодом " + code + " уже существует");
+        String normalizedCode = code.trim().toUpperCase();
+        if (frameModelRepository.findByBrandIdAndCode(brandId, normalizedCode).isPresent()) {
+            redirectAttributes.addFlashAttribute("error", "Модель с кодом " + normalizedCode + " уже есть у бренда " + brand.getName());
             return "redirect:/dictionaries/brands/" + brandId + "/models";
         }
 
         FrameModel m = new FrameModel();
-        m.setBrand(brand); m.setCode(code); m.setFactoryArticle(factoryArticle);
+        m.setBrand(brand); m.setCode(normalizedCode);
         if (genderId != null) m.setGender(genderRepository.findById(genderId).orElse(null));
         if (materialId != null) m.setMaterial(materialRepository.findById(materialId).orElse(null));
         if (shapeId != null) m.setShape(shapeRepository.findById(shapeId).orElse(null));
@@ -149,6 +184,12 @@ public class DictionaryController {
         FrameModel fm = frameModelRepository.findById(modelId).orElseThrow();
         modelMap.addAttribute("frameModel", fm);
         modelMap.addAttribute("variants", variantRepository.findByFrameModel_IdAndArchivedFalse(modelId));
+        modelMap.addAttribute("breadcrumbs", List.of(
+                Breadcrumb.of("/", "Главная"),
+                Breadcrumb.of("/dictionaries", "Справочники"),
+                Breadcrumb.of("/dictionaries/brands", "Бренды"),
+                Breadcrumb.of("/dictionaries/brands/" + fm.getBrand().getId() + "/models", fm.getBrand().getName()),
+                Breadcrumb.current("Модель " + fm.getCode())));
         modelMap.addAttribute("colors", colorRepository.findByArchivedFalseOrderByName());
         return "dictionaries/variants";
     }

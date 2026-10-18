@@ -6,7 +6,10 @@
     <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
 </head>
 <body class="bg-light">
+<nav th:replace="~{fragments/layout :: navbar('')}"></nav>
 <div class="container py-4">
+<div th:replace="~{fragments/layout :: messages}"></div>
+<nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
     <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
             <h1 th:text="${brand.name}">Бренд</h1>
@@ -14,16 +17,7 @@
         </div>
     </div>
 
-    <div th:if="${success}" class="alert alert-success alert-dismissible fade show">
-        <span th:text="${success}"></span>
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-    </div>
-    <div th:if="${error}" class="alert alert-danger alert-dismissible fade show">
-        <span th:text="${error}"></span>
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-    </div>
-
-    <div class="card mb-4">
+    <div class="card mb-4" th:if="${canEditCatalog}">
         <div class="card-body">
             <h5 class="card-title">Добавить новую модель</h5>
             <form th:action="@{'/dictionaries/brands/' + ${brand.id} + '/models'}" method="post" class="row g-3">
@@ -31,10 +25,6 @@
                 <div class="col-md-3">
                     <label class="form-label">Код модели *</label>
                     <input type="text" name="code" class="form-control" placeholder="Например, 020" required>
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label">Заводской артикул</label>
-                    <input type="text" name="factoryArticle" class="form-control" placeholder="Необязательно">
                 </div>
                 <div class="col-md-2">
                     <label class="form-label">Пол</label>
@@ -70,14 +60,13 @@
                 <thead class="table-light">
                 <tr>
                     <th>Код</th>
-                    <th>Артикул</th>
                     <th>Характеристики</th>
                     <th class="text-end">Действия</th>
                 </tr>
                 </thead>
                 <tbody>
                 <tr th:if="${modelsList == null or #lists.isEmpty(modelsList)}">
-                    <td colspan="4" class="text-center text-muted py-3">
+                    <td colspan="3" class="text-center text-muted py-3">
                         Моделей пока нет. Добавьте первую модель выше.
                     </td>
                 </tr>
@@ -86,9 +75,6 @@
                     <!-- 1. Заменили 'mod' на 'model', чтобы избежать конфликта с ключевым словом SpEL -->
                     <tr th:each="model : ${modelsList}">
                         <td><strong th:text="${model.code}">020</strong></td>
-
-                        <!-- 2. Оператор Элвиса (?:) перенесен внутрь фигурных скобок ${...} -->
-                        <td th:text="${model.factoryArticle ?: '-'}">-</td>
 
                         <td>
                             <span th:if="${model.gender}" th:text="${model.gender.name}" class="badge bg-secondary me-1"></span>

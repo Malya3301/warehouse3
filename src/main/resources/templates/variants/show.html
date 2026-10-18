@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${brand.name} + ' ' + ${model.code} + ' — вариант'">Вариант</title>
+    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+</head>
+<body class="bg-light">
+<nav th:replace="~{fragments/layout :: navbar('')}"></nav>
+
+<div class="container py-4">
+<div th:replace="~{fragments/layout :: messages}"></div>
+<nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="mb-1">
+                <span th:text="${brand.name}">Бренд</span>
+                <span th:text="${model.code}">020</span>
+                <span class="text-muted" th:text="${variant.color.name}">Чёрный</span>
+            </h1>
+            <!-- Ссылка ведёт в справочники: их видят только ADMIN и MANAGER -->
+            <a th:if="${canEditCatalog}"
+               th:href="@{/dictionaries/models/{id}/variants(id=${model.id})}" class="text-decoration-none">← К вариантам модели</a>
+        </div>
+        <a th:href="@{/}" class="btn btn-outline-secondary">На главную</a>
+    </div>
+
+    <div class="row g-4">
+        <!-- Штрихкод и печать -->
+        <div class="col-12 col-lg-5">
+            <div class="card shadow-sm h-100">
+                <div class="card-header fw-bold">Штрихкод</div>
+                <div class="card-body text-center">
+                    <img th:src="@{/barcode/{code}.png(code=${variant.barcode}, w=3, h=90)}"
+                         th:alt="${variant.barcode}"
+                         class="img-fluid border rounded bg-white p-2 mb-3"
+                         style="max-height: 160px;">
+
+                    <div class="fs-4 font-monospace mb-3" th:text="${variant.barcode}">1000001</div>
+
+                    <div class="small text-muted mb-2">
+                        Скачивание:
+                        <a th:href="@{/barcode/{code}.png(code=${variant.barcode}, w=3, h=90)}" download="barcode.png">PNG</a> ·
+                        <a th:href="@{/barcode/{code}.svg(code=${variant.barcode}, w=3, h=90)}" download="barcode.svg">SVG</a>
+                    </div>
+
+                    <hr>
+
+                    <form th:action="@{/variants/{id}/print(id=${variant.id})}" method="get" target="_blank" class="row g-2 justify-content-center">
+                        <div class="col-auto">
+                            <label class="col-form-label">Этикетка</label>
+                        </div>
+                        <div class="col-auto">
+                            <select name="size" class="form-select">
+                                <option value="40x30">40 × 30 мм</option>
+                                <option value="30x20">30 × 20 мм</option>
+                            </select>
+                        </div>
+                        <div class="col-auto">
+                            <input type="number" name="qty" class="form-control" value="1" min="1" max="500" style="width: 100px;">
+                        </div>
+                        <div class="col-auto">
+                            <button type="submit" class="btn btn-primary">🖨️ Печать этикеток</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Характеристики и остатки -->
+        <div class="col-12 col-lg-7">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header fw-bold">Характеристики</div>
+                <div class="card-body">
+                    <dl class="row mb-0">
+                        <dt class="col-4">Бренд</dt>
+                        <dd class="col-8" th:text="${brand.name}">—</dd>
+                        <dt class="col-4">Модель</dt>
+                        <dd class="col-8" th:text="${model.code}">—</dd>
+                        <dt class="col-4">Цвет</dt>
+                        <dd class="col-8" th:text="${variant.color.code} + ' — ' + ${variant.color.name}">—</dd>
+                        <dt class="col-4">Размер (линза-мост-дужка)</dt>
+                        <dd class="col-8" th:text="${sizeLabel}">—</dd>
+                        <dt class="col-4">Пол</dt>
+                        <dd class="col-8" th:text="${model.gender != null ? model.gender.name : '—'}">—</dd>
+                        <dt class="col-4">Материал</dt>
+                        <dd class="col-8" th:text="${model.material != null ? model.material.name : '—'}">—</dd>
+                        <dt class="col-4">Форма</dt>
+                        <dd class="col-8" th:text="${model.shape != null ? model.shape.name : '—'}">—</dd>
+                    </dl>
+                </div>
+            </div>
+
+            <div class="row g-3 mb-4">
+                <div class="col-6 col-md-3">
+                    <div class="card text-center h-100 border-primary">
+                        <div class="card-body py-3">
+                            <div class="text-muted small">На складе</div>
+                            <div class="fs-3 fw-bold" th:text="${availableQty}">0</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="card text-center h-100">
+                        <div class="card-body py-3">
+                            <div class="text-muted small">В чемоданах</div>
+                            <div class="fs-3 fw-bold" th:text="${suitcaseQty}">0</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="card text-center h-100">
+                        <div class="card-body py-3">
+                            <div class="text-muted small">Всего</div>
+                            <div class="fs-3 fw-bold" th:text="${totalQty}">0</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="card text-center h-100"
+                         th:classappend="${demandQty > availableQty} ? ' border-danger' : ' border-success'">
+                        <div class="card-body py-3">
+                            <div class="text-muted small">Нужно магазинам</div>
+                            <div class="fs-3 fw-bold" th:text="${demandQty}">0</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div th:if="${demandQty > availableQty}" class="alert alert-danger">
+                ⚠️ Дефицит: требуется <strong th:text="${demandQty}"></strong> шт.,
+                свободно только <strong th:text="${availableQty}"></strong> шт.
+                Не хватает <strong th:text="${demandQty - availableQty}"></strong> шт.
+            </div>
+            <div th:if="${demandQty > 0 and demandQty <= availableQty}" class="alert alert-success">
+                ✅ Остатка хватает под все активные заказы магазинов.
+            </div>
+        </div>
+    </div>
+
+    <!-- Остатки по ячейкам -->
+    <div class="card shadow-sm mt-4">
+        <div class="card-header fw-bold">Остатки по ячейкам</div>
+        <div class="table-responsive">
+            <table class="table table-hover mb-0 align-middle">
+                <thead class="table-light">
+                <tr>
+                    <th>Склад</th>
+                    <th>Стеллаж</th>
+                    <th>Полка</th>
+                    <th>Ячейка</th>
+                    <th class="text-end">Количество</th>
+                    <th class="text-end"></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="c : ${cells}">
+                    <td th:text="${c.warehouseName}">Основной</td>
+                    <td th:text="${c.rackCode ?: '—'}">A</td>
+                    <td th:text="${c.shelfNumber ?: '—'}">1</td>
+                    <td><span class="badge bg-secondary" th:text="${c.locationCode}">A-1-1</span></td>
+                    <td class="text-end fw-bold" th:text="${c.qty}">0</td>
+                    <td class="text-end">
+                        <a th:href="@{/warehouses}" class="btn btn-sm btn-outline-secondary">Склад</a>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(cells)}">
+                    <td colspan="6" class="text-center text-muted py-3">На складе нет остатков этого варианта</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Чемоданы и витрины -->
+    <div class="card shadow-sm mt-4" th:if="${not #lists.isEmpty(suitcases)}">
+        <div class="card-header fw-bold">Чемоданы и витрины</div>
+        <div class="table-responsive">
+            <table class="table table-hover mb-0 align-middle">
+                <thead class="table-light">
+                <tr>
+                    <th>Размещение</th>
+                    <th>Тип</th>
+                    <th class="text-end">Количество</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="c : ${suitcases}">
+                    <td><span class="badge bg-info text-dark" th:text="${c.locationCode}">C-001</span></td>
+                    <td th:text="${c.locationType == 'SUITCASE' ? 'Чемодан' : 'Витрина'}">Чемодан</td>
+                    <td class="text-end fw-bold" th:text="${c.qty}">0</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Заказы магазинов -->
+    <div class="card shadow-sm mt-4" th:if="${not #lists.isEmpty(activeOrders)}">
+        <div class="card-header fw-bold">Потребность по заказам магазинов</div>
+        <div class="table-responsive">
+            <table class="table table-hover mb-0 align-middle">
+                <thead class="table-light">
+                <tr>
+                    <th>Заказ</th>
+                    <th>Магазин</th>
+                    <th>Статус</th>
+                    <th class="text-end">Запрошено</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="item : ${activeOrders}">
+                    <td th:text="'#' + ${item.order.id}">#1</td>
+                    <td th:text="${item.order.store.name}">Магазин</td>
+                    <td>
+                        <span class="badge"
+                              th:classappend="${item.order.status == 'CONFIRMED'} ? ' bg-success' : ' bg-secondary'"
+                              th:text="${item.order.status == 'CONFIRMED' ? 'Подтверждён' : 'Черновик'}">Черновик</span>
+                    </td>
+                    <td class="text-end fw-bold" th:text="${item.qty}">0</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Последние движения -->
+    <div class="card shadow-sm mt-4">
+        <div class="card-header fw-bold">Последние движения (до 20)</div>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover mb-0 align-middle">
+                <thead class="table-light">
+                <tr>
+                    <th>Дата</th>
+                    <th>Операция</th>
+                    <th>Ячейка</th>
+                    <th>Пользователь</th>
+                    <th class="text-end">Изменение</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="m : ${lastMovements}">
+                    <td th:text="${#temporals.format(m.operation.createdAt, 'dd.MM.yyyy HH:mm')}">01.01.2026 10:00</td>
+                    <td><span class="badge bg-dark" th:text="${m.operation.type}">RECEIPT</span></td>
+                    <td th:text="${m.location.code}">A-1-1</td>
+                    <td th:text="${m.operation.user.username}">admin</td>
+                    <td class="text-end fw-bold font-monospace"
+                        th:classappend="${m.delta > 0} ? ' text-success' : ' text-danger'"
+                        th:text="${m.delta > 0 ? '+' + m.delta : m.delta}">+1</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(lastMovements)}">
+                    <td colspan="5" class="text-center text-muted py-3">Движений пока нет</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+</body>
+</html>

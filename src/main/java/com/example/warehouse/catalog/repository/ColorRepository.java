@@ -8,8 +8,6 @@ import java.util.List;
 import java.util.Optional;
 
 public interface ColorRepository extends JpaRepository<Color, Long> {
-    List<Color> findByArchivedFalse();
-
     List<Color> findByArchivedFalseOrderByName();
 
     Optional<Color> findByName(String name);

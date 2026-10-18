@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head><meta charset="UTF-8"><title>Фрагменты разметки</title></head>
+<body>
+
+<!-- ============================================================
+     Единое верхнее меню (шаг 5).
+     Пункты показываются по ролям. Проверка прав на сервере — в SecurityConfig,
+     скрытие пункта не является защитой.
+     Подключается так:
+       <nav th:replace="~{fragments/layout :: navbar('Заголовок страницы')}"></nav>
+     ============================================================ -->
+<nav th:fragment="navbar(pageTitle)" class="navbar navbar-expand-lg navbar-dark bg-dark mb-3">
+    <div class="container-fluid">
+        <a class="navbar-brand" th:href="@{/}">🏭 Складской учёт</a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
+                aria-controls="mainNav" aria-expanded="false" aria-label="Меню">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <div class="collapse navbar-collapse" id="mainNav">
+            <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                <li class="nav-item" th:if="${canWorkWithStock}">
+                    <a class="nav-link" th:href="@{/stock/overview}">📦 Обзор склада</a>
+                </li>
+                <li class="nav-item" th:if="${canWorkWithStock}">
+                    <a class="nav-link" th:href="@{/stock/receive}">📥 Приёмка</a>
+                </li>
+                <li class="nav-item" th:if="${canWorkWithStock}">
+                    <a class="nav-link" th:href="@{/warehouses}">🏭 Склады</a>
+                </li>
+                <li class="nav-item" th:if="${canWorkWithStock}">
+                    <a class="nav-link" th:href="@{/stock/reconciliation}">⚖️ Сверка</a>
+                </li>
+                <li class="nav-item" th:if="${canEditCatalog}">
+                    <a class="nav-link" th:href="@{/dictionaries}">📚 Справочники</a>
+                </li>
+            </ul>
+
+            <ul class="navbar-nav">
+                <li class="nav-item dropdown" th:if="${currentUser != null}">
+                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown"
+                       aria-expanded="false">
+                        <span th:text="${currentUser.fullName != null ? currentUser.fullName : currentUser.username}">Пользователь</span>
+                        <span class="badge bg-secondary ms-1" th:text="${currentUser.role}">ROLE</span>
+                    </a>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li><span class="dropdown-item-text text-muted small" th:text="'Логин: ' + ${currentUser.username}"></span></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <form th:action="@{/logout}" method="post" class="px-1">
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                                <button type="submit" class="dropdown-item text-danger">🚪 Выйти</button>
+                            </form>
+                        </li>
+                    </ul>
+                </li>
+            </ul>
+        </div>
+    </div>
+</nav>
+
+<!-- ============================================================
+     Единый блок сообщений об успехе/ошибке/предупреждении.
+       <div th:replace="~{fragments/layout :: messages}"></div>
+     ============================================================ -->
+<th:block th:fragment="messages">
+    <div th:if="${success}" class="alert alert-success alert-dismissible fade show" role="status">
+        <span th:text="${success}"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Закрыть"></button>
+    </div>
+    <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" role="alert">
+        <span th:text="${error}"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Закрыть"></button>
+    </div>
+    <div th:if="${warning}" class="alert alert-warning alert-dismissible fade show" role="alert">
+        <span th:text="${warning}"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Закрыть"></button>
+    </div>
+</th:block>
+
+<!-- ============================================================
+     Хлебные крошки.
+       <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
+     breadcrumbs — список с полями url (может быть null) и title.
+     ============================================================ -->
+<nav th:fragment="breadcrumbs(items)" aria-label="breadcrumb">
+    <ol class="breadcrumb mb-2" th:if="${items != null and not #lists.isEmpty(items)}">
+        <li class="breadcrumb-item" th:each="item, iter : ${items}"
+            th:classappend="${iter.last} ? ' active' : ''">
+            <!--
+              Крошка-ссылка показывается только если роль имеет доступ к её разделу.
+              Справочники — ADMIN и MANAGER; остальные разделы в крошках доступны тем,
+              кто вообще открыл эту страницу.
+            -->
+            <a th:if="${item.url() != null and !iter.last and (canEditCatalog or !#strings.startsWith(item.url(), '/dictionaries'))}"
+               th:href="${item.url()}" th:text="${item.title()}">Раздел</a>
+            <span th:unless="${item.url() != null and !iter.last and (canEditCatalog or !#strings.startsWith(item.url(), '/dictionaries'))}"
+                  th:text="${item.title()}">Текущая</span>
+        </li>
+    </ol>
+</nav>
+
+<!-- Заглушка «нет фото» — везде, где могло бы быть фото модели. -->
+<div th:fragment="noPhoto(text)" class="text-center text-muted border rounded bg-white p-3">
+    <div style="font-size: 2rem;">📷</div>
+    <div class="small" th:text="${text != null and text != '' ? text : 'нет фото'}">нет фото</div>
+</div>
+
+</body>
+</html>

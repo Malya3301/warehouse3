@@ -11,6 +11,10 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import com.example.warehouse.catalog.Stock;
 import com.example.warehouse.catalog.repository.StockRepository;
 import java.util.List;
+import com.example.warehouse.service.StockService;
+import com.example.warehouse.web.dto.Breadcrumb;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
 
 @Controller
 @RequestMapping("/warehouses")
@@ -22,11 +26,16 @@ public class WarehouseController {
     private final LocationRepository locationRepository;
     private final VariantRepository variantRepository;
     private final StockRepository stockRepository;
+    private final StockService stockService;
+    private final AppUserRepository appUserRepository;
 
     // Список складов
     @GetMapping
     public String index(ModelMap modelMap) {
         modelMap.addAttribute("warehouses", warehouseRepository.findAllByOrderByName());
+        modelMap.addAttribute("breadcrumbs", List.of(
+                Breadcrumb.of("/", "Главная"),
+                Breadcrumb.current("Склады")));
         return "warehouses/index";
     }
 
@@ -35,6 +44,10 @@ public class WarehouseController {
     public String showWarehouse(@PathVariable Long warehouseId, ModelMap modelMap) {
         Warehouse warehouse = warehouseRepository.findById(warehouseId).orElseThrow();
         modelMap.addAttribute("warehouse", warehouse);
+        modelMap.addAttribute("breadcrumbs", List.of(
+                Breadcrumb.of("/", "Главная"),
+                Breadcrumb.of("/warehouses", "Склады"),
+                Breadcrumb.current(warehouse.getName())));
 
         // Получаем все ячейки склада, сгруппированные по стеллажам и полкам
         List<Location> allCells = locationRepository.findByWarehouseIdAndArchivedFalseOrderByCode(warehouseId);
@@ -49,6 +62,7 @@ public class WarehouseController {
     @PostMapping("/{warehouseId}/cells/{cellId}/clear")
     public String clearCell(@PathVariable Long warehouseId,
                             @PathVariable Long cellId,
+                            @AuthenticationPrincipal UserDetails userDetails,
                             RedirectAttributes redirectAttributes) {
         try {
             Location location = locationRepository.findById(cellId)
@@ -58,10 +72,12 @@ public class WarehouseController {
                 throw new RuntimeException("Ячейка не принадлежит этому складу");
             }
 
-            // Удаляем все остатки в этой ячейке
-            stockRepository.deleteByLocationId(cellId);
+            AppUser currentUser = appUserRepository.findByUsername(userDetails.getUsername())
+                    .orElseThrow(() -> new RuntimeException("Пользователь не найден"));
 
-            log.info("Ячейка {} очищена пользователем", location.getCode());
+            stockService.clearCell(location, currentUser, "Очистка ячейки " + location.getCode());
+
+            log.info("Ячейка {} очищена пользователем {}", location.getCode(), currentUser.getUsername());
             redirectAttributes.addFlashAttribute("success", "Ячейка " + location.getCode() + " успешно очищена");
 
         } catch (Exception e) {

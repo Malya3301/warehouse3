@@ -15,7 +15,6 @@ public interface VariantRepository extends JpaRepository<Variant, Long> {
     // Было: findByModel_IdAndArchivedFalse
     // Стало:
     List<Variant> findByFrameModel_IdAndArchivedFalse(Long frameModelId);
-    List<Variant> findByArchivedFalse();
 
     @Query("SELECT v FROM Variant v WHERE v.frameModel = :model AND v.color = :color " +
             "AND v.sizeLens = :sizeLens AND v.sizeBridge = :sizeBridge AND v.sizeTemple = :sizeTemple")
@@ -32,10 +31,4 @@ public interface VariantRepository extends JpaRepository<Variant, Long> {
     @Query(value = "SELECT nextval('seq_barcode_location')", nativeQuery = true)
     Long getNextLocationBarcodeSeq();
 
-    @Query("SELECT DISTINCT v FROM Variant v " +
-            "JOIN FETCH v.frameModel m " +
-            "JOIN FETCH m.brand " +
-            "JOIN FETCH v.color " +
-            "WHERE m.id = :frameModelId AND v.archived = false")
-    List<Variant> findByFrameModelIdWithDetails(@Param("frameModelId") Long frameModelId);
 }
