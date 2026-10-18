@@ -206,10 +206,11 @@
                     showMessage(result.message || 'Код не найден', false);
                 } else if (result.type === 'VARIANT') {
                     addVariantLine(result);
+                } else if (result.type === 'CELL') {
+                    applyScannedCell(result);
                 } else {
-                    /* Код ячейки на выгрузке обработает шаг 8; пока — понятная подсказка */
                     scanner.beep(false);
-                    showMessage('Это ячейка ' + result.title + '. Здесь сканируйте оправы (коды, начинающиеся с 1).', false);
+                    showMessage('Неизвестный код. Сканируйте оправу (с 1) или ячейку (с 2).', false);
                 }
                 scanner.focus();
             })
@@ -217,6 +218,32 @@
                 scanner.beep(false);
                 showMessage('Сервер не ответил: ' + err.message, false);
             });
+    }
+
+    /* Скан ячейки (шаг 8): выбирает ячейку списания для последней добавленной строки.
+       Так кладовщик у стеллажа подтверждает, откуда именно списывать. */
+    function applyScannedCell(result) {
+        if (lines.length === 0) {
+            scanner.beep(false);
+            showMessage('Сначала отсканируйте оправу, потом ячейку списания.', false);
+            return;
+        }
+        var locationId = String(result.url || '').replace('/locations/', '');
+        var idx = lines.length - 1;
+        var line = lines[idx];
+        var cell = null;
+        for (var i = 0; i < line.cells.length; i++) {
+            if (String(line.cells[i].locationId) === String(locationId)) { cell = line.cells[i]; }
+        }
+        if (!cell) {
+            scanner.beep(false);
+            showMessage('В ячейке ' + result.title + ' нет ' + line.title + '. Выберите другую ячейку в списке.', false);
+            return;
+        }
+        line.cellId = cell.locationId;
+        scanner.beep(true);
+        showMessage('Ячейка списания для «' + line.title + '»: ' + cell.code + ' (в ней ' + cell.qty + ' шт.).', true);
+        render();
     }
 
     function addVariantLine(result) {

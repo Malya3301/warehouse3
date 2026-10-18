@@ -106,7 +106,8 @@ public class WarehouseController {
                 location.setCellNumber(cell);
                 location.setCode(rackCode.toUpperCase() + "-" + shelf + "-" + cell);
                 location.setType("SHELF");
-                location.setBarcode(String.valueOf(variantRepository.getNextLocationBarcodeSeq()));
+                // Штрихкод ячейки (2xxxxxxx) берётся из sequence: у новой ячейки он есть сразу (шаг 8).
+                location.setBarcode(String.valueOf(locationRepository.nextBarcodeSequence()));
                 locationRepository.save(location);
             }
         }

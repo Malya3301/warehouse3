@@ -138,6 +138,28 @@
                 <div class="form-section" style="border-left-color: #198754;">
                     <h6 style="color: #198754;">2. Куда кладём</h6>
 
+                    <!-- Скан ячейки: выбирает ячейку сразу, минуя каскад (шаг 8).
+                         Каскад ниже остаётся запасным вариантом. -->
+                    <div class="mb-3">
+                        <label class="form-label fw-bold" for="cellScanInput">Отсканировать ячейку</label>
+                        <input type="text" id="cellScanInput" class="form-control form-control-lg"
+                               inputmode="numeric" autocomplete="off"
+                               placeholder="Штрихкод ячейки (начинается с 2)">
+                        <div class="mt-2">
+                            <button type="button" class="btn btn-outline-primary" id="cameraBtn"
+                                    onclick="toggleCamera()">📷 Сканировать камерой</button>
+                        </div>
+                        <div id="cameraBox" class="mt-2" style="max-width: 420px;"></div>
+                        <div id="cellScanMessage" class="small mt-1"></div>
+                    </div>
+
+                    <div id="scannedCellBox" class="alert alert-success py-2 d-none">
+                        Выбрана ячейка <strong id="scannedCellCode"></strong>
+                        <button type="button" class="btn btn-sm btn-outline-secondary ms-2" onclick="clearScannedCell()">
+                            Сбросить и выбрать вручную
+                        </button>
+                    </div>
+
                     <div class="mb-3">
                         <select id="warehouseSelect" class="form-select mb-2" onchange="loadRacks()">
                             <option value="">1. Выберите склад</option>
@@ -175,8 +197,91 @@
 </div>
 
 <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+<script th:src="@{/js/html5-qrcode.min.js}"></script>
+<script th:src="@{/js/scanner.js}"></script>
 <script>
     let recommendedLocationId = null;
+
+    // === СКАН ЯЧЕЙКИ (шаг 8): выбирает ячейку сразу, каскад остаётся запасным вариантом ===
+    function cellScanMessage(text, ok) {
+        var el = document.getElementById('cellScanMessage');
+        el.textContent = text || '';
+        el.className = 'small mt-1 ' + (ok ? 'text-success' : 'text-danger');
+    }
+
+    function setScannedCell(id, code) {
+        var cellSelect = document.getElementById('cellSelect');
+        cellSelect.innerHTML = '';
+        var option = document.createElement('option');
+        option.value = id;
+        option.textContent = code + ' (отсканирована)';
+        option.selected = true;
+        cellSelect.appendChild(option);
+        cellSelect.disabled = false;
+        document.getElementById('scannedCellBox').classList.remove('d-none');
+        document.getElementById('scannedCellCode').textContent = code;
+    }
+
+    function clearScannedCell() {
+        document.getElementById('scannedCellBox').classList.add('d-none');
+        resetCellSelect();
+        cellScanMessage('', true);
+        cellScanner.focus();
+    }
+
+    function onCellScan(code) {
+        fetch('/api/scan/' + encodeURIComponent(code), { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (result) {
+                if (!result.found || result.type !== 'CELL') {
+                    cellScanner.beep(false);
+                    cellScanMessage(result.message || 'Это не код ячейки. Нужен код, начинающийся с 2.', false);
+                    cellScanner.focus();
+                    return;
+                }
+                var locationId = String(result.url || '').replace('/locations/', '');
+                /* Правило «1 ячейка = 1 модель»: предупреждаем сразу, сервер проверит ещё раз при приёмке. */
+                var targetModelId = parseInt(document.getElementById('existingModelId').value || '0', 10);
+                var occupied = result.items && result.items.length > 0 ? result.items[0] : null;
+                setScannedCell(locationId, result.title);
+                if (occupied && targetModelId > 0 && occupied.modelId !== targetModelId) {
+                    cellScanner.beep(false);
+                    cellScanMessage('В ячейке ' + result.title + ' уже лежит другая модель: ' +
+                            occupied.modelCode + '. Правило склада: 1 ячейка = 1 модель.', false);
+                } else {
+                    cellScanner.beep(true);
+                    cellScanMessage(occupied
+                            ? 'Ячейка выбрана. Модель ' + occupied.modelCode + ' — совпадает.'
+                            : 'Ячейка выбрана. В ней пусто.', true);
+                }
+                cellScanner.focus();
+            })
+            .catch(function (err) {
+                cellScanner.beep(false);
+                cellScanMessage('Сервер не ответил: ' + err.message, false);
+            });
+    }
+
+    var cellScanner = WScanner.attach(document.getElementById('cellScanInput'), {
+        onScan: onCellScan,
+        onMessage: function (text, ok) { cellScanMessage(text, ok); }
+    });
+
+    // === КАМЕРА ТЕЛЕФОНА (как на странице «Сканер», шаг 6): сканирует код ячейки.
+    // scanner.js сам проверяет HTTPS/localhost и показывает понятное сообщение.
+    function toggleCamera() {
+        var box = document.getElementById('cameraBox');
+        var btn = document.getElementById('cameraBtn');
+        if (cellScanner.cameraRunning) {
+            cellScanner.stopCamera();
+            box.innerHTML = '';
+            btn.textContent = '📷 Сканировать камерой';
+            return;
+        }
+        box.innerHTML = '<div id="cameraReader" class="border rounded bg-white"></div>';
+        btn.textContent = '⏹ Остановить камеру';
+        cellScanner.startCamera('cameraReader');
+    }
 
     // === МОДЕЛЬ ===
     function onBrandChange() {
@@ -225,6 +330,11 @@
 
             // Проверяем рекомендацию ячейки
             checkRecommendation();
+
+            // Сканированная ячейка больше не подходит: модель сменилась — сбрасываем выбор.
+            if (!document.getElementById('scannedCellBox').classList.contains('d-none')) {
+                clearScannedCell();
+            }
 
             // Если полка уже выбрана — обновляем ячейки
             if (document.getElementById('shelfSelect').value) {

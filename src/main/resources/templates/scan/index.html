@@ -119,9 +119,11 @@
     function renderResult(result) {
         if (!result || !result.found) {
             var message = (result && result.message) ? result.message : 'Код не найден.';
+            /* Заголовок крупно: «Неизвестный код» для зарезервированных префиксов, иначе «Код не найден». */
+            var heading = (result && result.title) ? result.title : 'Код не найден';
             resultArea.innerHTML =
                 '<div class="card shadow-sm result-card notfound"><div class="card-body">' +
-                '<div class="result-title">Код не найден</div>' +
+                '<div class="result-title">' + escapeHtml(heading) + '</div>' +
                 '<div class="result-sub mt-2">' + escapeHtml(message) + '</div>' +
                 '</div></div>';
             return;

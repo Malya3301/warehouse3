@@ -27,8 +27,4 @@ public interface VariantRepository extends JpaRepository<Variant, Long> {
     @Query(value = "SELECT nextval('seq_barcode_variant')", nativeQuery = true)
     Long getNextVariantBarcodeSeq();
 
-    // Добавь этот метод для генерации штрихкодов локаций
-    @Query(value = "SELECT nextval('seq_barcode_location')", nativeQuery = true)
-    Long getNextLocationBarcodeSeq();
-
 }

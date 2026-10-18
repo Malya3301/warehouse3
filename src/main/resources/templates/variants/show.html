@@ -159,10 +159,14 @@
                     <td th:text="${c.warehouseName}">Основной</td>
                     <td th:text="${c.rackCode ?: '—'}">A</td>
                     <td th:text="${c.shelfNumber ?: '—'}">1</td>
-                    <td><span class="badge bg-secondary" th:text="${c.locationCode}">A-1-1</span></td>
+                    <!-- Ячейка кликабельна: открывает карточку ячейки (шаг 8). -->
+                    <td>
+                        <a th:href="@{/locations/{id}(id=${c.locationId})}"
+                           class="badge bg-secondary text-decoration-none" th:text="${c.locationCode}">A-1-1</a>
+                    </td>
                     <td class="text-end fw-bold" th:text="${c.qty}">0</td>
                     <td class="text-end">
-                        <a th:href="@{/warehouses}" class="btn btn-sm btn-outline-secondary">Склад</a>
+                        <a th:href="@{/locations/{id}(id=${c.locationId})}" class="btn btn-sm btn-outline-secondary">Ячейка</a>
                     </td>
                 </tr>
                 <tr th:if="${#lists.isEmpty(cells)}">
@@ -187,7 +191,10 @@
                 </thead>
                 <tbody>
                 <tr th:each="c : ${suitcases}">
-                    <td><span class="badge bg-info text-dark" th:text="${c.locationCode}">C-001</span></td>
+                    <td>
+                        <a th:href="@{/locations/{id}(id=${c.locationId})}"
+                           class="badge bg-info text-dark text-decoration-none" th:text="${c.locationCode}">C-001</a>
+                    </td>
                     <td th:text="${c.locationType == 'SUITCASE' ? 'Чемодан' : 'Витрина'}">Чемодан</td>
                     <td class="text-end fw-bold" th:text="${c.qty}">0</td>
                 </tr>

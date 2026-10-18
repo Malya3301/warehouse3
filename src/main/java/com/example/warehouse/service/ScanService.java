@@ -21,7 +21,8 @@ import java.util.List;
  * Поиск по отсканированному коду (шаг 6).
  *
  * Тип определяется по префиксу штрихкода (см. AGENTS.md):
- *   1xxxxxxx — вариант (оправа), 2xxxxxxx — ячейка, 3xxxxxxx — чемодан.
+ *   1xxxxxxx — вариант (оправа), 2xxxxxxx — ячейка. Префикс 3 зарезервирован под чемоданы,
+ *   но штрихкодов и обработки для чемоданов нет (шаг 8), поэтому такой код — «неизвестный».
  * Неизвестный префикс и ненайденный код — это не ошибка сервера, а понятный ответ found=false.
  */
 @Service
@@ -47,10 +48,16 @@ public class ScanService {
         if (prefix == '1') {
             return byVariant(code);
         }
-        if (prefix == '2' || prefix == '3') {
+        if (prefix == '2') {
             return byLocation(code);
         }
-        return ScanResult.notFound("Код не найден: неизвестный тип кода (должен начинаться с 1, 2 или 3).");
+        if (prefix == '3') {
+            // Штрихкоды чемоданов не печатаются и не обрабатываются: понятный ответ вместо ошибки.
+            return ScanResult.notFound("Неизвестный код",
+                    "Отсканируйте этикетку ячейки (начинается с 2) или оправы (начинается с 1).");
+        }
+        return ScanResult.notFound("Код не найден",
+                "Код должен начинаться с 1 (оправа) или 2 (ячейка).");
     }
 
     private ScanResult byVariant(String code) {
@@ -105,8 +112,8 @@ public class ScanService {
             FrameModel model = variant.getFrameModel();
             String title = model.getBrand().getName() + " " + model.getCode() + " · " + variant.getColor().getName();
             items.add(new ScanResult.ScanItemRef(
-                    variant.getId(), variant.getBarcode(), title, sizeLabel(variant),
-                    stock.getQty(), "/variants/" + variant.getId()));
+                    variant.getId(), model.getId(), model.getCode(), variant.getBarcode(),
+                    title, sizeLabel(variant), stock.getQty(), "/variants/" + variant.getId()));
         }
         items.sort(Comparator.comparing(ScanResult.ScanItemRef::title, Comparator.nullsLast(String::compareTo)));
 

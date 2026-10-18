@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head><meta charset="UTF-8"><title>Фрагменты печати этикеток</title></head>
+<body>
+
+<!-- ============================================================
+     Общие стили печати этикеток (шаг 3, вынесены в фрагмент на шаге 8).
+     Печать: Xprinter XP-385B (203 dpi), этикетки 30×20 или 40×30 мм.
+     Размер страницы задаётся через @page, чтобы принтер не масштабировал.
+     Подключается так (в <head>, до th:inline="css" размера страницы):
+       <th:block th:replace="~{fragments/print-labels :: styles(${isSmall})}"></th:block>
+     ============================================================ -->
+<th:block th:fragment="styles(isSmall)">
+    <style>
+        html, body { margin: 0; padding: 0; background: #f1f3f5; font-family: "Segoe UI", Arial, sans-serif; }
+        .toolbar { position: sticky; top: 0; z-index: 10; background: #fff; border-bottom: 1px solid #dee2e6;
+                   padding: 12px 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        .toolbar .hint { color: #6c757d; font-size: 13px; }
+        .sheet { padding: 16px; text-align: center; }
+
+        .label { display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+                 background: #fff; border: 1px dashed #adb5bd; box-sizing: border-box; overflow: hidden;
+                 margin: 0 auto 8px; }
+        .label img { display: block; width: 100%; height: auto; }
+        .label-title { font-weight: 700; line-height: 1.05; text-align: center; white-space: nowrap;
+                       overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+        .label-sub { line-height: 1.05; text-align: center; white-space: nowrap;
+                     overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+        /* 40×30 мм */
+        .label.size-40x30 { width: 40mm; height: 30mm; padding: 1.2mm; }
+        .label.size-40x30 .label-title { font-size: 9pt; }
+        .label.size-40x30 .label-sub { font-size: 7.5pt; }
+        .label.size-40x30 img { max-height: 13mm; }
+
+        /* 30×20 мм */
+        .label.size-30x20 { width: 30mm; height: 20mm; padding: 0.6mm; }
+        .label.size-30x20 .label-title { font-size: 6.5pt; }
+        .label.size-30x20 .label-sub { font-size: 5.5pt; }
+        .label.size-30x20 img { max-height: 8mm; }
+
+        /* Крупное название ячейки на этикетке (шаг 8) */
+        .label.size-40x30 .label-cell { font-size: 16pt; }
+        .label.size-30x20 .label-cell { font-size: 12pt; }
+
+        @media print {
+            html, body { background: #fff; }
+            @page { margin: 0; }
+            .toolbar, .no-print { display: none !important; }
+            .sheet { padding: 0; margin: 0; }
+            .label { border: none; margin: 0; padding: 0;
+                     page-break-after: always; break-after: page;
+                     page-break-inside: avoid; break-inside: avoid; }
+            .label:last-of-type { page-break-after: auto; break-after: auto; }
+        }
+    </style>
+</th:block>
+
+<!-- Размер страницы = размеру этикетки. Подключается в <head> после styles. -->
+<th:block th:fragment="pageSize(labelW, labelH)">
+    <style th:inline="css">
+        @media print { @page { size: [[${labelW}]]mm [[${labelH}]]mm; margin: 0; } }
+    </style>
+</th:block>
+
+<!-- Панель с кнопкой «Печать». Подключается в начале <body>. -->
+<div th:fragment="toolbar(isSmall, count)" class="toolbar">
+    <button type="button" onclick="window.print()"
+            style="padding:8px 16px;border:0;border-radius:6px;background:#0d6efd;color:#fff;cursor:pointer;font-size:15px;">
+        🖨️ Печать
+    </button>
+    <button type="button" onclick="window.close()"
+            style="padding:8px 16px;border:1px solid #6c757d;border-radius:6px;background:#fff;cursor:pointer;font-size:15px;">
+        Закрыть
+    </button>
+    <span class="hint">
+        Этикетка <strong th:text="${isSmall ? '30 × 20 мм' : '40 × 30 мм'}">40 × 30 мм</strong>,
+        штук: <strong th:text="${count}">1</strong>.
+        В диалоге печати: размер бумаги <strong th:text="${isSmall ? '30 × 20 мм' : '40 × 30 мм'}">40 × 30 мм</strong>,
+        поля «Нет», масштаб 100 %.
+    </span>
+</div>
+
+<!-- Автозапуск диалога печати, когда картинки штрихкодов догрузились. -->
+<th:block th:fragment="autoPrint">
+    <script>
+        window.addEventListener('load', function () {
+            var images = Array.prototype.slice.call(document.querySelectorAll('.label img'));
+            var pending = images.length;
+            function tryPrint() { if (--pending <= 0) { setTimeout(function () { window.print(); }, 250); } }
+            if (pending === 0) { return; }
+            images.forEach(function (img) {
+                if (img.complete) { tryPrint(); }
+                else { img.addEventListener('load', tryPrint); img.addEventListener('error', tryPrint); }
+            });
+        });
+    </script>
+</th:block>
+
+</body>
+</html>

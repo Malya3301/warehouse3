@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Печать штрихкодов ячеек</title>
+    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+</head>
+<body class="bg-light">
+<nav th:replace="~{fragments/layout :: navbar('')}"></nav>
+
+<div class="container py-4" style="max-width: 900px;">
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
+
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <div>
+            <h1 class="mb-1">🖨️ Печать штрихкодов ячеек</h1>
+            <div class="text-muted">Выберите ячейки, полку, стеллаж или весь склад</div>
+        </div>
+        <a th:href="@{/warehouses}" class="btn btn-outline-secondary">← К складам</a>
+    </div>
+
+    <div class="card shadow-sm mb-3">
+        <div class="card-body">
+            <div class="mb-3">
+                <label class="form-label fw-bold" for="warehouseSelect">Склад</label>
+                <select id="warehouseSelect" class="form-select form-select-lg" onchange="onWarehouseChange()">
+                    <option value="">Выберите склад</option>
+                    <option th:each="w : ${warehouses}" th:value="${w.id}" th:text="${w.name}"></option>
+                </select>
+            </div>
+
+            <div class="row g-2 mb-3">
+                <div class="col-12 col-md-6">
+                    <label class="form-label fw-bold" for="rackSelect">Стеллаж</label>
+                    <select id="rackSelect" class="form-select" onchange="onRackChange()" disabled>
+                        <option value="">Сначала выберите склад</option>
+                    </select>
+                </div>
+                <div class="col-12 col-md-6">
+                    <label class="form-label fw-bold" for="shelfSelect">Полка</label>
+                    <select id="shelfSelect" class="form-select" onchange="loadCells()" disabled>
+                        <option value="">Сначала выберите стеллаж</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="mb-2">
+                <label class="form-label fw-bold" for="sizeSelect">Размер этикетки</label>
+                <select id="sizeSelect" class="form-select" style="max-width: 260px;">
+                    <option value="40x30" th:selected="${!isSmall}">40 × 30 мм</option>
+                    <option value="30x20" th:selected="${isSmall}">30 × 20 мм</option>
+                </select>
+            </div>
+
+            <div class="d-flex gap-2 flex-wrap mt-3">
+                <button type="button" class="btn btn-primary btn-lg" onclick="printWholeWarehouse()" id="printWarehouseBtn" disabled>
+                    🖨️ Весь склад
+                </button>
+                <button type="button" class="btn btn-primary btn-lg" onclick="printWholeRack()" id="printRackBtn" disabled>
+                    🖨️ Весь стеллаж
+                </button>
+                <button type="button" class="btn btn-primary btn-lg" onclick="printWholeShelf()" id="printShelfBtn" disabled>
+                    🖨️ Вся полка
+                </button>
+                <button type="button" class="btn btn-success btn-lg" onclick="printSelected()">
+                    🖨️ Выбранные ячейки
+                </button>
+            </div>
+            <div id="hint" class="text-muted mt-2">Выберите склад, чтобы увидеть ячейки.</div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm" id="cellsCard" style="display:none;">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span class="fw-bold">Ячейки</span>
+            <span>
+                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="selectAll(true)">Выбрать все</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="selectAll(false)">Снять все</button>
+            </span>
+        </div>
+        <div class="card-body" id="cellsBox"></div>
+    </div>
+</div>
+
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+<script>
+    var cells = [];          // [{id, code, barcode}]
+    var selected = {};       // id -> true
+
+    function hint(text, cls) {
+        var el = document.getElementById('hint');
+        el.textContent = text;
+        el.className = (cls || 'text-muted') + ' mt-2';
+    }
+
+    function onWarehouseChange() {
+        var warehouseId = document.getElementById('warehouseSelect').value;
+        var rackSelect = document.getElementById('rackSelect');
+        resetRacks();
+        document.getElementById('printWarehouseBtn').disabled = !warehouseId;
+        if (!warehouseId) { return; }
+
+        fetch('/stock/racks?warehouseId=' + encodeURIComponent(warehouseId))
+            .then(function (r) { return r.json(); })
+            .then(function (racks) {
+                rackSelect.disabled = false;
+                racks.forEach(function (rack) {
+                    rackSelect.innerHTML += '<option value="' + rack + '">Стеллаж ' + rack + '</option>';
+                });
+            })
+            .catch(function () { hint('Не удалось загрузить стеллажи.', 'text-danger'); });
+
+        loadCells();
+    }
+
+    function onRackChange() {
+        var warehouseId = document.getElementById('warehouseSelect').value;
+        var rackCode = document.getElementById('rackSelect').value;
+        var shelfSelect = document.getElementById('shelfSelect');
+        shelfSelect.innerHTML = '<option value="">Все полки стеллажа</option>';
+        shelfSelect.disabled = true;
+        document.getElementById('printRackBtn').disabled = !rackCode;
+        document.getElementById('printShelfBtn').disabled = true;
+        if (!warehouseId || !rackCode) { loadCells(); return; }
+
+        fetch('/stock/shelves?warehouseId=' + encodeURIComponent(warehouseId) + '&rackCode=' + encodeURIComponent(rackCode))
+            .then(function (r) { return r.json(); })
+            .then(function (shelves) {
+                shelfSelect.disabled = false;
+                shelves.forEach(function (shelf) {
+                    shelfSelect.innerHTML += '<option value="' + shelf + '">Полка ' + shelf + '</option>';
+                });
+            });
+        loadCells();
+    }
+
+    function loadCells() {
+        var warehouseId = document.getElementById('warehouseSelect').value;
+        var rackCode = document.getElementById('rackSelect').value;
+        var shelfNumber = document.getElementById('shelfSelect').value;
+        selected = {};
+        if (!warehouseId) { return; }
+
+        var url = '/locations/api/cells?warehouseId=' + encodeURIComponent(warehouseId);
+        if (rackCode) { url += '&rackCode=' + encodeURIComponent(rackCode); }
+        if (shelfNumber) { url += '&shelfNumber=' + encodeURIComponent(shelfNumber); }
+
+        fetch(url)
+            .then(function (r) { return r.json(); })
+            .then(function (list) {
+                cells = list;
+                renderCells();
+                document.getElementById('printShelfBtn').disabled = !shelfNumber;
+                hint(cells.length === 0 ? 'Ячеек не найдено.' : 'Ячеек: ' + cells.length + '. Отметьте нужные галочками.', 'text-muted');
+            })
+            .catch(function () { hint('Не удалось загрузить ячейки.', 'text-danger'); });
+    }
+
+    function renderCells() {
+        var box = document.getElementById('cellsBox');
+        document.getElementById('cellsCard').style.display = cells.length ? '' : 'none';
+        var html = '<div class="row g-2">';
+        cells.forEach(function (c) {
+            html += '<div class="col-6 col-md-4 col-lg-3">' +
+                '<div class="form-check border rounded p-2">' +
+                '<input class="form-check-input" type="checkbox" id="cell' + c.id + '" value="' + c.id + '"' +
+                ' onchange="toggleCell(this)">' +
+                '<label class="form-check-label fw-bold font-monospace" for="cell' + c.id + '">' +
+                escapeHtml(c.code) + '</label>' +
+                '<div class="text-muted small">#' + escapeHtml(c.barcode) + '</div>' +
+                '</div></div>';
+        });
+        html += '</div>';
+        box.innerHTML = html;
+    }
+
+    function toggleCell(input) {
+        if (input.checked) { selected[input.value] = true; } else { delete selected[input.value]; }
+    }
+
+    function selectAll(value) {
+        selected = {};
+        cells.forEach(function (c) {
+            if (value) { selected[c.id] = true; }
+        });
+        cells.forEach(function (c) {
+            var el = document.getElementById('cell' + c.id);
+            if (el) { el.checked = !!value; }
+        });
+    }
+
+    function escapeHtml(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function openPrint(url) {
+        window.open(url, '_blank', 'noopener');
+    }
+
+    function sizeParam() {
+        return '&size=' + encodeURIComponent(document.getElementById('sizeSelect').value);
+    }
+
+    function printWholeWarehouse() {
+        var warehouseId = document.getElementById('warehouseSelect').value;
+        if (!warehouseId) { return; }
+        openPrint('/locations/labels?warehouseId=' + encodeURIComponent(warehouseId) + sizeParam());
+    }
+
+    function printWholeRack() {
+        var warehouseId = document.getElementById('warehouseSelect').value;
+        var rackCode = document.getElementById('rackSelect').value;
+        if (!warehouseId || !rackCode) { return; }
+        openPrint('/locations/labels?warehouseId=' + encodeURIComponent(warehouseId) +
+                '&rackCode=' + encodeURIComponent(rackCode) + sizeParam());
+    }
+
+    function printWholeShelf() {
+        var warehouseId = document.getElementById('warehouseSelect').value;
+        var rackCode = document.getElementById('rackSelect').value;
+        var shelfNumber = document.getElementById('shelfSelect').value;
+        if (!warehouseId || !rackCode || !shelfNumber) { return; }
+        openPrint('/locations/labels?warehouseId=' + encodeURIComponent(warehouseId) +
+                '&rackCode=' + encodeURIComponent(rackCode) +
+                '&shelfNumber=' + encodeURIComponent(shelfNumber) + sizeParam());
+    }
+
+    function printSelected() {
+        var ids = Object.keys(selected);
+        if (ids.length === 0) {
+            hint('Отметьте хотя бы одну ячейку галочкой.', 'text-danger');
+            return;
+        }
+        var query = ids.map(function (id) { return 'ids=' + encodeURIComponent(id); }).join('&');
+        openPrint('/locations/labels?' + query + sizeParam());
+    }
+
+    function resetRacks() {
+        document.getElementById('rackSelect').innerHTML = '<option value="">Все стеллажи склада</option>';
+        document.getElementById('rackSelect').disabled = true;
+        document.getElementById('shelfSelect').innerHTML = '<option value="">Сначала выберите стеллаж</option>';
+        document.getElementById('shelfSelect').disabled = true;
+        document.getElementById('printRackBtn').disabled = true;
+        document.getElementById('printShelfBtn').disabled = true;
+    }
+</script>
+</body>
+</html>

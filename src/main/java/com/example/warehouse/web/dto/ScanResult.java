@@ -40,11 +40,24 @@ public record ScanResult(
         }
     }
 
-    /** Что лежит в ячейке (строка содержимого). */
-    public record ScanItemRef(Long variantId, String barcode, String title, String sizeLabel, int qty, String url) {
+    /**
+     * Что лежит в ячейке (строка содержимого).
+     * modelId/modelCode нужны страницам, которые сканируют ячейку: приёмка сверяет модель
+     * с отсканированной ячейкой сама, до отправки формы (правило «1 ячейка = 1 модель»).
+     */
+    public record ScanItemRef(Long variantId, Long modelId, String modelCode, String barcode,
+                              String title, String sizeLabel, int qty, String url) {
     }
 
     public static ScanResult notFound(String message) {
         return new ScanResult(false, "UNKNOWN", message, null, null, null, null, 0, 0, List.of(), List.of());
+    }
+
+    /**
+     * Ненайденный код с собственным заголовком на экране (например, «Неизвестный код»
+     * для зарезервированного префикса чемоданов). Заголовок показывается крупно, message — пояснением.
+     */
+    public static ScanResult notFound(String title, String message) {
+        return new ScanResult(false, "UNKNOWN", message, null, title, null, null, 0, 0, List.of(), List.of());
     }
 }

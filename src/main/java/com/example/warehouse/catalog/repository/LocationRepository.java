@@ -10,6 +10,13 @@ import java.util.Optional;
 public interface LocationRepository extends JpaRepository<Location, Long> {
     Optional<Location> findByBarcode(String barcode);
 
+    /**
+     * Следующий штрихкод ячейки. Sequence start = 2000000 (префикс 2, см. AGENTS.md);
+     * диапазон вариантов начинается с 1000000, поэтому коды не пересекаются.
+     */
+    @Query(value = "SELECT nextval('seq_barcode_location')", nativeQuery = true)
+    Long nextBarcodeSequence();
+
     List<Location> findByWarehouseIdAndArchivedFalseOrderByCode(Long warehouseId);
 
     List<Location> findByWarehouseIdAndTypeAndArchivedFalse(Long warehouseId, String type);
