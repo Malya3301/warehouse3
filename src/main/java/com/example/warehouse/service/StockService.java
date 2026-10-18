@@ -8,7 +8,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -46,15 +48,18 @@ public class StockService {
      * Всё в одной транзакции: при любой ошибке (мало остатка, чужая модель в ячейке)
      * откатывается целиком — частичных списаний не бывает.
      *
-     * Строка line: вариант, ячейка списания, количество. Количество больше остатка в
-     * конкретной ячейке недопустимо; если одной ячейки не хватает, вызывающий код
-     * должен разбить строку на несколько (по ячейкам) заранее.
+     * Строка line: вариант, ячейка списания, количество. Один вариант можно списывать
+     * несколькими строками из разных ячеек. Ключ строки — пара «вариант + ячейка»:
+     * дубли пар в запросе сливаются (количества суммируются) и проверяются вместе,
+     * превышение остатка пары отклоняется понятным сообщением.
      */
     @Transactional
     public Operation shipStock(List<ShipmentLine> lines, AppUser user, String recipient, String comment) {
         if (lines == null || lines.isEmpty()) {
             throw new IllegalArgumentException("Выгрузка пуста: добавьте хотя бы одну позицию");
         }
+        // Дубли «вариант + ячейка» сливаем до проверки и записи: остаток проверяется по паре в сумме.
+        Map<String, ShipmentLine> mergedByKey = new LinkedHashMap<>();
         for (ShipmentLine line : lines) {
             if (line.qty() <= 0) {
                 throw new IllegalArgumentException("Количество должно быть больше 0");
@@ -62,10 +67,14 @@ public class StockService {
             if (line.variant() == null || line.location() == null) {
                 throw new IllegalArgumentException("В строке выгрузки не указаны товар или ячейка");
             }
+            String key = line.variant().getId() + ":" + line.location().getId();
+            mergedByKey.merge(key, line,
+                    (a, b) -> new ShipmentLine(a.variant(), a.location(), a.qty() + b.qty()));
         }
+        List<ShipmentLine> effectiveLines = List.copyOf(mergedByKey.values());
 
         // Проверяем ВСЕ строки до записи: понятная ошибка до изменения данных, а не на середине.
-        for (ShipmentLine line : lines) {
+        for (ShipmentLine line : effectiveLines) {
             int available = availableQty(line.variant(), line.location());
             if (line.qty() > available) {
                 throw new IllegalStateException(String.format(
@@ -84,7 +93,7 @@ public class StockService {
         operation.setComment(comment);
         operation = operationRepository.save(operation);
 
-        for (ShipmentLine line : lines) {
+        for (ShipmentLine line : effectiveLines) {
             createMovementAndApplyStock(operation, line.variant(), line.location(), -line.qty());
         }
         return operation;

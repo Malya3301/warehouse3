@@ -24,7 +24,8 @@
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <div>
             <h1 class="mb-1">📤 Выгрузка</h1>
-            <div class="text-muted">Сканируйте оправы — строки добавляются сами. Повторный скан той же оправы — плюс одна штука.</div>
+            <div class="text-muted">Сканируйте оправы — строки добавляются сами. Повторный скан — плюс одна штука.
+                Если ячейка закончилась, следующая строка создастся из другой ячейки автоматически.</div>
         </div>
         <div class="d-flex gap-2">
             <a th:href="@{/shipments}" class="btn btn-outline-secondary">История выгрузок</a>
@@ -68,7 +69,7 @@
                     <th>Товар</th>
                     <th>Ячейка списания</th>
                     <th class="text-center">Количество</th>
-                    <th class="text-end">Доступно</th>
+                    <th class="text-end">Осталось в ячейке</th>
                     <th></th>
                 </tr>
                 </thead>
@@ -139,6 +140,34 @@
     </div>
 </div>
 
+<!-- Окно «Разделить»: перенос части количества в другую ячейку -->
+<div class="modal fade" id="splitModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="splitTitle">Разделить строку</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted" id="splitRemain"></p>
+                <div class="mb-3">
+                    <label class="form-label fw-bold" for="splitQty">Сколько перенести</label>
+                    <input type="number" class="form-control form-control-lg" id="splitQty" min="1" value="1">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold" for="splitCell">В какую ячейку</label>
+                    <select class="form-select form-select-lg" id="splitCell"></select>
+                </div>
+                <div class="text-danger fw-bold" id="splitError"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-lg" data-bs-dismiss="modal">Отмена</button>
+                <button type="button" class="btn btn-primary btn-lg" onclick="applySplit()">✂️ Перенести</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
 <script th:src="@{/js/html5-qrcode.min.js}"></script>
 <script th:src="@{/js/scanner.js}"></script>
@@ -148,9 +177,11 @@
 </script>
 <script>
     /* Состояние страницы: строки выгрузки.
-       line = { variantId, barcode, title, subtitle, cells: [{id, code, qty}], cellId, qty } */
+       line = { variantId, barcode, title, subtitle, cells: [{locationId, code, qty}], cellId, qty }
+       Ключ строки — пара variantId + cellId; дубль пары сливается в существующую строку. */
     var lines = [];
     var confirmModal;
+    var splitModal;
 
     var messageBox = document.getElementById('scanMessage');
 
@@ -189,47 +220,90 @@
     }
 
     function addVariantLine(result) {
-        /* В доступный остаток входят только обычные ячейки: чемоданы и витрина — образцы.
+        /* Ключ строки — пара «вариант + ячейка»: один вариант можно списывать из разных ячеек.
+           В доступный остаток входят только обычные ячейки: чемоданы и витрина — образцы.
            Имена полей — как в JSON /api/scan (record ScanCellRef): locationId, locationType. */
         var cells = (result.cells || []).filter(function (c) {
             return c.locationType !== 'SUITCASE' && c.locationType !== 'SHOWCASE';
         });
+        cells.sort(function (a, b) { return b.qty - a.qty; });
         var variantId = String(result.url || '').replace('/variants/', '');
-        var existing = null;
-        for (var i = 0; i < lines.length; i++) {
-            if (lines[i].variantId === variantId) {
-                existing = lines[i];
-            }
-        }
-        if (existing) {
-            existing.qty += 1;
-            existing.cells = cells;
-            scanner.beep(true);
-            showMessage('+1: ' + result.title + ' ' + (result.subtitle || ''), true);
-            render();
-            return;
-        }
+
+        /* Данные ячеек обновляем у всех строк этого варианта — остатки всегда свежие */
+        lines.forEach(function (l) { if (l.variantId === variantId) { l.cells = cells; } });
+        var own = lines.filter(function (l) { return l.variantId === variantId; });
+
         if (cells.length === 0) {
             scanner.beep(false);
             showMessage(result.title + ' — нет в наличии на складе, отгружать нечего.', false);
             render();
             return;
         }
-        /* Одна ячейка — подставляем её. Несколько — с наибольшим остатком, но можно выбрать другую. */
-        var best = cells[0];
-        cells.forEach(function (c) { if (c.qty > best.qty) { best = c; } });
+
+        /* 1) Есть строка этого варианта, чья ячейка ещё не заполнена выгрузкой — плюс одна туда */
+        for (var i = 0; i < own.length; i++) {
+            if (cellFreeFor(own[i]) >= 1) {
+                own[i].qty += 1;
+                var cur = findCell(own[i]);
+                scanner.beep(true);
+                showMessage('+1: ' + result.title + ' ' + (result.subtitle || '') + ' из ' +
+                        (cur ? cur.code : '?') + ' (в ячейке осталось ещё ' + cellFreeFor(own[i]) + ')', true);
+                render();
+                return;
+            }
+        }
+
+        /* 2) Ячейки всех строк исчерпаны — новая строка из следующей ячейки (по убыванию остатка) */
+        var nextCell = null;
+        for (var j = 0; j < cells.length; j++) {
+            if (cells[j].qty - usedQty(variantId, cells[j].locationId) >= 1) { nextCell = cells[j]; break; }
+        }
+        if (!nextCell) {
+            scanner.beep(false);
+            showMessage(result.title + ' — больше нет в наличии: весь остаток уже набран в выгрузку.', false);
+            render();
+            return;
+        }
+        var last = own.length > 0 ? findCell(own[own.length - 1]) : null;
         lines.push({
             variantId: variantId,
             barcode: result.barcode,
             title: result.title,
             subtitle: result.subtitle,
             cells: cells,
-            cellId: best.locationId,
+            cellId: nextCell.locationId,
             qty: 1
         });
         scanner.beep(true);
-        showMessage('Добавлено: ' + result.title + ' ' + (result.subtitle || '') + ' → ' + best.code, true);
+        if (last) {
+            showMessage('⚠️ ' + last.code + ' закончилась, дальше из ' + nextCell.code, false);
+        } else {
+            showMessage('Добавлено: ' + result.title + ' ' + (result.subtitle || '') + ' → ' + nextCell.code, true);
+        }
         render();
+    }
+
+    /* Сколько штук пары «вариант + ячейка» уже лежит в строках выгрузки */
+    function usedQty(variantId, cellId) {
+        return lines.reduce(function (s, l) {
+            return (l.variantId === variantId && l.cellId === cellId) ? s + l.qty : s;
+        }, 0);
+    }
+
+    /* Свободное место в ячейке строки с учётом ВСЕХ строк этой пары (включая саму строку).
+       0 — ячейка для этой выгрузки исчерпана, следующий скан уйдёт в другую ячейку. */
+    function cellFreeFor(line) {
+        var cell = findCell(line);
+        if (!cell) { return 0; }
+        return cell.qty - usedQty(line.variantId, line.cellId);
+    }
+
+    /* Сколько ещё можно положить в эту строку: остаток ячейки минус другие строки той же пары.
+       Это максимум для самой строки — его показываем в колонке «Осталось в ячейке». */
+    function remainingFor(line) {
+        var cell = findCell(line);
+        if (!cell) { return 0; }
+        return cell.qty - (usedQty(line.variantId, line.cellId) - line.qty);
     }
 
     /* === ОТРИСОВКА === */
@@ -245,7 +319,10 @@
             var available = cell ? cell.qty : 0;
             var totalAvailable = line.cells.reduce(function (s, c) { return s + c.qty; }, 0);
             var noCell = !cell;
-            var bad = noCell || line.qty > available;
+            /* Строка плохая, если её количество больше свободного остатка пары «вариант + ячейка»
+               (свободный = остаток ячейки минус то, что уже занято другими строками этой пары). */
+            var freeQty = remainingFor(line);
+            var bad = noCell || line.qty > freeQty;
 
             html += '<tr class="' + (bad ? 'row-bad' : '') + '">';
             html += '<td><div class="fw-bold">' + escapeHtml(line.title) + '</div>' +
@@ -255,13 +332,13 @@
                 html += '<div class="text-danger small fw-bold mt-1">⚠️ Не выбрана ячейка списания. ' +
                         'Выберите ячейку справа — без неё выгрузку провести нельзя.</div>';
             } else if (bad && totalAvailable > available) {
-                /* Нужное количество есть на складе, но не в этой ячейке: предложить разбить */
+                /* Нужное количество есть на складе, но не в этой ячейке: предложить «Разделить» */
                 html += '<div class="text-warning small fw-bold mt-1">⚠️ В ячейке ' + escapeHtml(cell ? cell.code : '?') +
-                        ' только ' + available + ' шт., а всего на складе ' + totalAvailable +
-                        ' шт. Разбейте списание: уменьшите количество здесь и отсканируйте ещё раз, выбрав другую ячейку.</div>';
+                        ' свободно только ' + freeQty + ' шт., а в других ячейках ещё ' + (totalAvailable - available) +
+                        ' шт. Нажмите «Разделить», чтобы перенести часть в другую ячейку.</div>';
             } else if (bad) {
                 html += '<div class="text-danger small fw-bold mt-1">⚠️ В ячейке ' + escapeHtml(cell ? cell.code : '?') +
-                        ' только ' + available + ' шт. Уменьшите количество или выберите другую ячейку.</div>';
+                        ' свободно только ' + freeQty + ' шт. Уменьшите количество, выберите другую ячейку или нажмите «Разделить».</div>';
             }
             html += '</td>';
 
@@ -272,8 +349,10 @@
                 html += '<option value="" selected>Выберите ячейку…</option>';
             }
             line.cells.forEach(function (c) {
+                var taken = usedQty(line.variantId, c.locationId) - (c.locationId === line.cellId ? line.qty : 0);
+                var free = Math.max(0, c.qty - taken);
                 html += '<option value="' + c.locationId + '"' + (c.locationId === line.cellId ? ' selected' : '') + '>' +
-                        escapeHtml(c.code) + ' — ' + c.qty + ' шт.</option>';
+                        escapeHtml(c.code) + ' — ' + free + ' шт.</option>';
             });
             html += '</select></td>';
 
@@ -285,8 +364,11 @@
                     '<button type="button" class="btn btn-outline-secondary btn-lg" onclick="changeQty(' + idx + ', 1)">+</button>' +
                     '</div></td>';
 
-            html += '<td class="text-end fs-5">' + available + ' шт.</td>';
-            html += '<td class="text-end"><button type="button" class="btn btn-outline-danger" ' +
+            html += '<td class="text-end fs-5">' + (noCell ? '—' : freeQty + ' шт.') + '</td>';
+            html += '<td class="text-end text-nowrap">' +
+                    '<button type="button" class="btn btn-outline-primary btn-sm me-1" ' +
+                    'onclick="splitLine(' + idx + ')" title="Перенести часть количества в другую ячейку">✂️ Разделить</button>' +
+                    '<button type="button" class="btn btn-outline-danger btn-sm" ' +
                     'onclick="removeLine(' + idx + ')" title="Убрать строку">🗑️</button></td>';
             html += '</tr>';
         });
@@ -307,7 +389,7 @@
 
         var bad = lines.some(function (l) {
             var c = findCell(l);
-            return !c || !l.cellId || l.qty > c.qty || l.qty < 1;
+            return !c || !l.cellId || l.qty > remainingFor(l) || l.qty < 1;
         });
         var btn = document.getElementById('submitBtn');
         var hint = document.getElementById('submitHint');
@@ -315,7 +397,7 @@
         if (lines.length === 0) {
             hint.textContent = 'Отсканируйте хотя бы одну оправу';
         } else if (bad) {
-            hint.textContent = 'Нельзя провести: в выделенных строках не выбрана ячейка или количество больше остатка';
+            hint.textContent = 'Нельзя провести: в выделенных строках не выбрана ячейка или количество больше остатка в ячейке';
             hint.className = 'text-danger text-center mt-2 fw-bold';
         } else {
             hint.textContent = 'Всего позиций: ' + lines.length + '. Перед записью появится окно подтверждения.';
@@ -336,10 +418,90 @@
         scanner.focus();
     }
     function setCell(idx, value) {
-        lines[idx].cellId = parseInt(value, 10);
+        var newCellId = parseInt(value, 10);
+        var moved = lines[idx];
+        /* Пара «вариант + ячейка» уникальна: если такая строка уже есть — сливаем */
+        for (var i = 0; i < lines.length; i++) {
+            if (i !== idx && lines[i].variantId === moved.variantId && lines[i].cellId === newCellId) {
+                lines[i].qty += moved.qty;
+                lines.splice(idx, 1);
+                render();
+                scanner.focus();
+                return;
+            }
+        }
+        moved.cellId = newCellId;
         render();
         scanner.focus();
     }
+
+    /* «Разделить»: перенести часть количества строки в другую ячейку */
+    function splitLine(idx) {
+        var line = lines[idx];
+        if (!line) { return; }
+        splitIndex = idx;
+        var cell = findCell(line);
+        document.getElementById('splitTitle').textContent =
+            'Разделить: ' + line.title + ' ' + (line.subtitle || '') + ' (' + (cell ? cell.code : '—') + ', ' + line.qty + ' шт.)';
+
+        var qtyInput = document.getElementById('splitQty');
+        qtyInput.max = Math.max(0, line.qty - 1);
+        qtyInput.value = Math.max(1, line.qty - 1);
+        document.getElementById('splitRemain').textContent =
+            'В строке сейчас ' + line.qty + ' шт. Укажите, сколько перенести в другую ячейку (минимум 1 шт. останется здесь).';
+
+        var select = document.getElementById('splitCell');
+        var html = '<option value="">Выберите ячейку…</option>';
+        line.cells.forEach(function (c) {
+            if (c.locationId === line.cellId) { return; }
+            var taken = usedQty(line.variantId, c.locationId);
+            var free = Math.max(0, c.qty - taken);
+            html += '<option value="' + c.locationId + '">' + escapeHtml(c.code) + ' — свободно ' + free + ' шт.</option>';
+        });
+        select.innerHTML = html;
+        splitModal.show();
+    }
+
+    var splitIndex = -1;
+
+    function applySplit() {
+        var line = lines[splitIndex];
+        var qty = parseInt(document.getElementById('splitQty').value, 10);
+        var cellId = parseInt(document.getElementById('splitCell').value, 10);
+        if (!line) { splitModal.hide(); return; }
+        if (!cellId || cellId === line.cellId) {
+            document.getElementById('splitError').textContent = 'Выберите другую ячейку.';
+            return;
+        }
+        if (isNaN(qty) || qty < 1 || qty >= line.qty) {
+            document.getElementById('splitError').textContent =
+                    'Перенести можно от 1 до ' + (line.qty - 1) + ' шт.';
+            return;
+        }
+        line.qty -= qty;
+        var target = lines.filter(function (l) {
+            return l.variantId === line.variantId && l.cellId === cellId;
+        })[0];
+        if (target) {
+            target.qty += qty;
+            target.cells = line.cells;
+        } else {
+            lines.push({
+                variantId: line.variantId,
+                barcode: line.barcode,
+                title: line.title,
+                subtitle: line.subtitle,
+                cells: line.cells,
+                cellId: cellId,
+                qty: qty
+            });
+        }
+        document.getElementById('splitError').textContent = '';
+        splitModal.hide();
+        render();
+        scanner.focus();
+    }
+
     function removeLine(idx) {
         lines.splice(idx, 1);
         render();
@@ -360,9 +522,10 @@
                 if (showError) { showMessage('Строка «' + l.title + '»: не выбрана ячейка списания.', false); }
                 return false;
             }
-            if (l.qty < 1 || l.qty > c.qty) {
+            var free = remainingFor(l);
+            if (l.qty < 1 || l.qty > free) {
                 if (showError) {
-                    showMessage('Строка «' + l.title + '»: в ячейке ' + c.code + ' только ' + c.qty +
+                    showMessage('Строка «' + l.title + '»: в ячейке ' + c.code + ' свободно только ' + free +
                             ' шт., а указано ' + l.qty + '.', false);
                 }
                 return false;
@@ -445,6 +608,7 @@
 
     window.addEventListener('load', function () {
         confirmModal = new bootstrap.Modal(document.getElementById('confirmModal'));
+        splitModal = new bootstrap.Modal(document.getElementById('splitModal'));
         restoreSavedForm();
         render();
         scanner.focus();
@@ -475,7 +639,8 @@
                     cells.forEach(function (c) { if (c.qty > best.qty) { best = c; } });
                     var savedCell = parseInt(saved.locationId, 10);
                     var savedQty = parseInt(saved.qty, 10);
-                    lines.push({
+                    /* Пара «вариант + ячейка» уникальна: при восстановлении дубли сливаем */
+                    var restored = {
                         variantId: String(result.url || '').replace('/variants/', ''),
                         barcode: result.barcode,
                         title: result.title,
@@ -484,7 +649,11 @@
                         cellId: (savedCell && cells.some(function (c) { return c.locationId === savedCell; }))
                                 ? savedCell : best.locationId,
                         qty: savedQty > 0 ? savedQty : 1
-                    });
+                    };
+                    var dup = lines.filter(function (l) {
+                        return l.variantId === restored.variantId && l.cellId === restored.cellId;
+                    })[0];
+                    if (dup) { dup.qty += restored.qty; } else { lines.push(restored); }
                     render();
                 })
                 .catch(function () { /* строку не восстановили — остальные не мешаем */ });
