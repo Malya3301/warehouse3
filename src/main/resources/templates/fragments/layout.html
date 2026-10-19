@@ -4,13 +4,72 @@
 <body>
 
 <!-- ============================================================
-     Единое верхнее меню (шаг 5).
+     Единое верхнее меню (шаг 5) + плавающая кнопка сканера.
      Пункты показываются по ролям. Проверка прав на сервере — в SecurityConfig,
      скрытие пункта не является защитой.
      Подключается так:
        <nav th:replace="~{fragments/layout :: navbar('Заголовок страницы')}"></nav>
+
+     Примерный порядок пунктов совпадает с приоритетом плиток на главной:
+     основные действия и обзор → вторые по важности → служебное.
+     Все плитки здесь не дублируются: главная остаётся точкой входа.
+
+     Отдельно от пунктов меню рендерится плавающая кнопка «Скан» (right bottom).
+     Она видна всем вошедшим (доступ к /scan есть у всех ролей) и скрывается
+     на страницах с классом .scan-page (сама страница сканера) и при печати.
      ============================================================ -->
-<nav th:fragment="navbar(pageTitle)" class="navbar navbar-expand-lg navbar-dark bg-dark mb-3">
+<th:block th:fragment="navbar(pageTitle)">
+<style>
+    /* Компактное меню: на телефоне — обычные крупные ссылки в раскрытом списке,
+       на широком экране — строкой с чуть меньшим шрифтом. */
+    .app-navbar { padding-top: .3rem; padding-bottom: .3rem; }
+    .app-navbar .navbar-brand { font-size: 1.05rem; }
+    .app-navbar .nav-link { font-size: 1rem; padding: .5rem .75rem; }
+
+    @media (min-width: 992px) {
+        .app-navbar .nav-link { font-size: .95rem; padding: .35rem .6rem; }
+    }
+
+    /* Плавающая квадратная кнопка сканера: поверх содержимого, с учётом
+       безопасной зоны телефона (вырез, полоска жестов). */
+    .scanner-fab {
+        position: fixed;
+        right: 12px;
+        bottom: 12px;
+        right: max(12px, env(safe-area-inset-right));
+        bottom: max(12px, env(safe-area-inset-bottom));
+        z-index: 1030;
+        width: 64px;
+        height: 64px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1px;
+        border-radius: 16px;
+        background: #0a58ca;
+        color: #fff;
+        text-decoration: none;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, .3);
+    }
+
+    .scanner-fab:hover,
+    .scanner-fab:active { background: #084298; color: #fff; }
+    .scanner-fab__icon { font-size: 1.45rem; line-height: 1.1; }
+    .scanner-fab__label { font-size: .6875rem; font-weight: 700; line-height: 1; }
+
+    /* Запас снизу, чтобы кнопка не перекрывала последние кнопки действий
+       (приёмка, выгрузка). На печать не влияет. */
+    @media screen {
+        body { padding-bottom: 88px; }
+    }
+
+    /* На самой странице сканера кнопка не нужна, при печати — тоже. */
+    .scan-page .scanner-fab { display: none; }
+    @media screen { body.scan-page { padding-bottom: 24px; } }
+    @media print { .scanner-fab { display: none; } }
+</style>
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark app-navbar mb-3">
     <div class="container-fluid">
         <a class="navbar-brand" th:href="@{/}">🏭 Складской учёт</a>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
@@ -20,10 +79,11 @@
 
         <div class="collapse navbar-collapse" id="mainNav">
             <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                <!-- Основное: что делают каждый день -->
                 <li class="nav-item" th:if="${canWorkWithStock}">
                     <a class="nav-link" th:href="@{/stock/overview}">📦 Обзор склада</a>
                 </li>
-                <li class="nav-item" th:if="${canWorkWithStock}">
+                <li class="nav-item" th:if="${canChangeStock}">
                     <a class="nav-link" th:href="@{/stock/receive}">📥 Приёмка</a>
                 </li>
                 <li class="nav-item" th:if="${canChangeStock}">
@@ -32,17 +92,29 @@
                 <li class="nav-item">
                     <a class="nav-link" th:href="@{/scan}">🔍 Сканер</a>
                 </li>
+
+                <li class="nav-item d-lg-none my-1" th:if="${canWorkWithStock or canEditCatalog}">
+                    <hr class="my-1 border-secondary opacity-50">
+                </li>
+
+                <!-- Второе по важности -->
                 <li class="nav-item" th:if="${canWorkWithStock}">
                     <a class="nav-link" th:href="@{/warehouses}">🏭 Склады</a>
                 </li>
+                <li class="nav-item" th:if="${canEditCatalog}">
+                    <a class="nav-link" th:href="@{/dictionaries}">📚 Справочники</a>
+                </li>
+
+                <li class="nav-item d-lg-none my-1" th:if="${canWorkWithStock}">
+                    <hr class="my-1 border-secondary opacity-50">
+                </li>
+
+                <!-- Служебное -->
                 <li class="nav-item" th:if="${canWorkWithStock}">
                     <a class="nav-link" th:href="@{/locations/labels}">🖨️ Печать штрихкодов</a>
                 </li>
                 <li class="nav-item" th:if="${canWorkWithStock}">
-                    <a class="nav-link" th:href="@{/stock/reconciliation}">⚖️ Сверка</a>
-                </li>
-                <li class="nav-item" th:if="${canEditCatalog}">
-                    <a class="nav-link" th:href="@{/dictionaries}">📚 Справочники</a>
+                    <a class="nav-link" th:href="@{/stock/reconciliation}">⚖️ Проверка остатков</a>
                 </li>
             </ul>
 
@@ -68,6 +140,13 @@
         </div>
     </div>
 </nav>
+
+<!-- Плавающая кнопка сканера: открывает существующую страницу /scan. -->
+<a th:href="@{/scan}" class="scanner-fab" aria-label="Открыть сканер штрихкодов" title="Сканер штрихкодов">
+    <span class="scanner-fab__icon" aria-hidden="true">📷</span>
+    <span class="scanner-fab__label">Скан</span>
+</a>
+</th:block>
 
 <!-- ============================================================
      Единый блок сообщений об успехе/ошибке/предупреждении.

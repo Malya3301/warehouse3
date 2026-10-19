@@ -2,115 +2,224 @@
 <html xmlns:th="http://www.thymeleaf.org" lang="ru">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Складской учёт</title>
     <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+    <style>
+        /*
+          Главная, mobile-first.
+          Контент идёт на всю ширину с небольшим отступом, на широких экранах
+          центрируется и ограничивается по максимальной ширине.
+        */
+        .home {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 4px 10px 8px;
+        }
+
+        .home h1 {
+            font-size: 1.35rem;
+            margin: 0 0 12px;
+        }
+
+        .home h2 {
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: #4a5560;
+            margin: 16px 0 6px;
+        }
+
+        /*
+          Сетка плиток. minmax(0, 1fr) не даёт содержимому распирать колонку —
+          это главная защита от горизонтальной прокрутки на узком экране.
+        */
+        .tiles {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .tiles--secondary {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+        }
+
+        @media (min-width: 768px) {
+            .home h1 { font-size: 1.6rem; }
+            .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+            .tiles--secondary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        }
+
+        /* Основная плитка: светлый фон и тёмный текст — хороший контраст при ярком свете. */
+        .tile {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 2px;
+            min-height: 88px;
+            padding: 10px 12px;
+            border: 1px solid #b9cde8;
+            border-left: 5px solid #0a58ca;
+            border-radius: 12px;
+            background: #eaf2fe;
+            color: #14243b;
+            text-decoration: none;
+        }
+
+        .tile:hover,
+        .tile:active {
+            background: #dbe8fd;
+            color: #14243b;
+        }
+
+        .tile__icon {
+            font-size: 1.5rem;
+            line-height: 1.1;
+        }
+
+        .tile__title {
+            font-size: 1.0625rem; /* 17px — не мельче 16px */
+            font-weight: 700;
+            line-height: 1.2;
+        }
+
+        .tile__hint {
+            font-size: 0.8125rem;
+            line-height: 1.25;
+            color: #46586e;
+        }
+
+        /* Плитка второго уровня: та же логика, но компактнее и нейтральнее по цвету. */
+        .tile--secondary {
+            min-height: 64px;
+            padding: 8px 10px;
+            border: 1px solid #ced4da;
+            border-left-width: 1px;
+            border-radius: 10px;
+            background: #fff;
+        }
+
+        .tile--secondary .tile__icon { font-size: 1.25rem; }
+        .tile--secondary .tile__title { font-size: 1rem; }
+        .tile--secondary .tile__hint { color: #6c757d; }
+
+        /* Плитка того, что ещё не готово: видно, но нажать нельзя. */
+        .tile--soon {
+            border-style: dashed;
+            border-color: #ced4da;
+            border-left-color: #ced4da;
+            background: #f1f3f5;
+            color: #5c636a;
+        }
+
+        .tile--soon .tile__hint { color: #6c757d; }
+
+        /* Служебные ссылки внизу — самые незаметные. */
+        .home-service {
+            margin-top: 20px;
+            padding-top: 10px;
+            border-top: 1px solid #dee2e6;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px 14px;
+            font-size: 0.9375rem;
+        }
+
+        .home-service .link-muted {
+            color: #5c636a;
+            text-decoration: none;
+        }
+
+        .home-service .link-muted:hover { text-decoration: underline; }
+    </style>
 </head>
 <body class="bg-light">
 <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
-<div class="container py-5">
-    <h1 class="mb-4 text-center">🏭 Складской учёт оправ</h1>
 
-    <div class="row g-4">
-        <!-- Справочники: только ADMIN и MANAGER (см. SecurityConfig, /dictionaries/**) -->
-        <div class="col-12 col-md-6" th:if="${canEditCatalog}">
-            <a th:href="@{/dictionaries}" class="btn btn-outline-primary btn-lg w-100 py-3">
-                📚 Справочники
-                <br>
-                <small class="text-muted">Бренды, модели, цвета, материалы</small>
-            </a>
-        </div>
+<div class="home">
+    <h1>🏭 Складской учёт оправ</h1>
 
-        <!-- Склады: ADMIN, MANAGER, WAREHOUSE -->
-        <div class="col-12 col-md-6" th:if="${canWorkWithStock}">
-            <a th:href="@{/warehouses}" class="btn btn-outline-info btn-lg w-100 py-3">
-                🏭 Склады
-                <br>
-                <small class="text-muted">Управление стеллажами и ячейками</small>
-            </a>
-        </div>
+    <!--
+      Приоритет 1: основные действия, самое крупное и всегда первым.
+      Все четыре плитки в одном акцентном семействе (синий), чтобы глаз
+      сразу находил главное. Показывается только то, что разрешено роли
+      (см. SecurityConfig); недоступное скрывается, а не бледнеет.
+    -->
+    <div class="tiles">
+        <a th:if="${canChangeStock}" th:href="@{/stock/receive}" class="tile">
+            <span class="tile__icon">📥</span>
+            <span class="tile__title">Приёмка</span>
+            <span class="tile__hint">Новая партия на склад</span>
+        </a>
 
-        <!-- Приёмка товара: только те, кто меняет остатки -->
-        <div class="col-12 col-md-6" th:if="${canChangeStock}">
-            <a th:href="@{/stock/receive}" class="btn btn-success btn-lg w-100 py-3">
-                📦 Приёмка товара
-                <br>
-                <small class="text-muted">Принять новую партию на склад</small>
-            </a>
-        </div>
-
-        <!-- Обзор склада -->
-        <div class="col-12 col-md-6" th:if="${canWorkWithStock}">
-            <a th:href="@{/stock/overview}" class="btn btn-outline-dark btn-lg w-100 py-3">
-                📦 Обзор склада
-                <br>
-                <small class="text-muted">Все ячейки, фильтры, поиск, итоги</small>
-            </a>
-        </div>
-
-        <!-- Сканер: доступен всем вошедшим (см. SecurityConfig, /scan) -->
-        <div class="col-12 col-md-6">
-            <a th:href="@{/scan}" class="btn btn-outline-primary btn-lg w-100 py-3">
-                🔍 Сканер
-                <br>
-                <small class="text-muted">Найти оправу или ячейку по штрихкоду</small>
-            </a>
-        </div>
-
-        <!-- Выгрузка: только роли, меняющие остатки -->
-        <div class="col-12 col-md-6" th:if="${canChangeStock}">
-            <a th:href="@{/shipments/new}" class="btn btn-warning btn-lg w-100 py-3">
-                📤 Выгрузка
-                <br>
-                <small class="text-muted">Отгрузить товар сканированием</small>
-            </a>
-        </div>
-
-        <!-- Перемещение (заглушка) -->
-        <div class="col-12 col-md-6" th:if="${canWorkWithStock}">
-            <a href="#" class="btn btn-outline-secondary btn-lg w-100 py-3 disabled">
-                🔄 Перемещение
-                <br>
-                <small class="text-muted">В разработке</small>
-            </a>
-        </div>
-
-        <!-- Заказы магазинов (заглушка) -->
-        <div class="col-12 col-md-6" th:if="${canEditCatalog}">
-            <a href="#" class="btn btn-outline-secondary btn-lg w-100 py-3 disabled">
-                🛒 Заказы магазинов
-                <br>
-                <small class="text-muted">В разработке</small>
-            </a>
-        </div>
-
-        <!-- Сверка остатков (лежит под /stock/**, доступна тем, кто работает со складом) -->
-        <div class="col-12 col-md-6" th:if="${canWorkWithStock}">
-            <a th:href="@{/stock/reconciliation}" class="btn btn-outline-warning btn-lg w-100 py-3">
-                ⚖️ Сверка остатков
-                <br>
-                <small class="text-muted">Проверка соответствия stock и movements</small>
-            </a>
-        </div>
+        <a th:if="${canChangeStock}" th:href="@{/shipments/new}" class="tile">
+            <span class="tile__icon">📤</span>
+            <span class="tile__title">Выгрузка</span>
+            <span class="tile__hint">Отгрузить по штрихкоду</span>
+        </a>
 
         <!--
-          Представителю доступны карточки вариантов и этикетки (/variants/**, /barcode/**),
-          но попасть на них он может со сканера (шаг 6) — отдельного обзора образцов пока нет.
+          Перемещение: сервис уже умеет MOVE (StockService.moveStock), экрана пока нет.
+          Когда экран появится — заменить span на ссылку, остальное останется тем же.
         -->
-        <div class="col-12" th:if="${isRepresentative}">
-            <div class="alert alert-info mb-0">
-                Ваши образцы и этикетки открываются по штрихкоду — воспользуйтесь страницей
-                <a th:href="@{/scan}" class="alert-link">«Сканер»</a>.
-            </div>
-        </div>
+        <span th:if="${canWorkWithStock}" class="tile tile--soon" aria-disabled="true">
+            <span class="tile__icon">🔄</span>
+            <span class="tile__title">Перемещение</span>
+            <span class="tile__hint">Скоро появится</span>
+        </span>
+
+        <a th:if="${canWorkWithStock}" th:href="@{/stock/overview}" class="tile">
+            <span class="tile__icon">📦</span>
+            <span class="tile__title">Обзор склада</span>
+            <span class="tile__hint">Что где лежит</span>
+        </a>
     </div>
 
-    <div class="text-center mt-5">
-        <form th:action="@{/logout}" method="post" class="d-inline">
+    <!-- Приоритет 2: вторые по важности, компактнее. -->
+    <div th:if="${canWorkWithStock or canEditCatalog}" class="tiles tiles--secondary mt-3">
+        <a th:if="${canWorkWithStock}" th:href="@{/warehouses}" class="tile tile--secondary">
+            <span class="tile__icon">🏭</span>
+            <span class="tile__title">Склады</span>
+            <span class="tile__hint">Стеллажи и ячейки</span>
+        </a>
+
+        <a th:if="${canEditCatalog}" th:href="@{/dictionaries}" class="tile tile--secondary">
+            <span class="tile__icon">📚</span>
+            <span class="tile__title">Справочники</span>
+            <span class="tile__hint">Бренды и модели</span>
+        </a>
+
+        <!-- Заказы магазинов: раздела пока нет, остаток по заказам не считается. -->
+        <span th:if="${canEditCatalog}" class="tile tile--secondary tile--soon" aria-disabled="true">
+            <span class="tile__icon">🛒</span>
+            <span class="tile__title">Заказы магазинов</span>
+            <span class="tile__hint">Скоро появится</span>
+        </span>
+    </div>
+
+    <!--
+      Представитель работает только через сканер: отдельного обзора образцов пока нет.
+      Кнопки «Поиск оправы или ячейки» на главной нет — её заменяет плавающая «Скан»
+      в правом нижнем углу (фрагмент layout :: scannerFab).
+    -->
+    <div th:if="${isRepresentative}" class="alert alert-info mt-3 mb-0">
+        <div class="fw-semibold mb-1">Поиск оправы и ячейки</div>
+        Нажмите кнопку <strong>«Скан»</strong> в правом нижнем углу или откройте
+        <a th:href="@{/scan}" class="alert-link">страницу «Сканер»</a>: по штрихкоду видно,
+        где лежит оправа, что стоит в ячейке и сколько всего на складе.
+    </div>
+
+    <!-- Приоритет 3: служебное, самое незаметное. -->
+    <div class="home-service">
+        <a th:if="${canWorkWithStock}" th:href="@{/stock/reconciliation}" class="link-muted">⚖️ Проверка остатков</a>
+        <form th:action="@{/logout}" method="post" class="d-inline m-0">
             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
-            <button type="submit" class="btn btn-outline-danger">Выйти</button>
+            <button type="submit" class="btn btn-link link-muted p-0 border-0">🚪 Выйти</button>
         </form>
     </div>
 </div>
+
 <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
 </body>
 </html>

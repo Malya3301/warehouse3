@@ -38,7 +38,9 @@
         body.kiosk .notfound .result-title { color: #ff6b6b; }
     </style>
 </head>
-<body th:classappend="${kiosk} ? 'kiosk' : ''">
+<!-- Класс scan-page прячет плавающую кнопку «Скан» из общего фрагмента меню:
+     на самой странице сканера она не нужна. В режиме kiosk меню и кнопка не рендерятся. -->
+<body class="scan-page" th:classappend="${kiosk} ? 'kiosk' : ''">
 
 <!-- В режиме первого этажа меню убирается: на экране только поле ввода и результат.
      th:unless отдельным тегом: вместе с th:replace на одном теге он не срабатывает
