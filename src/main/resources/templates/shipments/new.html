@@ -84,11 +84,24 @@
         </div>
     </div>
 
-    <!-- Кому и комментарий -->
+    <!-- Кому (магазин из справочника) и комментарий -->
     <div class="card shadow-sm mb-3">
         <div class="card-body row g-3">
             <div class="col-12 col-md-6">
-                <label class="form-label fw-bold" for="recipient">Кому (магазин или получатель, необязательно)</label>
+                <label class="form-label fw-bold" for="storeSelect">Кому (магазин из справочника, необязательно)</label>
+                <div class="input-group">
+                    <select id="storeSelect" class="form-select form-select-lg">
+                        <option value="">Не выбрано</option>
+                        <option th:each="store : ${stores}" th:value="${store.id}" th:text="${store.name}"></option>
+                    </select>
+                    <button type="button" class="btn btn-outline-primary" onclick="addStoreFromShipment()" aria-label="Добавить магазин">
+                        ➕
+                    </button>
+                </div>
+                <div class="form-text">Магазина нет в списке? Нажмите ➕ — откроется окно добавления.</div>
+            </div>
+            <div class="col-12 col-md-6">
+                <label class="form-label fw-bold" for="recipient">Или укажите получателя свободным текстом (необязательно)</label>
                 <input type="text" id="recipient" class="form-control form-control-lg" placeholder="Например: Магазин «Оптика на Ленина»">
             </div>
             <div class="col-12 col-md-6">
@@ -109,6 +122,7 @@
     <!-- Скрытая форма: отправляется только после подтверждения в окне ниже -->
     <form th:action="@{/shipments}" th:object="${shipmentForm}" method="post" id="shipForm">
         <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+        <input type="hidden" th:field="*{storeId}" id="formStoreId">
         <input type="hidden" th:field="*{recipient}" id="formRecipient">
         <input type="hidden" th:field="*{comment}" id="formComment">
         <span id="hiddenLines"></span>
@@ -168,12 +182,36 @@
     </div>
 </div>
 
+<!-- Окно добавления/изменения магазина (из справочника). -->
+<div th:replace="~{dictionaries/fragments :: storeModal}"></div>
+
 <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
 <script th:src="@{/js/html5-qrcode.min.js}"></script>
 <script th:src="@{/js/scanner.js}"></script>
+<script th:replace="~{dictionaries/fragments :: storeScript}"></script>
 <script th:inline="javascript">
     /* Сохранённая форма после ошибки (flash-атрибут). Обычно пустая. */
-    var SAVED_FORM = /*[[${shipmentForm}]]*/ {"recipient": null, "comment": null, "lines": []};
+    var SAVED_FORM = /*[[${shipmentForm}]]*/ {"storeId": null, "recipient": null, "comment": null, "lines": []};
+    /* Есть ли право править справочник магазинов (ADMIN/MANAGER). Кладовщик может только быстро добавить через /api/stores. */
+    window.STORE_CAN_EDIT = /*[[${canEditCatalog}]]*/ false;
+    /* Добавление магазина из выгрузки идёт через /api/stores — он открыт и кладовщику
+       (путь /dictionaries/** ему закрыт, иначе кнопка «➕» дала бы 403). */
+    window.STORE_QUICK_ENDPOINT = true;
+</script>
+<script>
+    /* «+ Новый магазин» из выгрузки: после сохранения магазин добавляется в список
+       «Кому» и сразу выбирается. Введённые на странице данные (строки, комментарий)
+       не трогаются — окно работает без перезагрузки страницы. */
+    function addStoreFromShipment() {
+        openStoreModal(null, function (store) {
+            var select = document.getElementById('storeSelect');
+            var option = document.createElement('option');
+            option.value = store.id;
+            option.textContent = store.name;
+            select.appendChild(option);
+            select.value = String(store.id);
+        });
+    }
 </script>
 <script>
     /* Состояние страницы: строки выгрузки.
@@ -579,8 +617,16 @@
         });
         body.innerHTML = html;
         document.getElementById('confirmTotal').textContent = total;
+        var storeSelect = document.getElementById('storeSelect');
+        var storeText = '';
+        if (storeSelect && storeSelect.value) {
+            var opt = storeSelect.options[storeSelect.selectedIndex];
+            if (opt) { storeText = 'Магазин: ' + opt.text; }
+        }
         var recipient = document.getElementById('recipient').value.trim();
-        document.getElementById('confirmRecipient').textContent = recipient ? ('Кому: ' + recipient) : '';
+        var recipientText = recipient ? ('Получатель: ' + recipient) : '';
+        var combined = [storeText, recipientText].filter(function (x) { return x; }).join(' · ');
+        document.getElementById('confirmRecipient').textContent = combined;
         confirmModal.show();
     }
 
@@ -600,6 +646,10 @@
                     '<input type="hidden" name="lines[' + idx + '].qty" value="' + l.qty + '">';
         });
         hidden.innerHTML = html;
+        var storeSelect = document.getElementById('storeSelect');
+        if (storeSelect && storeSelect.value) {
+            document.getElementById('formStoreId').value = storeSelect.value;
+        }
         document.getElementById('formRecipient').value = document.getElementById('recipient').value;
         document.getElementById('formComment').value = document.getElementById('comment').value;
         confirmModal.hide();
@@ -647,6 +697,7 @@
        остатки и список ячеек всегда свежие. */
     function restoreSavedForm() {
         if (!SAVED_FORM) { return; }
+        if (SAVED_FORM.storeId) { document.getElementById('storeSelect').value = SAVED_FORM.storeId; }
         if (SAVED_FORM.recipient) { document.getElementById('recipient').value = SAVED_FORM.recipient; }
         if (SAVED_FORM.comment) { document.getElementById('comment').value = SAVED_FORM.comment; }
         (SAVED_FORM.lines || []).forEach(function (saved) {

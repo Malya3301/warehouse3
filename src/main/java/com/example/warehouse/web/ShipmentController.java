@@ -4,6 +4,7 @@ import com.example.warehouse.catalog.AppUser;
 import com.example.warehouse.catalog.Location;
 import com.example.warehouse.catalog.Movement;
 import com.example.warehouse.catalog.Operation;
+import com.example.warehouse.catalog.Store;
 import com.example.warehouse.catalog.Variant;
 import com.example.warehouse.catalog.repository.AppUserRepository;
 import com.example.warehouse.catalog.repository.LocationRepository;
@@ -12,6 +13,7 @@ import com.example.warehouse.catalog.repository.OperationRepository;
 import com.example.warehouse.catalog.repository.VariantRepository;
 import com.example.warehouse.service.ScanService;
 import com.example.warehouse.service.StockService;
+import com.example.warehouse.service.StoreService;
 import com.example.warehouse.web.dto.Breadcrumb;
 import com.example.warehouse.web.dto.ShipmentForm;
 import com.example.warehouse.web.dto.ShipmentRowDto;
@@ -59,6 +61,7 @@ public class ShipmentController {
     private final OperationRepository operationRepository;
     private final MovementRepository movementRepository;
     private final AppUserRepository appUserRepository;
+    private final StoreService storeService;
 
     /** Страница «Выгрузка»: поле сканера всегда в фокусе, строки собираются на клиенте. */
     @GetMapping("/new")
@@ -71,6 +74,8 @@ public class ShipmentController {
         if (!modelMap.containsAttribute("shipmentForm")) {
             modelMap.addAttribute("shipmentForm", new ShipmentForm());
         }
+        // Список «Кому»: активные магазины из справочника (необязательное поле).
+        modelMap.addAttribute("stores", storeService.listActive(null));
         return "shipments/new";
     }
 
@@ -109,7 +114,14 @@ public class ShipmentController {
                 throw new IllegalArgumentException("Выгрузка пуста: отсканируйте хотя бы одну оправу");
             }
 
-            Operation operation = stockService.shipStock(lines, currentUser(), form.getRecipient(), form.getComment());
+            // Магазин из справочника — необязателен; «Кому» свободным текстом сохраняется отдельно.
+            Store store = null;
+            Long storeId = parseId(form.getStoreId());
+            if (storeId != null) {
+                store = storeService.requireActive(storeId);
+            }
+            Operation operation = stockService.shipStock(lines, currentUser(), store,
+                    form.getRecipient(), form.getComment());
             log.info("Выгрузка #{} проведена: {} строк, кому='{}'", operation.getId(), lines.size(), form.getRecipient());
             return "redirect:/shipments/" + operation.getId() + "/done";
 

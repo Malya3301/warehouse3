@@ -37,6 +37,12 @@ public class SecurityConfig {
                         .requestMatchers("/reports/**").hasAnyRole("ADMIN", "MANAGER")
                         .requestMatchers("/dictionaries/**").hasAnyRole("ADMIN", "MANAGER")
 
+                        // Быстрое добавление магазина из выгрузки: кладовщик тоже может
+                        // завести новый магазин прямо в момент отгрузки, не уходя из системы.
+                        // Полный справочник магазинов (/dictionaries/stores/**) остаётся
+                        // за ADMIN/MANAGER — правило выше его уже покрывает.
+                        .requestMatchers("/api/stores").hasAnyRole("ADMIN", "MANAGER", "WAREHOUSE")
+
                         // Работа со складом: кладовщик, руководитель, администратор
                         .requestMatchers("/warehouses/**", "/stock/**", "/locations/**", "/shipments/**")
                         .hasAnyRole("ADMIN", "MANAGER", "WAREHOUSE")

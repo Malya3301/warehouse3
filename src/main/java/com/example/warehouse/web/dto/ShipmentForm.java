@@ -16,6 +16,8 @@ import java.util.List;
  */
 public class ShipmentForm {
 
+    /** Магазин из справочника (необязательно): id, выбранный в списке «Кому». */
+    private String storeId;
     private String recipient;
     private String comment;
     private List<Line> lines = new ArrayList<>();
@@ -37,6 +39,8 @@ public class ShipmentForm {
         public void setQty(int qty) { this.qty = qty; }
     }
 
+    public String getStoreId() { return storeId; }
+    public void setStoreId(String storeId) { this.storeId = storeId; }
     public String getRecipient() { return recipient; }
     public void setRecipient(String recipient) { this.recipient = recipient; }
     public String getComment() { return comment; }

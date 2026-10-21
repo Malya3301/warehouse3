@@ -55,6 +55,17 @@ public class StockService {
      */
     @Transactional
     public Operation shipStock(List<ShipmentLine> lines, AppUser user, String recipient, String comment) {
+        return shipStock(lines, user, null, recipient, comment);
+    }
+
+    /**
+     * Выгрузка с привязкой к магазину из справочника: store_id в операции (V3) плюс
+     * свободный текст recipient, который никуда не пропадает (миграция V8).
+     * Магазин необязателен: выгрузку можно оформить и без него, как раньше.
+     */
+    @Transactional
+    public Operation shipStock(List<ShipmentLine> lines, AppUser user, Store store,
+                               String recipient, String comment) {
         if (lines == null || lines.isEmpty()) {
             throw new IllegalArgumentException("Выгрузка пуста: добавьте хотя бы одну позицию");
         }
@@ -89,6 +100,7 @@ public class StockService {
         operation.setType("SHIPMENT");
         operation.setCreatedAt(Instant.now());
         operation.setUser(user);
+        operation.setStore(store);
         operation.setRecipient(recipient != null && !recipient.isBlank() ? recipient.trim() : null);
         operation.setComment(comment);
         operation = operationRepository.save(operation);
