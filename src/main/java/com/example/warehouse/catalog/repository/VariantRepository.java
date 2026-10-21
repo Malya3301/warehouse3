@@ -16,6 +16,9 @@ public interface VariantRepository extends JpaRepository<Variant, Long> {
     // Стало:
     List<Variant> findByFrameModel_IdAndArchivedFalse(Long frameModelId);
 
+    /** Сколько активных (не архивных) вариантов у модели — для проверки перед архивацией модели. */
+    long countByFrameModel_IdAndArchivedFalse(Long frameModelId);
+
     @Query("SELECT v FROM Variant v WHERE v.frameModel = :model AND v.color = :color " +
             "AND v.sizeLens = :sizeLens AND v.sizeBridge = :sizeBridge AND v.sizeTemple = :sizeTemple")
     Optional<Variant> findByFrameModelAndColorAndSize(

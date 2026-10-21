@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import com.example.warehouse.catalog.*;
 import com.example.warehouse.catalog.repository.*;
 import com.example.warehouse.service.StockService;
+import com.example.warehouse.service.VariantService;
 import com.example.warehouse.web.dto.Breadcrumb;
 import com.example.warehouse.web.dto.CellInfo;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +36,7 @@ public class StockController {
     private final ColorRepository colorRepository;
     private final WarehouseRepository warehouseRepository;
     private final StockService stockService;
+    private final VariantService variantService;
 
     @GetMapping("/receive")
     public String showReceivePage(ModelMap modelMap) {
@@ -103,61 +105,18 @@ public class StockController {
                                  @RequestParam(required = false) String comment,
                                  RedirectAttributes redirectAttributes) {
         try {
-            // 1. МОДЕЛЬ: ищем строго по паре (бренд + код)
-            FrameModel model;
-            if (existingModelId != null && existingModelId > 0) {
-                model = frameModelRepository.findById(existingModelId)
-                        .orElseThrow(() -> new RuntimeException("Модель не найдена"));
-                // Проверка: модель должна принадлежать выбранному бренду
-                if (!model.getBrand().getId().equals(brandId)) {
-                    throw new RuntimeException("Модель не принадлежит выбранному бренду");
-                }
-            } else if (newModelCode != null && !newModelCode.isBlank()) {
-                String code = newModelCode.trim().toUpperCase();
-                // Ищем модель ТОЛЬКО в рамках выбранного бренда
-                model = frameModelRepository.findByBrandIdAndCode(brandId, code).orElseGet(() -> {
-                    Brand brand = brandRepository.findById(brandId).orElseThrow();
-                    FrameModel newModel = new FrameModel();
-                    newModel.setBrand(brand);
-                    newModel.setCode(code);
-                    return frameModelRepository.save(newModel);
-                });
-            } else {
-                throw new RuntimeException("Выберите модель или укажите код новой");
-            }
-
-            // 2. ЦВЕТ
-            Color color;
-            if (existingColorId != null && existingColorId > 0) {
-                color = colorRepository.findById(existingColorId)
-                        .orElseThrow(() -> new RuntimeException("Цвет не найден"));
-            } else if (newColorName != null && !newColorName.isBlank()) {
-                String code = (newColorCode != null && !newColorCode.isBlank())
-                        ? newColorCode.trim().toUpperCase()
-                        : newColorName.trim().toUpperCase();
-                color = colorRepository.findByName(newColorName.trim()).orElseGet(() -> {
-                    Color newColor = new Color();
-                    newColor.setName(newColorName.trim());
-                    newColor.setCode(code);
-                    return colorRepository.save(newColor);
-                });
-            } else {
-                throw new RuntimeException("Выберите цвет или укажите название нового");
-            }
-
-            // 3. ВАРИАНТ
-            Variant variant = variantRepository.findByFrameModelAndColorAndSize(
-                            model, color, sizeLens, sizeBridge, sizeTemple)
-                    .orElseGet(() -> {
-                        Variant newVariant = new Variant();
-                        newVariant.setFrameModel(model);
-                        newVariant.setColor(color);
-                        newVariant.setSizeLens(sizeLens);
-                        newVariant.setSizeBridge(sizeBridge);
-                        newVariant.setSizeTemple(sizeTemple);
-                        newVariant.setBarcode(String.valueOf(variantRepository.getNextVariantBarcodeSeq()));
-                        return variantRepository.save(newVariant);
-                    });
+            // 1-2. МОДЕЛЬ и ЦВЕТ, 3. ВАРИАНТ — всё через единый сервис (VariantService),
+            // тот же, что у окна «+ Новый вариант» в справочниках. Поведение приёмки
+            // не меняется: модель ищется строго в рамках бренда, цвет — по id или названию,
+            // вариант «модель + цвет + размер» не дублируется, штрихкод берётся из sequence.
+            FrameModel model = (existingModelId != null && existingModelId > 0)
+                    ? variantService.requireModelOfBrand(existingModelId, brandId)
+                    : variantService.findOrCreateModel(brandId, newModelCode, null, null, null);
+            Color color = variantService.findOrCreateColor(
+                    (existingColorId != null && existingColorId > 0) ? existingColorId : null,
+                    newColorName, newColorCode);
+            Variant variant = variantService.findOrCreate(new VariantService.CreateRequest(
+                    model, color, sizeLens, sizeBridge, sizeTemple)).variant();
 
             // 4. ЯЧЕЙКА И ПОЛЬЗОВАТЕЛЬ
             Location location = locationRepository.findById(locationId)

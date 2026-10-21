@@ -5,46 +5,83 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Справочники</title>
     <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+    <style>
+        /* Стиль тот же, что на новой главной: контент на всю ширину с небольшим
+           отступом, ограничение по максимальной ширине, компактные плитки. */
+        .dict-page { max-width: 900px; margin: 0 auto; padding: 4px 10px 8px; }
+
+        .dict-tile {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-height: 56px;
+            padding: 8px 12px;
+            border: 1px solid #ced4da;
+            border-radius: 10px;
+            background: #fff;
+            color: #14243b;
+            text-decoration: none;
+            font-size: 1rem;
+            font-weight: 600;
+        }
+
+        .dict-tile:hover, .dict-tile:active { background: #eef3fa; color: #14243b; }
+        /* Текущий раздел выделен: левая полоса и голубой фон, без «громких» цветов. */
+        .dict-tile--current {
+            border-color: #b9cde8;
+            border-left: 5px solid #0a58ca;
+            background: #eaf2fe;
+        }
+    </style>
 </head>
 <body class="bg-light">
 <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
 
-<div class="container py-4">
+<div class="dict-page py-3">
 <div th:replace="~{fragments/layout :: messages}"></div>
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h1>📚 Справочники</h1>
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <h1 class="mb-0" style="font-size: 1.35rem;">📚 Справочники</h1>
         <a th:href="@{/}" class="btn btn-outline-secondary">← На главную</a>
     </div>
 
-    <div class="row g-3">
+    <!--
+      Кнопка создания варианта: главное действие раздела — завести карточку
+      и сразу получить штрихкод. Доступна ADMIN и MANAGER (как и весь /dictionaries/**).
+    -->
+    <div th:if="${canEditCatalog}" class="mb-3">
+        <button type="button" class="btn btn-primary btn-lg w-100" data-bs-toggle="modal" data-bs-target="#quickVariantModal">
+            ➕ Новый вариант (сразу со штрихкодом)
+        </button>
+    </div>
+
+    <!-- Разделы справочника. Плитки компактные, без горизонтальной прокрутки:
+         на телефоне всё в одну колонку, на широком экране — в несколько. -->
+    <div class="row g-2">
         <div class="col-12 col-md-6">
-            <a th:href="@{/dictionaries/brands}" class="btn btn-primary btn-lg w-100 py-4">
-                🏷️ Бренды
-            </a>
+            <a th:href="@{/dictionaries/brands}" class="dict-tile">🏷️ Бренды и модели</a>
         </div>
         <div class="col-12 col-md-6">
-            <a th:href="@{/dictionaries/colors}" class="btn btn-success btn-lg w-100 py-4">
-                🎨 Цвета
-            </a>
+            <a th:href="@{/dictionaries/colors}" class="dict-tile">🎨 Цвета</a>
         </div>
         <div class="col-12 col-md-6">
-            <a th:href="@{/dictionaries/materials}" class="btn btn-warning btn-lg w-100 py-4">
-                🔩 Материалы
-            </a>
+            <a th:href="@{/dictionaries/materials}" class="dict-tile">🔩 Материалы</a>
         </div>
         <div class="col-12 col-md-6">
-            <a th:href="@{/dictionaries/shapes}" class="btn btn-info btn-lg w-100 py-4">
-                Формы
-            </a>
+            <a th:href="@{/dictionaries/shapes}" class="dict-tile">🔷 Формы</a>
         </div>
         <div class="col-12 col-md-6">
-            <a th:href="@{/dictionaries/genders}" class="btn btn-secondary btn-lg w-100 py-4">
-                👤 Полы
-            </a>
+            <a th:href="@{/dictionaries/genders}" class="dict-tile">👤 Пол</a>
+        </div>
+        <div class="col-12 col-md-6">
+            <a th:href="@{/dictionaries/stores}" class="dict-tile">🏪 Магазины</a>
         </div>
     </div>
 </div>
 
+<!-- Окно «Новый вариант»: бренд → модель (или новая модель) → цвет (или новый) → размеры. -->
+<div th:if="${canEditCatalog}" th:replace="~{dictionaries/fragments :: quickVariantModal}"></div>
+
 <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+<script th:if="${canEditCatalog}" th:replace="~{dictionaries/fragments :: quickVariantScript}"></script>
 </body>
 </html>

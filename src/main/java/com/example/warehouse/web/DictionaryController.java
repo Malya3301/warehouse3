@@ -32,6 +32,19 @@ public class DictionaryController {
         return "dictionaries/index";
     }
 
+    /**
+     * Справочник магазинов: страница со списком, поиском и окнами.
+     * Данные подгружает StoreApiController (JSON), страница ничего не рендерит списком.
+     */
+    @GetMapping("/stores")
+    public String stores(ModelMap modelMap) {
+        modelMap.addAttribute("breadcrumbs", List.of(
+                Breadcrumb.of("/", "Главная"),
+                Breadcrumb.of("/dictionaries", "Справочники"),
+                Breadcrumb.current("Магазины")));
+        return "dictionaries/stores";
+    }
+
     @GetMapping("/{type}")
     public String show(@PathVariable String type, ModelMap modelMap) {
         switch (type) {
@@ -61,6 +74,13 @@ public class DictionaryController {
             }
             case "brands" -> {
                 modelMap.addAttribute("brands", brandRepository.findByArchivedFalseOrderByName());
+                modelMap.addAttribute("type", "brands");
+                modelMap.addAttribute("hasCode", false);
+                modelMap.addAttribute("title", "Бренды");
+                modelMap.addAttribute("breadcrumbs", List.of(
+                        Breadcrumb.of("/", "Главная"),
+                        Breadcrumb.of("/dictionaries", "Справочники"),
+                        Breadcrumb.current("Бренды")));
                 return "dictionaries/brands";
             }
             default -> { return "redirect:/dictionaries"; }

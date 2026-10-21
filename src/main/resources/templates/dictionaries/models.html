@@ -5,94 +5,79 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title th:text="${brand.name} + ' - Модели'">Модели</title>
     <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+    <style>
+        /* Стиль тот же, что на главной и на странице справочников: без больших рамок. */
+        .dict-page { max-width: 900px; margin: 0 auto; padding: 4px 10px 8px; }
+        .model-card { border: 1px solid #dee2e6; border-radius: 10px; background: #fff; padding: 10px 12px; }
+        .model-name { font-size: 1.05rem; font-weight: 700; }
+        .model-meta { color: #5c636a; font-size: .9375rem; }
+    </style>
 </head>
 <body class="bg-light">
 <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
-<div class="container py-4">
-<div th:replace="~{fragments/layout :: messages}"></div>
-<nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
-    <div class="d-flex justify-content-between align-items-center mb-3">
+
+<div class="dict-page py-3">
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
+
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <div>
-            <h1 th:text="${brand.name}">Бренд</h1>
+            <h1 class="mb-0" style="font-size: 1.35rem;" th:text="${brand.name}">Бренд</h1>
             <a th:href="@{/dictionaries/brands}" class="text-decoration-none">← Назад к брендам</a>
         </div>
     </div>
 
-    <div class="card mb-4" th:if="${canEditCatalog}">
-        <div class="card-body">
-            <h5 class="card-title">Добавить новую модель</h5>
-            <form th:action="@{'/dictionaries/brands/' + ${brand.id} + '/models'}" method="post" class="row g-3">
-                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
-                <div class="col-md-3">
-                    <label class="form-label">Код модели *</label>
-                    <input type="text" name="code" class="form-control" placeholder="Например, 020" required>
+    <!-- Кнопка быстрого создания варианта: доступна там же, где и справочники (ADMIN/MANAGER). -->
+    <div th:if="${canEditCatalog}" class="mb-3">
+        <button type="button" class="btn btn-primary btn-lg w-100" data-bs-toggle="modal" data-bs-target="#quickVariantModal">
+            ➕ Новый вариант (сразу со штрихкодом)
+        </button>
+    </div>
+
+    <!-- Поиск, переключатель архива и кнопка добавления модели в окне. -->
+    <div class="card mb-3">
+        <div class="card-body py-3">
+            <div class="row g-2 align-items-center">
+                <div class="col-12 col-md">
+                    <input type="text" id="modelSearch" class="form-control form-control-lg"
+                           placeholder="Поиск по коду модели" oninput="modelSearchChanged()">
                 </div>
-                <div class="col-md-2">
-                    <label class="form-label">Пол</label>
-                    <select name="genderId" class="form-select">
-                        <option value="">Не выбрано</option>
-                        <option th:each="g : ${genders}" th:value="${g.id}" th:text="${g.name}"></option>
-                    </select>
+                <div class="col-auto">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="modelArchived" onchange="modelSearchChanged()">
+                        <label class="form-check-label" for="modelArchived">Архив</label>
+                    </div>
                 </div>
-                <div class="col-md-2">
-                    <label class="form-label">Материал</label>
-                    <select name="materialId" class="form-select">
-                        <option value="">Не выбрано</option>
-                        <option th:each="m : ${materials}" th:value="${m.id}" th:text="${m.name}"></option>
-                    </select>
+                <div class="col-12 col-md-auto" th:if="${canEditCatalog}">
+                    <button type="button" class="btn btn-primary btn-lg w-100" onclick="openModelModal(null)">
+                        ➕ Добавить модель
+                    </button>
                 </div>
-                <div class="col-md-2">
-                    <label class="form-label">Форма</label>
-                    <select name="shapeId" class="form-select">
-                        <option value="">Не выбрано</option>
-                        <option th:each="s : ${shapes}" th:value="${s.id}" th:text="${s.name}"></option>
-                    </select>
-                </div>
-                <div class="col-12">
-                    <button type="submit" class="btn btn-primary">Создать модель</button>
-                </div>
-            </form>
+            </div>
         </div>
     </div>
 
-    <div class="card">
-        <div class="card-body p-0">
-            <table class="table table-hover mb-0">
-                <thead class="table-light">
-                <tr>
-                    <th>Код</th>
-                    <th>Характеристики</th>
-                    <th class="text-end">Действия</th>
-                </tr>
-                </thead>
-                <tbody>
-                <tr th:if="${modelsList == null or #lists.isEmpty(modelsList)}">
-                    <td colspan="3" class="text-center text-muted py-3">
-                        Моделей пока нет. Добавьте первую модель выше.
-                    </td>
-                </tr>
-
-                <th:block th:if="${modelsList != null and not #lists.isEmpty(modelsList)}">
-                    <!-- 1. Заменили 'mod' на 'model', чтобы избежать конфликта с ключевым словом SpEL -->
-                    <tr th:each="model : ${modelsList}">
-                        <td><strong th:text="${model.code}">020</strong></td>
-
-                        <td>
-                            <span th:if="${model.gender}" th:text="${model.gender.name}" class="badge bg-secondary me-1"></span>
-                            <span th:if="${model.material}" th:text="${model.material.name}" class="badge bg-secondary me-1"></span>
-                            <span th:if="${model.shape}" th:text="${model.shape.name}" class="badge bg-secondary"></span>
-                        </td>
-                        <td class="text-end">
-                            <!-- 3. Улучшен синтаксис формирования URL (Best Practice для Thymeleaf) -->
-                            <a th:href="@{/dictionaries/models/{id}/variants(id=${model.id})}" class="btn btn-sm btn-success">Варианты &rarr;</a>
-                        </td>
-                    </tr>
-                </th:block>
-                </tbody>
-            </table>
-        </div>
+    <div id="modelList"></div>
+    <div id="modelEmpty" class="alert alert-info d-none">
+        Здесь пока ничего нет. Нажмите «➕ Добавить модель», чтобы завести первую.
     </div>
 </div>
+
+<!-- Окно модели: добавление/изменение/архивация моделей бренда. -->
+<div th:replace="~{dictionaries/fragments :: modelModal}"></div>
+
+<!-- Окно «Новый вариант»: бренд → модель (или новая модель) → цвет (или новый) → размеры. -->
+<div th:if="${canEditCatalog}" th:replace="~{dictionaries/fragments :: quickVariantModal}"></div>
+
 <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+<script th:replace="~{dictionaries/fragments :: modelScript}"></script>
+<script th:if="${canEditCatalog}" th:replace="~{dictionaries/fragments :: quickVariantScript}"></script>
+<script th:inline="javascript">
+    /* Бренд, для которого показываются модели. */
+    window.MODEL_BRAND_ID = /*[[${brand.id}]]*/ 0;
+    window.MODEL_CAN_EDIT = /*[[${canEditCatalog}]]*/ false;
+    /* Окно «Новый вариант» отсюда открывается с уже выбранным брендом этой страницы. */
+    window.QV_PRESET_BRAND_ID = /*[[${brand.id}]]*/ null;
+</script>
 </body>
 </html>

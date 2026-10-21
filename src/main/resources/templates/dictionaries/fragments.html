@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head><meta charset="UTF-8"><title>Фрагменты справочников</title></head>
+<body>
+
+<!-- ============================================================
+     Окно «Новый вариант» (общее для страницы справочников и раздела «Модели»).
+     Подключается так:
+       <div th:replace="~{dictionaries/fragments :: quickVariantModal}"></div>
+       <script th:replace="~{dictionaries/fragments :: quickVariantScript}"></script>
+     Разметка без Thymeleaf-выражений: окно наполняется запросами к /dictionaries/api/**.
+     ============================================================ -->
+<div th:fragment="quickVariantModal" class="modal fade" id="quickVariantModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">➕ Новый вариант</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+            </div>
+            <div class="modal-body">
+                <!-- CSRF-токен для POST через fetch: тот же механизм, что у обычных форм. -->
+                <input type="hidden" id="qvCsrf" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                <div id="qvError" class="alert alert-danger d-none" role="alert"></div>
+
+                <!-- ФОРМА -->
+                <div id="qvForm">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold" for="qvBrand">Бренд *</label>
+                        <select id="qvBrand" class="form-select form-select-lg" onchange="qvOnBrandChange()">
+                            <option value="">Выберите бренд</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold" for="qvModel">Модель *</label>
+                        <select id="qvModel" class="form-select mb-2" onchange="qvOnModelChange()" disabled>
+                            <option value="">Сначала выберите бренд</option>
+                        </select>
+                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="qvToggleNewModel()">
+                            ➕ Новая модель
+                        </button>
+                        <div id="qvNewModelBox" class="mt-2 p-2 border rounded bg-light d-none">
+                            <div class="row g-2">
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label" for="qvNewModelCode">Код модели *</label>
+                                    <input type="text" id="qvNewModelCode" class="form-control" placeholder="Например, 020">
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <label class="form-label" for="qvNewModelGender">Пол</label>
+                                    <select id="qvNewModelGender" class="form-select"></select>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <label class="form-label" for="qvNewModelMaterial">Материал</label>
+                                    <select id="qvNewModelMaterial" class="form-select"></select>
+                                </div>
+                                <div class="col-12 col-md-2">
+                                    <label class="form-label" for="qvNewModelShape">Форма</label>
+                                    <select id="qvNewModelShape" class="form-select"></select>
+                                </div>
+                            </div>
+                            <div class="small text-muted mt-1">
+                                Если модель с таким кодом у бренда уже есть — будет использована она.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold" for="qvColor">Цвет *</label>
+                        <select id="qvColor" class="form-select form-select-lg mb-2">
+                            <option value="">Выберите цвет</option>
+                        </select>
+                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="qvToggleNewColor()">
+                            ➕ Новый цвет
+                        </button>
+                        <div id="qvNewColorBox" class="mt-2 p-2 border rounded bg-light d-none">
+                            <div class="row g-2">
+                                <div class="col-8">
+                                    <input type="text" id="qvNewColorName" class="form-control" placeholder="Название (Чёрный)">
+                                </div>
+                                <div class="col-4">
+                                    <input type="text" id="qvNewColorCode" class="form-control" placeholder="Код (C1)">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="qvMultiSize" onchange="qvOnMultiSizeChange()">
+                            <label class="form-check-label" for="qvMultiSize">
+                                Размер не указывать (как в приёмке для «мульти-размера»)
+                            </label>
+                        </div>
+                    </div>
+
+                    <div id="qvSizes">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label fw-bold mb-0">Размеры (линза — мост — дужка)</label>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="qvAddSizeRow()">
+                                ➕ Ещё размер
+                            </button>
+                        </div>
+                        <div id="qvSizeRows"></div>
+                        <div class="small text-muted">
+                            Пример: 52 — 18 — 140. Пустое поле означает «не указано».
+                        </div>
+                    </div>
+                </div>
+
+                <!-- РЕЗУЛЬТАТ: штрихкод картинкой и кнопки -->
+                <div id="qvResult" class="d-none">
+                    <div id="qvResultMessage" class="alert alert-success"></div>
+                    <div id="qvResultList"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Закрыть</button>
+                <button type="button" class="btn btn-outline-primary d-none" id="qvAgainBtn" onclick="qvResetForNext()">
+                    ➕ Добавить ещё
+                </button>
+                <button type="button" class="btn btn-primary" id="qvSubmitBtn" onclick="qvSubmit()">Создать</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script th:fragment="quickVariantScript">
+    /*
+      Окно «Новый вариант».
+      Логика создания варианта — только на сервере (VariantService): окно присылает
+      бренд/модель/цвет/размер, а ответ показывает штрихкод картинкой и ссылки.
+      При ошибке окно не закрывается, введённые данные остаются на месте.
+    */
+    var QV_REFS = null;
+    var QV_MODAL = null;
+
+    function qvModal() {
+        if (!QV_MODAL) {
+            QV_MODAL = new bootstrap.Modal(document.getElementById('quickVariantModal'));
+        }
+        return QV_MODAL;
+    }
+
+    function qvEl(id) { return document.getElementById(id); }
+
+    function qvError(text) {
+        var box = qvEl('qvError');
+        if (!text) {
+            box.classList.add('d-none');
+            box.textContent = '';
+            return;
+        }
+        box.textContent = text;
+        box.classList.remove('d-none');
+        box.scrollIntoView({ block: 'nearest' });
+    }
+
+    function qvEscape(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    /** Загрузка справочников для окна (один раз, потом из памяти). */
+    function qvLoadRefs() {
+        if (QV_REFS) {
+            return Promise.resolve(QV_REFS);
+        }
+        return fetch('/dictionaries/api/refs', { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (refs) {
+                QV_REFS = refs;
+                qvFillSelect(qvEl('qvBrand'), refs.brands, 'name', 'Выберите бренд');
+                qvFillSelect(qvEl('qvColor'), refs.colors, null, 'Выберите цвет');
+                qvFillSelect(qvEl('qvNewModelGender'), refs.genders, 'name', 'Не выбрано');
+                qvFillSelect(qvEl('qvNewModelMaterial'), refs.materials, 'name', 'Не выбрано');
+                qvFillSelect(qvEl('qvNewModelShape'), refs.shapes, 'name', 'Не выбрано');
+                qvAddSizeRow();
+                return refs;
+            });
+    }
+
+    /** Наполняет select. Для цветов подпись «код — название», как в приёмке. */
+    function qvFillSelect(select, items, labelField, placeholder) {
+        select.innerHTML = '';
+        var first = document.createElement('option');
+        first.value = '';
+        first.textContent = placeholder;
+        select.appendChild(first);
+        (items || []).forEach(function (item) {
+            var option = document.createElement('option');
+            option.value = item.id;
+            option.textContent = labelField ? item[labelField] : (item.code + ' — ' + item.name);
+            select.appendChild(option);
+        });
+    }
+
+    /*
+      Смена бренда подгружает его модели. preselectModelId — необязательный id модели,
+      который нужно выбрать сразу после загрузки (используется, когда окно открыли
+      со страницы конкретной модели: там бренд и модель уже известны).
+    */
+    function qvOnBrandChange(preselectModelId) {
+        var brandId = qvEl('qvBrand').value;
+        var modelSelect = qvEl('qvModel');
+        modelSelect.innerHTML = '<option value="">Загрузка…</option>';
+        modelSelect.disabled = true;
+        qvEl('qvNewModelBox').classList.add('d-none');
+        if (!brandId) {
+            modelSelect.innerHTML = '<option value="">Сначала выберите бренд</option>';
+            return;
+        }
+        fetch('/dictionaries/api/models?brandId=' + encodeURIComponent(brandId), { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (models) {
+                modelSelect.innerHTML = '';
+                var first = document.createElement('option');
+                first.value = '';
+                first.textContent = models.length ? 'Выберите модель' : 'У бренда пока нет моделей';
+                modelSelect.appendChild(first);
+                models.forEach(function (m) {
+                    var option = document.createElement('option');
+                    option.value = m.id;
+                    option.textContent = m.code;
+                    modelSelect.appendChild(option);
+                });
+                modelSelect.disabled = false;
+                if (preselectModelId != null && preselectModelId !== '') {
+                    var want = String(preselectModelId);
+                    if (models.some(function (m) { return String(m.id) === want; })) {
+                        modelSelect.value = want;
+                    }
+                }
+            })
+            .catch(function (err) { qvError('Не удалось загрузить модели: ' + err.message); });
+    }
+
+    function qvOnModelChange() {
+        if (qvEl('qvModel').value) {
+            qvEl('qvNewModelBox').classList.add('d-none');
+            qvEl('qvNewModelCode').value = '';
+        }
+    }
+
+    function qvToggleNewModel() {
+        var box = qvEl('qvNewModelBox');
+        box.classList.toggle('d-none');
+        if (!box.classList.contains('d-none')) {
+            qvEl('qvModel').value = '';
+            qvEl('qvModel').disabled = true;
+        } else {
+            qvEl('qvModel').disabled = false;
+        }
+    }
+
+    function qvToggleNewColor() {
+        var box = qvEl('qvNewColorBox');
+        box.classList.toggle('d-none');
+        if (!box.classList.contains('d-none')) {
+            qvEl('qvColor').value = '';
+            qvEl('qvColor').disabled = true;
+        } else {
+            qvEl('qvColor').disabled = false;
+        }
+    }
+
+    function qvOnMultiSizeChange() {
+        qvEl('qvSizes').classList.toggle('d-none', qvEl('qvMultiSize').checked);
+    }
+
+    /** Строка размера с подсказкой диапазонов, чтобы мусор ловился ещё в окне. */
+    function qvAddSizeRow() {
+        var refs = QV_REFS || {};
+        var row = document.createElement('div');
+        row.className = 'row g-2 mb-2 qv-size-row';
+        row.innerHTML =
+            '<div class="col-4">' +
+              '<input type="number" class="form-control qv-lens" inputmode="numeric" placeholder="Линза ' + (refs.minLens || 30) + '-' + (refs.maxLens || 70) + '"' +
+              ' min="' + (refs.minLens || 30) + '" max="' + (refs.maxLens || 70) + '">' +
+            '</div>' +
+            '<div class="col-4">' +
+              '<input type="number" class="form-control qv-bridge" inputmode="numeric" placeholder="Мост ' + (refs.minBridge || 10) + '-' + (refs.maxBridge || 30) + '"' +
+              ' min="' + (refs.minBridge || 10) + '" max="' + (refs.maxBridge || 30) + '">' +
+            '</div>' +
+            '<div class="col-3">' +
+              '<input type="number" class="form-control qv-temple" inputmode="numeric" placeholder="Дужка ' + (refs.minTemple || 100) + '-' + (refs.maxTemple || 160) + '"' +
+              ' min="' + (refs.minTemple || 100) + '" max="' + (refs.maxTemple || 160) + '">' +
+            '</div>' +
+            '<div class="col-1 d-flex align-items-center">' +
+              '<button type="button" class="btn btn-sm btn-outline-danger" title="Убрать размер" onclick="this.closest(\'.qv-size-row\').remove()">✕</button>' +
+            '</div>';
+        qvEl('qvSizeRows').appendChild(row);
+    }
+
+    /**
+     * Отправка формы в окне. POST с CSRF, ответ JSON, страница не перезагружается.
+     * Ошибка (пустое поле, дубль, неверный размер) — понятный текст в окне.
+     */
+    function qvSubmit() {
+        qvError('');
+        var brandId = qvEl('qvBrand').value;
+        if (!brandId) {
+            qvError('Выберите бренд.');
+            return;
+        }
+        var modelId = qvEl('qvModel').value;
+        var newModelVisible = !qvEl('qvNewModelBox').classList.contains('d-none');
+        if (!modelId && !newModelVisible) {
+            qvError('Выберите модель или нажмите «➕ Новая модель».');
+            return;
+        }
+        if (newModelVisible && !qvEl('qvNewModelCode').value.trim()) {
+            qvError('Укажите код новой модели.');
+            return;
+        }
+        var colorId = qvEl('qvColor').value;
+        var newColorVisible = !qvEl('qvNewColorBox').classList.contains('d-none');
+        if (!colorId && !newColorVisible) {
+            qvError('Выберите цвет или нажмите «➕ Новый цвет».');
+            return;
+        }
+        if (newColorVisible && !qvEl('qvNewColorName').value.trim()) {
+            qvError('Укажите название нового цвета.');
+            return;
+        }
+
+        var params = new URLSearchParams();
+        params.set('brandId', brandId);
+        if (modelId) { params.set('modelId', modelId); }
+        if (newModelVisible) {
+            params.set('newModelCode', qvEl('qvNewModelCode').value.trim());
+            if (qvEl('qvNewModelGender').value) { params.set('newModelGenderId', qvEl('qvNewModelGender').value); }
+            if (qvEl('qvNewModelMaterial').value) { params.set('newModelMaterialId', qvEl('qvNewModelMaterial').value); }
+            if (qvEl('qvNewModelShape').value) { params.set('newModelShapeId', qvEl('qvNewModelShape').value); }
+        }
+        if (colorId) { params.set('colorId', colorId); }
+        if (newColorVisible) {
+            params.set('newColorName', qvEl('qvNewColorName').value.trim());
+            if (qvEl('qvNewColorCode').value.trim()) { params.set('newColorCode', qvEl('qvNewColorCode').value.trim()); }
+        }
+
+        if (!qvEl('qvMultiSize').checked) {
+            var rows = document.querySelectorAll('#qvSizeRows .qv-size-row');
+            var filled = 0;
+            rows.forEach(function (row) {
+                var lens = row.querySelector('.qv-lens').value;
+                var bridge = row.querySelector('.qv-bridge').value;
+                var temple = row.querySelector('.qv-temple').value;
+                if (lens === '' && bridge === '' && temple === '') {
+                    return;
+                }
+                params.append('sizeLens', lens === '' ? '0' : lens);
+                params.append('sizeBridge', bridge === '' ? '0' : bridge);
+                params.append('sizeTemple', temple === '' ? '0' : temple);
+                filled++;
+            });
+            if (filled === 0) {
+                qvError('Укажите хотя бы один размер или отметьте «Размер не указывать».');
+                return;
+            }
+        }
+
+        var button = qvEl('qvSubmitBtn');
+        button.disabled = true;
+        var csrfField = qvEl('qvCsrf');
+        if (csrfField) {
+            params.set(csrfField.name, csrfField.value);
+        }
+
+        fetch('/dictionaries/api/variants', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                'Accept': 'application/json'
+            },
+            body: params.toString()
+        })
+            .then(function (response) {
+                return response.json().then(function (data) { return { ok: response.ok, data: data }; });
+            })
+            .then(function (result) {
+                button.disabled = false;
+                if (!result.ok || !result.data.ok) {
+                    qvError(result.data.message || 'Не удалось создать вариант.');
+                    return;
+                }
+                qvShowResult(result.data.message, result.data.variants || []);
+            })
+            .catch(function (err) {
+                button.disabled = false;
+                qvError('Сервер не ответил: ' + err.message + '. Попробуйте ещё раз.');
+            });
+    }
+
+    /** Показывает созданные варианты: штрихкод картинкой, подпись и кнопки. */
+    function qvShowResult(message, variants) {
+        qvEl('qvForm').classList.add('d-none');
+        qvEl('qvResult').classList.remove('d-none');
+        qvEl('qvAgainBtn').classList.remove('d-none');
+        qvEl('qvSubmitBtn').classList.add('d-none');
+        qvEl('qvResultMessage').textContent = message || 'Готово';
+
+        var html = '';
+        variants.forEach(function (v) {
+            var badge = v.outcome === 'CREATED' ? 'создан'
+                : (v.outcome === 'RESTORED' ? 'возвращён из архива' : 'уже есть');
+            html += '<div class="card mb-2"><div class="card-body">';
+            html += '<div class="d-flex align-items-center gap-3 flex-wrap">';
+            html += '<img src="' + qvEscape(v.barcodeUrl) + '" alt="' + qvEscape(v.barcode) +
+                    '" style="height:70px; width:auto;">';
+            html += '<div><div class="fw-bold" style="font-size:1.05rem;">' + qvEscape(v.title) + '</div>' +
+                    '<div class="text-muted">' + qvEscape(v.subtitle) + '</div>' +
+                    '<div class="small text-muted">Штрихкод ' + qvEscape(v.barcode) + ' · ' + badge + '</div></div>';
+            html += '</div>';
+            html += '<div class="d-flex gap-2 mt-3 flex-wrap">';
+            html += '<a class="btn btn-primary" href="' + qvEscape(v.printUrl) + '" target="_blank" rel="noopener">🖨️ Печать этикеток</a>';
+            html += '<a class="btn btn-outline-primary" href="' + qvEscape(v.variantUrl) + '">Открыть</a>';
+            html += '</div></div></div>';
+        });
+        qvEl('qvResultList').innerHTML = html;
+    }
+
+    /** «Добавить ещё»: форму сбрасываем, но бренд, модель и цвет оставляем выбранными. */
+    function qvResetForNext() {
+        qvEl('qvResult').classList.add('d-none');
+        qvEl('qvForm').classList.remove('d-none');
+        qvEl('qvAgainBtn').classList.add('d-none');
+        qvEl('qvSubmitBtn').classList.remove('d-none');
+        qvError('');
+        qvEl('qvSizeRows').innerHTML = '';
+        qvAddSizeRow();
+        qvEl('qvNewModelCode').value = '';
+        qvEl('qvNewColorName').value = '';
+        qvEl('qvNewColorCode').value = '';
+        qvEl('qvMultiSize').checked = false;
+        qvEl('qvSizes').classList.remove('d-none');
+        qvEl('qvResultList').innerHTML = '';
+    }
+
+    /* Окно открывается по data-bs-target; справочники грузим при первом показе. */
+    document.addEventListener('DOMContentLoaded', function () {
+        var modal = document.getElementById('quickVariantModal');
+        if (modal) {
+            modal.addEventListener('show.bs.modal', function () {
+                qvLoadRefs()
+                    .then(function () { qvApplyPreset(); })
+                    .catch(function (err) { qvError('Не удалось загрузить справочники: ' + err.message); });
+            });
+        }
+    });
+
+    /*
+      Преднастройка окна под контекст страницы, чтобы не проходить заново
+      бренд → модель там, где они уже известны.
+
+      Страница-хозяин задаёт переменные до подключения этого скрипта:
+        window.QV_PRESET_BRAND_ID — бренд (страница моделей бренда);
+        window.QV_PRESET_MODEL_ID — модель (страница вариантов конкретной модели).
+      Дополнительных запросов не нужно: оба значения уже пришли из контроллера.
+      Преднастройка — только удобство: если переменных нет, окно работает как обычно.
+    */
+    function qvApplyPreset() {
+        var brandId = window.QV_PRESET_BRAND_ID;
+        var modelId = window.QV_PRESET_MODEL_ID;
+        if (!brandId) { return; }
+
+        var brandSelect = qvEl('qvBrand');
+        var want = String(brandId);
+        var known = Array.prototype.some.call(brandSelect.options, function (o) {
+            return o.value === want;
+        });
+        if (!known) { return; }
+
+        brandSelect.value = want;
+        qvOnBrandChange(modelId || null);
+        // Преднастройка не должна мешать «Добавить ещё»: применяем только один раз.
+        window.QV_PRESET_BRAND_ID = null;
+        window.QV_PRESET_MODEL_ID = null;
+    }
+</script>
+
+<!-- ============================================================
+     Окно магазина (справочник). Подключается так:
+       <div th:replace="~{dictionaries/fragments :: storeModal}"></div>
+       <script th:replace="~{dictionaries/fragments :: storeScript}"></script>
+     Список магазинов грузится и обновляется без перезагрузки страницы.
+     ============================================================ -->
+<div th:fragment="storeModal" class="modal fade" id="storeModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="storeModalTitle">Магазин</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="storeCsrf" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                <input type="hidden" id="storeId">
+                <div id="storeModalError" class="alert alert-danger d-none" role="alert"></div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold" for="storeName">Название *</label>
+                    <input type="text" id="storeName" class="form-control form-control-lg" placeholder="Например: Оптика на Ленина">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="storeAddress">Адрес</label>
+                    <input type="text" id="storeAddress" class="form-control" placeholder="ул. Ленина, 12">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="storePhone">Телефон</label>
+                    <input type="text" id="storePhone" class="form-control" placeholder="+7 900 000-00-00">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="storeNote">Заметка</label>
+                    <textarea id="storeNote" class="form-control" rows="2" placeholder="Например: отгрузка раз в неделю"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                <button type="button" class="btn btn-primary" id="storeSaveBtn" onclick="saveStore(false)">Сохранить</button>
+                <button type="button" class="btn btn-success d-none" id="storeSaveAndPickBtn" onclick="saveStore(true)">
+                    Сохранить и выбрать
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script th:fragment="storeScript">
+    /*
+      Магазины: список, добавление, изменение, архивация и возврат из архива.
+      Все запросы — POST с CSRF, ответ JSON; страница не перезагружается, окно при
+      ошибке не закрывается и не теряет введённое.
+
+      Адрес сохранения зависит от того, откуда открыто окно:
+        /dictionaries/stores — справочник (ADMIN, MANAGER);
+        /api/stores          — быстрое добавление из выгрузки (плюс WAREHOUSE).
+      Флаг window.STORE_QUICK_ENDPOINT ставит страница выгрузки: кладовщику путь
+      /dictionaries/** закрыт, и его запрос иначе получил бы 403.
+    */
+    var STORE_MODAL = null;
+    var STORE_ON_SAVED = null;   // колбэк после сохранения (в выгрузке — выбрать магазин в списке)
+
+    function storeEl(id) { return document.getElementById(id); }
+
+    function storeModal() {
+        if (!STORE_MODAL) {
+            STORE_MODAL = new bootstrap.Modal(document.getElementById('storeModal'));
+        }
+        return STORE_MODAL;
+    }
+
+    function storeError(text) {
+        var box = storeEl('storeModalError');
+        if (!text) {
+            box.classList.add('d-none');
+            box.textContent = '';
+            return;
+        }
+        box.textContent = text;
+        box.classList.remove('d-none');
+    }
+
+    function storeEscape(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    /** Открывает окно: store == null — добавление, иначе изменение. */
+    function openStoreModal(store, onSaved) {
+        storeError('');
+        STORE_ON_SAVED = onSaved || null;
+        storeEl('storeId').value = store ? store.id : '';
+        storeEl('storeName').value = store ? (store.name || '') : '';
+        storeEl('storeAddress').value = store ? (store.address || '') : '';
+        storeEl('storePhone').value = store ? (store.phone || '') : '';
+        storeEl('storeNote').value = store ? (store.note || '') : '';
+        storeEl('storeModalTitle').textContent = store ? 'Изменить магазин' : 'Новый магазин';
+        storeEl('storeSaveBtn').classList.toggle('d-none', !!(onSaved));
+        storeEl('storeSaveAndPickBtn').classList.toggle('d-none', !onSaved);
+        storeModal().show();
+        setTimeout(function () { storeEl('storeName').focus(); }, 300);
+    }
+
+    /** Сохраняет магазин. POST с CSRF; ошибка — понятный текст в окне. */
+    function saveStore(andPick) {
+        storeError('');
+        var name = storeEl('storeName').value.trim();
+        if (!name) {
+            storeError('Укажите название магазина.');
+            return;
+        }
+        var id = storeEl('storeId').value;
+        var params = new URLSearchParams();
+        params.set('name', name);
+        params.set('address', storeEl('storeAddress').value);
+        params.set('phone', storeEl('storePhone').value);
+        params.set('note', storeEl('storeNote').value);
+        var csrf = storeEl('storeCsrf');
+        if (csrf) { params.set(csrf.name, csrf.value); }
+
+        var url;
+        if (id) {
+            url = '/dictionaries/stores/' + encodeURIComponent(id);
+        } else if (window.STORE_QUICK_ENDPOINT) {
+            url = '/api/stores';
+        } else {
+            url = '/dictionaries/stores';
+        }
+        var btn = andPick ? storeEl('storeSaveAndPickBtn') : storeEl('storeSaveBtn');
+        btn.disabled = true;
+
+        fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                'Accept': 'application/json'
+            },
+            body: params.toString()
+        })
+            .then(function (response) {
+                return response.json()
+                    .then(function (data) { return { ok: response.ok, data: data }; })
+                    .catch(function () { return { ok: false, data: { message: 'Сервер вернул непонятный ответ.' } }; });
+            })
+            .then(function (result) {
+                btn.disabled = false;
+                if (!result.ok || !result.data.ok) {
+                    storeError(result.data.message || 'Не удалось сохранить магазин.');
+                    return;
+                }
+                storeModal().hide();
+                if (STORE_ON_SAVED) {
+                    STORE_ON_SAVED(result.data.store);
+                } else if (window.storeReload) {
+                    window.storeReload();
+                }
+            })
+            .catch(function (err) {
+                btn.disabled = false;
+                storeError('Сервер не ответил: ' + err.message);
+            });
+    }
+
+    /** POST с CSRF — общий помощник для архивации и возврата. */
+    function storePost(url, onDone) {
+        var params = new URLSearchParams();
+        var csrf = storeEl('storeCsrf');
+        if (csrf) { params.set(csrf.name, csrf.value); }
+        fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                'Accept': 'application/json'
+            },
+            body: params.toString()
+        })
+            .then(function (response) {
+                return response.json()
+                    .then(function (data) { return { ok: response.ok, data: data }; })
+                    .catch(function () { return { ok: false, data: { message: 'Сервер вернул непонятный ответ.' } }; });
+            })
+            .then(function (result) {
+                if (!result.ok || !result.data.ok) {
+                    alert(result.data.message || 'Не удалось выполнить действие.');
+                    return;
+                }
+                onDone();
+            })
+            .catch(function (err) { alert('Сервер не ответил: ' + err.message); });
+    }
+</script>
+
+<!-- ============================================================
+     Простой справочник (бренды, цвета, материалы, формы, пол): окно записи
+     и скрипт списка. Подключается так:
+       <div th:replace="~{dictionaries/fragments :: refModal}"></div>
+       <script th:replace="~{dictionaries/fragments :: refsScript}"></script>
+       <script th:inline="javascript">
+           window.REF_TYPE = /*[[${type}]]*/ 'colors';
+           window.REF_HAS_CODE = /*[[${hasCode}]]*/ false;
+           window.REF_CAN_EDIT = /*[[${canEditCatalog}]]*/ false;
+       </script>
+     ============================================================ -->
+<div th:fragment="refModal" class="modal fade" id="refModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="refModalTitle">Запись справочника</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="refCsrf" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                <input type="hidden" id="refId">
+                <div id="refModalError" class="alert alert-danger d-none" role="alert"></div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold" for="refName">Название *</label>
+                    <input type="text" id="refName" class="form-control form-control-lg" placeholder="Название">
+                </div>
+                <div class="mb-3 d-none" id="refCodeBox">
+                    <label class="form-label" for="refCode">Код</label>
+                    <input type="text" id="refCode" class="form-control" placeholder="C1, BLACK…">
+                    <div class="small text-muted">Если оставить пустым, код возьмётся из названия.</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                <button type="button" class="btn btn-primary" id="refSaveBtn" onclick="saveRef()">Сохранить</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script th:fragment="refsScript">
+    /*
+      Список простого справочника: добавление и изменение в окне, архивация и возврат
+      из архива с подтверждением, поиск, пустое состояние. Всё без перезагрузки страницы.
+      Данные — /dictionaries/api/refs/{type} (JSON), запросы POST с CSRF.
+    */
+    var REF_MODAL = null;
+    var REF_CACHE = [];
+    var REF_TIMER = null;
+
+    function refEl(id) { return document.getElementById(id); }
+
+    function refModal() {
+        if (!REF_MODAL) { REF_MODAL = new bootstrap.Modal(document.getElementById('refModal')); }
+        return REF_MODAL;
+    }
+
+    function refError(text) {
+        var box = refEl('refModalError');
+        if (!text) { box.classList.add('d-none'); box.textContent = ''; return; }
+        box.textContent = text;
+        box.classList.remove('d-none');
+    }
+
+    function refEscape(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function refSearchChanged() {
+        clearTimeout(REF_TIMER);
+        REF_TIMER = setTimeout(loadRefs, 250);
+    }
+
+    function loadRefs() {
+        var q = refEl('refSearch') ? refEl('refSearch').value.trim() : '';
+        var archived = refEl('refArchived') ? refEl('refArchived').checked : false;
+        fetch('/dictionaries/api/refs/' + encodeURIComponent(window.REF_TYPE) +
+              '?q=' + encodeURIComponent(q) + '&archived=' + (archived ? '1' : '0'),
+              { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (!data.ok) { refListError(data.message || 'Не удалось загрузить список'); return; }
+                REF_CACHE = data.items || [];
+                renderRefs(REF_CACHE);
+            })
+            .catch(function (err) { refListError(err.message); });
+    }
+    window.refsReload = loadRefs;
+
+    function refListError(message) {
+        refEl('refList').innerHTML = '<div class="alert alert-danger">Не удалось загрузить список: ' +
+            refEscape(message) + '</div>';
+    }
+
+    function renderRefs(items) {
+        var list = refEl('refList');
+        var empty = refEl('refEmpty');
+        if (empty) { empty.classList.toggle('d-none', items.length > 0); }
+        if (!items.length) { list.innerHTML = ''; return; }
+
+        var html = '';
+        items.forEach(function (item) {
+            html += '<div class="ref-card mb-2">';
+            html += '<div class="ref-name">' + refEscape(item.name);
+            if (window.REF_HAS_CODE && item.code) {
+                html += ' <span class="text-muted" style="font-weight:400;">(' + refEscape(item.code) + ')</span>';
+            }
+            html += '</div>';
+            if (window.REF_CAN_EDIT) {
+                html += '<div class="d-flex gap-2 mt-2 flex-wrap">';
+                html += '<button type="button" class="btn btn-sm btn-outline-primary" onclick="refEditFrom(' +
+                        item.id + ')">Изменить</button>';
+                if (item.archived) {
+                    html += '<button type="button" class="btn btn-sm btn-outline-success" onclick="refRestore(' +
+                            item.id + ')">Вернуть из архива</button>';
+                } else {
+                    html += '<button type="button" class="btn btn-sm btn-outline-danger" onclick="refArchive(' +
+                            item.id + ')">В архив</button>';
+                }
+                html += '</div>';
+            }
+            html += '</div>';
+        });
+        list.innerHTML = html;
+    }
+
+    function refEditFrom(id) {
+        var item = REF_CACHE.filter(function (x) { return x.id === id; })[0];
+        if (item) { openRefModal(item); }
+    }
+
+    /** Открывает окно записи: item == null — добавление, иначе изменение. */
+    function openRefModal(item) {
+        refError('');
+        refEl('refId').value = item ? item.id : '';
+        refEl('refName').value = item ? (item.name || '') : '';
+        refEl('refCode').value = item ? (item.code || '') : '';
+        refEl('refCodeBox').classList.toggle('d-none', !window.REF_HAS_CODE);
+        refEl('refModalTitle').textContent = item ? 'Изменить запись' : 'Новая запись';
+        refModal().show();
+        setTimeout(function () { refEl('refName').focus(); }, 300);
+    }
+
+    function saveRef() {
+        refError('');
+        var name = refEl('refName').value.trim();
+        if (!name) { refError('Укажите название.'); return; }
+        var id = refEl('refId').value;
+        var params = new URLSearchParams();
+        params.set('name', name);
+        if (window.REF_HAS_CODE) { params.set('code', refEl('refCode').value); }
+        var csrf = refEl('refCsrf');
+        if (csrf) { params.set(csrf.name, csrf.value); }
+
+        var url = '/dictionaries/api/refs/' + encodeURIComponent(window.REF_TYPE) + (id ? '/' + encodeURIComponent(id) : '');
+        refEl('refSaveBtn').disabled = true;
+        fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                'Accept': 'application/json'
+            },
+            body: params.toString()
+        })
+            .then(function (response) {
+                return response.json()
+                    .then(function (data) { return { ok: response.ok, data: data }; })
+                    .catch(function () { return { ok: false, data: { message: 'Сервер вернул непонятный ответ.' } }; });
+            })
+            .then(function (result) {
+                refEl('refSaveBtn').disabled = false;
+                if (!result.ok || !result.data.ok) {
+                    refError(result.data.message || 'Не удалось сохранить запись.');
+                    return;
+                }
+                refModal().hide();
+                loadRefs();
+            })
+            .catch(function (err) {
+                refEl('refSaveBtn').disabled = false;
+                refError('Сервер не ответил: ' + err.message);
+            });
+    }
+
+    function refPost(url, confirmText) {
+        if (confirmText && !confirm(confirmText)) { return; }
+        var params = new URLSearchParams();
+        var csrf = refEl('refCsrf');
+        if (csrf) { params.set(csrf.name, csrf.value); }
+        fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                'Accept': 'application/json'
+            },
+            body: params.toString()
+        })
+            .then(function (response) {
+                return response.json()
+                    .then(function (data) { return { ok: response.ok, data: data }; })
+                    .catch(function () { return { ok: false, data: { message: 'Сервер вернул непонятный ответ.' } }; });
+            })
+            .then(function (result) {
+                if (!result.ok || !result.data.ok) {
+                    alert(result.data.message || 'Не удалось выполнить действие.');
+                    return;
+                }
+                loadRefs();
+            })
+            .catch(function (err) { alert('Сервер не ответил: ' + err.message); });
+    }
+
+    function refArchive(id) {
+        var item = REF_CACHE.filter(function (x) { return x.id === id; })[0] || { name: '' };
+        refPost('/dictionaries/api/refs/' + encodeURIComponent(window.REF_TYPE) + '/' + id + '/archive',
+                'Архивировать запись «' + item.name + '»?\nОна исчезнет из списков выбора, но данные сохранятся.');
+    }
+
+    function refRestore(id) {
+        var item = REF_CACHE.filter(function (x) { return x.id === id; })[0] || { name: '' };
+        refPost('/dictionaries/api/refs/' + encodeURIComponent(window.REF_TYPE) + '/' + id + '/restore',
+                'Вернуть запись «' + item.name + '» из архива?');
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        if (refEl('refList')) { loadRefs(); }
+    });
+</script>
+
+<!-- ============================================================
+     Модели бренда: окно добавления/изменения/архивации.
+     Отдельное от refsScript, так как модели привязаны к бренду (brandId).
+     Подключается так:
+       <div th:replace="~{dictionaries/fragments :: modelModal}"></div>
+       <script th:replace="~{dictionaries/fragments :: modelScript}"></script>
+       <script th:inline="javascript">
+           window.MODEL_BRAND_ID = /*[[${brand.id}]]*/ 0;
+           window.MODEL_CAN_EDIT = /*[[${canEditCatalog}]]*/ false;
+       </script>
+     ============================================================ -->
+<div th:fragment="modelModal" class="modal fade" id="modelModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modelModalTitle">Модель</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="modelCsrf" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                <input type="hidden" id="modelId">
+                <div id="modelModalError" class="alert alert-danger d-none" role="alert"></div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold" for="modelCode">Код модели *</label>
+                    <input type="text" id="modelCode" class="form-control form-control-lg" placeholder="Например: 020">
+                </div>
+                <div class="row g-2">
+                    <div class="col-6 col-md-3">
+                        <label class="form-label" for="modelGender">Пол</label>
+                        <select id="modelGender" class="form-select"></select>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label" for="modelMaterial">Материал</label>
+                        <select id="modelMaterial" class="form-select"></select>
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <label class="form-label" for="modelShape">Форма</label>
+                        <select id="modelShape" class="form-select"></select>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                <button type="button" class="btn btn-primary" id="modelSaveBtn" onclick="saveModel()">Сохранить</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script th:fragment="modelScript">
+    /*
+      Модели бренда: список, добавление, изменение, архивация и возврат из архива.
+      Данные берутся из /dictionaries/api/models?brandId=... (JSON), запросы POST с CSRF.
+    */
+    var MODEL_MODAL = null;
+    var MODEL_CACHE = [];
+    var MODEL_TIMER = null;
+
+    function modelEl(id) { return document.getElementById(id); }
+
+    function modelModal() {
+        if (!MODEL_MODAL) { MODEL_MODAL = new bootstrap.Modal(document.getElementById('modelModal')); }
+        return MODEL_MODAL;
+    }
+
+    function modelError(text) {
+        var box = modelEl('modelModalError');
+        if (!text) { box.classList.add('d-none'); box.textContent = ''; return; }
+        box.textContent = text;
+        box.classList.remove('d-none');
+    }
+
+    function modelEscape(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function modelSearchChanged() {
+        clearTimeout(MODEL_TIMER);
+        MODEL_TIMER = setTimeout(loadModels, 250);
+    }
+
+    function loadModels() {
+        var brandId = window.MODEL_BRAND_ID;
+        if (!brandId) { return; }
+        var q = modelEl('modelSearch') ? modelEl('modelSearch').value.trim() : '';
+        var archived = modelEl('modelArchived') ? modelEl('modelArchived').checked : false;
+        fetch('/dictionaries/api/models?brandId=' + encodeURIComponent(brandId) +
+              '&q=' + encodeURIComponent(q) + '&archived=' + (archived ? '1' : '0'),
+              { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (models) {
+                MODEL_CACHE = models || [];
+                renderModels(MODEL_CACHE);
+            })
+            .catch(function (err) { modelListError(err.message); });
+    }
+    window.modelReload = loadModels;
+
+    function modelListError(message) {
+        modelEl('modelList').innerHTML = '<div class="alert alert-danger">Не удалось загрузить список: ' +
+            modelEscape(message) + '</div>';
+    }
+
+    function renderModels(items) {
+        var list = modelEl('modelList');
+        var empty = modelEl('modelEmpty');
+        if (empty) { empty.classList.toggle('d-none', items.length > 0); }
+        if (!items.length) { list.innerHTML = ''; return; }
+
+        var html = '';
+        items.forEach(function (m) {
+            html += '<div class="model-card mb-2">';
+            html += '<div class="model-name">' + modelEscape(m.code) + '</div>';
+            var meta = [];
+            if (m.gender) { meta.push(modelEscape(m.gender)); }
+            if (m.material) { meta.push(modelEscape(m.material)); }
+            if (m.shape) { meta.push(modelEscape(m.shape)); }
+            if (meta.length) { html += '<div class="model-meta">' + meta.join(' · ') + '</div>'; }
+            if (window.MODEL_CAN_EDIT) {
+                html += '<div class="d-flex gap-2 mt-2 flex-wrap">';
+                html += '<button type="button" class="btn btn-sm btn-outline-primary" onclick="modelEditFrom(' +
+                        m.id + ')">Изменить</button>';
+                if (m.archived) {
+                    html += '<button type="button" class="btn btn-sm btn-outline-success" onclick="modelRestore(' +
+                            m.id + ')">Вернуть из архива</button>';
+                } else {
+                    html += '<button type="button" class="btn btn-sm btn-outline-danger" onclick="modelArchive(' +
+                            m.id + ')">В архив</button>';
+                }
+                html += '<button type="button" class="btn btn-sm btn-success" onclick="modelOpenVariants(' +
+                        m.id + ')">Варианты →</button>';
+                html += '</div>';
+            } else {
+                html += '<div class="d-flex gap-2 mt-2 flex-wrap">';
+                html += '<button type="button" class="btn btn-sm btn-success" onclick="modelOpenVariants(' +
+                        m.id + ')">Варианты →</button>';
+                html += '</div>';
+            }
+            html += '</div>';
+        });
+        list.innerHTML = html;
+    }
+
+    function modelEditFrom(id) {
+        var item = MODEL_CACHE.filter(function (x) { return x.id === id; })[0];
+        if (item) { openModelModal(item); }
+    }
+
+    function modelOpenVariants(id) {
+        window.location.href = '/dictionaries/models/' + id + '/variants';
+    }
+
+    /**
+     * Открывает окно модели: item == null — новая модель, иначе изменение.
+     * Пол, материал и форму восстанавливаем из записи: сервер при сохранении
+     * перезаписывает их тем, что пришло из окна, поэтому без этого шага
+     * «Изменить» молча обнулило бы уже выбранные характеристики.
+     */
+    function openModelModal(item) {
+        modelError('');
+        modelEl('modelId').value = item ? item.id : '';
+        modelEl('modelCode').value = item ? (item.code || '') : '';
+        modelEl('modelModalTitle').textContent = item ? 'Изменить модель' : 'Новая модель';
+        modelEl('modelGender').value = item && item.genderId != null ? String(item.genderId) : '';
+        modelEl('modelMaterial').value = item && item.materialId != null ? String(item.materialId) : '';
+        modelEl('modelShape').value = item && item.shapeId != null ? String(item.shapeId) : '';
+        modelModal().show();
+        setTimeout(function () { modelEl('modelCode').focus(); }, 300);
+    }
+
+    function saveModel() {
+        modelError('');
+        var code = modelEl('modelCode').value.trim().toUpperCase();
+        if (!code) { modelError('Укажите код модели.'); return; }
+        if (code.length > 20) { modelError('Код модели длиннее 20 символов — сократите его.'); return; }
+        var id = modelEl('modelId').value;
+        var brandId = window.MODEL_BRAND_ID;
+        if (!brandId) { modelError('Бренд не выбран.'); return; }
+
+        var params = new URLSearchParams();
+        params.set('brandId', brandId);
+        params.set('code', code);
+        if (modelEl('modelGender').value) { params.set('genderId', modelEl('modelGender').value); }
+        if (modelEl('modelMaterial').value) { params.set('materialId', modelEl('modelMaterial').value); }
+        if (modelEl('modelShape').value) { params.set('shapeId', modelEl('modelShape').value); }
+        if (id) { params.set('modelId', id); }
+        var csrf = modelEl('modelCsrf');
+        if (csrf) { params.set(csrf.name, csrf.value); }
+
+        var url = '/dictionaries/api/models';
+        modelEl('modelSaveBtn').disabled = true;
+        fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                'Accept': 'application/json'
+            },
+            body: params.toString()
+        })
+            .then(function (response) {
+                return response.json()
+                    .then(function (data) { return { ok: response.ok, data: data }; })
+                    .catch(function () { return { ok: false, data: { message: 'Сервер вернул непонятный ответ.' } }; });
+            })
+            .then(function (result) {
+                modelEl('modelSaveBtn').disabled = false;
+                if (!result.ok || !result.data.ok) {
+                    modelError(result.data.message || 'Не удалось сохранить модель.');
+                    return;
+                }
+                modelModal().hide();
+                loadModels();
+            })
+            .catch(function (err) {
+                modelEl('modelSaveBtn').disabled = false;
+                modelError('Сервер не ответил: ' + err.message);
+            });
+    }
+
+    function modelPost(url, confirmText) {
+        if (confirmText && !confirm(confirmText)) { return; }
+        var params = new URLSearchParams();
+        var csrf = modelEl('modelCsrf');
+        if (csrf) { params.set(csrf.name, csrf.value); }
+        fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                'Accept': 'application/json'
+            },
+            body: params.toString()
+        })
+            .then(function (response) {
+                return response.json()
+                    .then(function (data) { return { ok: response.ok, data: data }; })
+                    .catch(function () { return { ok: false, data: { message: 'Сервер вернул непонятный ответ.' } }; });
+            })
+            .then(function (result) {
+                if (!result.ok || !result.data.ok) {
+                    alert(result.data.message || 'Не удалось выполнить действие.');
+                    return;
+                }
+                loadModels();
+            })
+            .catch(function (err) { alert('Сервер не ответил: ' + err.message); });
+    }
+
+    function modelArchive(id) {
+        var item = MODEL_CACHE.filter(function (x) { return x.id === id; })[0] || { code: '' };
+        modelPost('/dictionaries/api/models/' + id + '/archive',
+                'Архивировать модель «' + item.code + '»?\nОна исчезнет из списков выбора, но данные сохранятся.');
+    }
+
+    function modelRestore(id) {
+        var item = MODEL_CACHE.filter(function (x) { return x.id === id; })[0] || { code: '' };
+        modelPost('/dictionaries/api/models/' + id + '/restore',
+                'Вернуть модель «' + item.code + '» из архива?');
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        // Загрузим справочники для выпадающих списков в окне модели
+        fetch('/dictionaries/api/refs', { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (refs) {
+                fillSelect(modelEl('modelGender'), refs.genders, 'name', 'Не выбрано');
+                fillSelect(modelEl('modelMaterial'), refs.materials, 'name', 'Не выбрано');
+                fillSelect(modelEl('modelShape'), refs.shapes, 'name', 'Не выбрано');
+            })
+            .catch(function (err) { console.error('Не удалось загрузить справочники для модели:', err); });
+
+        if (modelEl('modelList')) { loadModels(); }
+    });
+
+    function fillSelect(select, items, labelField, placeholder) {
+        select.innerHTML = '';
+        var first = document.createElement('option');
+        first.value = '';
+        first.textContent = placeholder;
+        select.appendChild(first);
+        (items || []).forEach(function (item) {
+            var option = document.createElement('option');
+            option.value = item.id;
+            option.textContent = item[labelField];
+            select.appendChild(option);
+        });
+    }
+</script>
+
+</body>
+</html>
