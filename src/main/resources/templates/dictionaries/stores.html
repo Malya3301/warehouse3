@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Магазины</title>
+    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+    <style>
+        .dict-page { max-width: 900px; margin: 0 auto; padding: 4px 10px 8px; }
+        .store-card { border: 1px solid #dee2e6; border-radius: 10px; background: #fff; padding: 10px 12px; }
+        .store-name { font-size: 1.05rem; font-weight: 700; }
+        .store-meta { color: #5c636a; font-size: .9375rem; }
+    </style>
+</head>
+<body class="bg-light">
+<nav th:replace="~{fragments/layout :: navbar('')}"></nav>
+
+<div class="dict-page py-3">
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
+
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <h1 class="mb-0" style="font-size: 1.35rem;">🏪 Магазины</h1>
+        <a th:href="@{/dictionaries}" class="btn btn-outline-secondary">← К справочникам</a>
+    </div>
+
+    <!-- Поиск по тексту: название, адрес, телефон, заметка. -->
+    <div class="card mb-3">
+        <div class="card-body py-3">
+            <div class="row g-2 align-items-center">
+                <div class="col-12 col-md">
+                    <input type="text" id="storeSearch" class="form-control form-control-lg"
+                           placeholder="Поиск: название, адрес, телефон" oninput="storeSearchChanged()">
+                </div>
+                <div class="col-auto">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="showArchived" onchange="storeSearchChanged()">
+                        <label class="form-check-label" for="showArchived">Архив</label>
+                    </div>
+                </div>
+                <div class="col-12 col-md-auto" th:if="${canEditCatalog}">
+                    <button type="button" class="btn btn-primary btn-lg w-100" onclick="openStoreModal(null)">
+                        ➕ Добавить магазин
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="storeList"></div>
+    <div id="storeEmpty" class="alert alert-info d-none">
+        Здесь пока ничего нет. Нажмите «➕ Добавить магазин», чтобы завести первый.
+    </div>
+</div>
+
+<!-- Окно добавления/изменения магазина: без перехода на другую страницу. -->
+<div th:replace="~{dictionaries/fragments :: storeModal}"></div>
+
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+<script th:replace="~{dictionaries/fragments :: storeScript}"></script>
+<script th:inline="javascript">
+    /* Права приходят из server-side флагов: сервер всё равно проверит запрос сам. */
+    window.STORE_CAN_EDIT = /*[[${canEditCatalog}]]*/ false;
+</script>
+<script>
+    /*
+      Список магазинов: карточками (удобно на телефоне), с поиском и переключателем архива.
+      Данные берём из /dictionaries/stores (активные или архив) — без перезагрузки страницы.
+    */
+    var storeSearchTimer = null;
+
+    function storeSearchChanged() {
+        clearTimeout(storeSearchTimer);
+        storeSearchTimer = setTimeout(loadStores, 250);
+    }
+
+    function loadStores() {
+        var q = document.getElementById('storeSearch').value.trim();
+        var archived = document.getElementById('showArchived').checked;
+        fetch('/dictionaries/stores/list?q=' + encodeURIComponent(q) + '&archived=' + (archived ? '1' : '0'),
+              { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(renderStores)
+            .catch(function (err) {
+                document.getElementById('storeList').innerHTML =
+                    '<div class="alert alert-danger">Не удалось загрузить список: ' + storeEscape(err.message) + '</div>';
+            });
+    }
+    window.storeReload = loadStores;
+
+    function renderStores(stores) {
+        var list = document.getElementById('storeList');
+        var empty = document.getElementById('storeEmpty');
+        empty.classList.toggle('d-none', stores.length > 0);
+        if (!stores.length) { list.innerHTML = ''; return; }
+
+        var html = '';
+        stores.forEach(function (s) {
+            var meta = [];
+            if (s.address) { meta.push('📍 ' + storeEscape(s.address)); }
+            if (s.phone) { meta.push('📞 ' + storeEscape(s.phone)); }
+            html += '<div class="store-card mb-2">';
+            html += '<div class="store-name">' + storeEscape(s.name) + '</div>';
+            if (meta.length) { html += '<div class="store-meta">' + meta.join(' · ') + '</div>'; }
+            if (s.note) { html += '<div class="store-meta">' + storeEscape(s.note) + '</div>'; }
+            if (window.STORE_CAN_EDIT) {
+                html += '<div class="d-flex gap-2 mt-2 flex-wrap">';
+                html += '<button type="button" class="btn btn-sm btn-outline-primary" onclick="storeEditFrom(' +
+                        s.id + ')">Изменить</button>';
+                if (s.archived) {
+                    html += '<button type="button" class="btn btn-sm btn-outline-success" onclick="storeRestore(' +
+                            s.id + ', \'' + storeEscape(s.name).replace(/'/g, '') + '\')">Вернуть из архива</button>';
+                } else {
+                    html += '<button type="button" class="btn btn-sm btn-outline-danger" onclick="storeArchive(' +
+                            s.id + ', \'' + storeEscape(s.name).replace(/'/g, '') + '\')">В архив</button>';
+                }
+                html += '</div>';
+            }
+            html += '</div>';
+        });
+        list.innerHTML = html;
+        STORE_CACHE = stores;
+    }
+
+    /* Кэш последнего ответа: «Изменить» не делает лишний запрос. */
+    var STORE_CACHE = [];
+
+    function storeEditFrom(id) {
+        var store = STORE_CACHE.filter(function (s) { return s.id === id; })[0];
+        if (store) { openStoreModal(store, null); }
+    }
+
+    function storeArchive(id, name) {
+        if (!confirm('Архивировать магазин «' + name + '»?\nОн исчезнет из списка выбора в выгрузке, но данные сохранятся.')) {
+            return;
+        }
+        storePost('/dictionaries/stores/' + id + '/archive', loadStores);
+    }
+
+    function storeRestore(id, name) {
+        if (!confirm('Вернуть магазин «' + name + '» из архива?')) {
+            return;
+        }
+        storePost('/dictionaries/stores/' + id + '/restore', loadStores);
+    }
+
+    loadStores();
+</script>
+</body>
+</html>
