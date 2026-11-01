@@ -6,8 +6,14 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 
 public interface LocationRepository extends JpaRepository<Location, Long> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select l from Location l where l.id in :ids order by l.id")
+    List<Location> lockByIds(@Param("ids") List<Long> ids);
+
     Optional<Location> findByBarcode(String barcode);
 
     /**
@@ -18,6 +24,8 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
     Long nextBarcodeSequence();
 
     List<Location> findByWarehouseIdAndArchivedFalseOrderByCode(Long warehouseId);
+
+    List<Location> findByWarehouseIdAndTypeAndArchivedFalseOrderByCode(Long warehouseId, String type);
 
     List<Location> findByWarehouseIdAndTypeAndArchivedFalse(Long warehouseId, String type);
 

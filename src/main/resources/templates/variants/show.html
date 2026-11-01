@@ -17,13 +17,18 @@
             <h1 class="mb-1">
                 <span th:text="${brand.name}">Бренд</span>
                 <span th:text="${model.code}">020</span>
-                <span class="text-muted" th:text="${variant.color.name}">Чёрный</span>
+                <span class="text-muted" th:text="${variant.colorsLabel}">Чёрный</span>
+                <span th:if="${neverReceived}" class="badge bg-secondary ms-2 align-middle" style="font-size: 0.85rem;">Остатка нет, не принимался</span>
             </h1>
             <!-- Ссылка ведёт в справочники: их видят только ADMIN и MANAGER -->
             <a th:if="${canEditCatalog}"
                th:href="@{/dictionaries/models/{id}/variants(id=${model.id})}" class="text-decoration-none">← К вариантам модели</a>
         </div>
         <a th:href="@{/}" class="btn btn-outline-secondary">На главную</a>
+    </div>
+
+    <div th:if="${neverReceived}" class="alert alert-secondary py-2 mb-3">
+        ℹ️ <strong>Остатка нет, не принимался:</strong> оправа заведена в каталог (например, для предварительной печати этикеток), но на склад ещё не поступала.
     </div>
 
     <div class="row g-4">
@@ -79,7 +84,7 @@
                         <dt class="col-4">Модель</dt>
                         <dd class="col-8" th:text="${model.code}">—</dd>
                         <dt class="col-4">Цвет</dt>
-                        <dd class="col-8" th:text="${variant.color.code} + ' — ' + ${variant.color.name}">—</dd>
+                        <dd class="col-8" th:text="${variant.colorsLabel}">—</dd>
                         <dt class="col-4">Размер (линза-мост-дужка)</dt>
                         <dd class="col-8" th:text="${sizeLabel}">—</dd>
                         <dt class="col-4">Пол</dt>

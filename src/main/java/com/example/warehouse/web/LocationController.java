@@ -19,6 +19,10 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import com.example.warehouse.service.StockService;
+import com.example.warehouse.catalog.repository.AppUserRepository;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
@@ -40,6 +44,7 @@ public class LocationController {
     private final StockRepository stockRepository;
     private final MovementRepository movementRepository;
     private final WarehouseRepository warehouseRepository;
+    private final StockService stockService;
 
     /**
      * Список ячеек склада для выбора на странице печати этикеток и в приёмке.
@@ -218,6 +223,19 @@ public class LocationController {
                 .distinct().count());
         modelMap.addAttribute("lastMovements", lastMovements);
         return "locations/show";
+    }
+
+    @org.springframework.web.bind.annotation.PostMapping("/{id}/archive")
+    public String archive(@PathVariable Long id, RedirectAttributes redirect) {
+        try {
+            Location location = locationRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Ячейка не найдена"));
+            stockService.archiveCell(location);
+            redirect.addFlashAttribute("success", "Ячейка перенесена в архив");
+            return "redirect:/warehouses/" + location.getWarehouse().getId();
+        } catch (RuntimeException e) {
+            redirect.addFlashAttribute("error", e.getMessage() == null ? "Не удалось архивировать ячейку" : e.getMessage());
+            return "redirect:/locations/" + id;
+        }
     }
 
     private String logicalType(Location l) {

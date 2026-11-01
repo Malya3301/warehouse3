@@ -68,7 +68,7 @@ public class ScanService {
 
         FrameModel model = variant.getFrameModel();
         String title = model.getBrand().getName() + " " + model.getCode();
-        String subtitle = variant.getColor().getName() + " · " + sizeLabel(variant);
+        String subtitle = variant.getColorsLabel() + " · " + sizeLabel(variant);
 
         List<ScanResult.ScanCellRef> cells = new ArrayList<>();
         int totalQty = 0;
@@ -110,7 +110,7 @@ public class ScanService {
         for (Stock stock : stockRepository.findPositiveByLocationId(location.getId())) {
             Variant variant = stock.getVariant();
             FrameModel model = variant.getFrameModel();
-            String title = model.getBrand().getName() + " " + model.getCode() + " · " + variant.getColor().getName();
+            String title = model.getBrand().getName() + " " + model.getCode() + " · " + variant.getColorsLabel();
             items.add(new ScanResult.ScanItemRef(
                     variant.getId(), model.getId(), model.getCode(), variant.getBarcode(),
                     title, sizeLabel(variant), stock.getQty(), "/variants/" + variant.getId()));

@@ -243,7 +243,7 @@ public class ShipmentController {
             rows.add(new ShipmentRowDto(
                     v.getId(), v.getBarcode(),
                     v.getFrameModel().getBrand().getName(), v.getFrameModel().getCode(),
-                    v.getColor().getName(), ScanService.sizeLabel(v),
+                    v.getColorsLabel(), ScanService.sizeLabel(v),
                     l.getId(), l.getCode(), -m.getDelta()));
             totalUnits += -m.getDelta();
         }

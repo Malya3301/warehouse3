@@ -74,7 +74,7 @@
                 <tr th:each="s : ${stocks}">
                     <td th:text="${s.variant.frameModel.brand.name}">aaa</td>
                     <td th:text="${s.variant.frameModel.code}">020</td>
-                    <td th:text="${s.variant.color.name}">Чёрный</td>
+                    <td th:text="${s.variant.colorsLabel}">Чёрный</td>
                     <td th:text="${s.variant.sizeLens} + '-' + ${s.variant.sizeBridge} + '-' + ${s.variant.sizeTemple}">52-18-145</td>
                     <td><span class="badge bg-dark" th:text="${s.variant.barcode}">1000001</span></td>
                     <td class="text-end fw-bold" th:text="${s.qty}">0</td>
@@ -109,7 +109,7 @@
                 <tr th:each="m : ${lastMovements}">
                     <td th:text="${#temporals.format(m.operation.createdAt, 'dd.MM.yyyy HH:mm')}">01.01.2026 10:00</td>
                     <td><span class="badge bg-dark" th:text="${m.operation.type}">RECEIPT</span></td>
-                    <td th:text="${m.variant.frameModel.brand.name} + ' ' + ${m.variant.frameModel.code} + ' ' + ${m.variant.color.name}">—</td>
+                    <td th:text="${m.variant.frameModel.brand.name} + ' ' + ${m.variant.frameModel.code} + ' ' + ${m.variant.colorsLabel}">—</td>
                     <td th:text="${m.operation.user.username}">admin</td>
                     <td class="text-end fw-bold font-monospace"
                         th:classappend="${m.delta > 0} ? ' text-success' : ' text-danger'"

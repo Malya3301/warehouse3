@@ -81,6 +81,13 @@ public class BarcodeService {
         }
     }
 
+    /** Exact PNG pixel width for the same normalized parameters used by {@link #toPng}. */
+    public int pngWidthPixels(String code, int moduleWidth, int margin) {
+        int mw = clamp(moduleWidth, 1, MAX_MODULE_WIDTH, DEFAULT_MODULE_WIDTH);
+        int quietZone = margin > 0 ? margin : DEFAULT_MARGIN;
+        return encodeCode128(code, quietZone).getWidth() * mw;
+    }
+
     /** SVG-картинка: масштабируется без потерь, удобна для печати. */
     public BarcodeImage toSvg(String code, int moduleWidth, int barHeight, int margin) {
         int mw = clamp(moduleWidth, 1, MAX_MODULE_WIDTH, DEFAULT_MODULE_WIDTH);

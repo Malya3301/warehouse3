@@ -1,0 +1,33 @@
+package com.example.warehouse.web.dto;
+
+import lombok.Getter;
+import lombok.Setter;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Raw form values are strings so malformed entries can be shown back without binding errors. */
+@Getter
+@Setter
+public class ReceiveForm {
+    private String brandId;
+    private String existingModelId;
+    private String newModelCode;
+    private String locationId;
+    private String warehouseId;
+    private String rackCode;
+    private String shelfNumber;
+    private String comment;
+    private List<String> colorIds = new ArrayList<>();
+    private List<String> finishIds = new ArrayList<>();
+    private List<String> colorPositions = new ArrayList<>();
+    private List<String> colorNames = new ArrayList<>();
+    private List<String> colorCodes = new ArrayList<>();
+    private List<String> colorHexes = new ArrayList<>();
+    private List<String> colorGroups = new ArrayList<>();
+    private List<String> sizeLens = new ArrayList<>();
+    private List<String> sizeBridge = new ArrayList<>();
+    private List<String> sizeTemple = new ArrayList<>();
+    private List<String> noSize = new ArrayList<>();
+    private List<String> lineQty = new ArrayList<>();
+}

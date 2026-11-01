@@ -22,4 +22,9 @@ public interface MovementRepository extends JpaRepository<Movement, Long> {
     @Query("SELECT m.operation.id, COUNT(DISTINCT m.variant.id), COALESCE(SUM(-m.delta), 0) " +
             "FROM Movement m WHERE m.operation.id IN :operationIds GROUP BY m.operation.id")
     List<Object[]> summarizeByOperationIds(@Param("operationIds") List<Long> operationIds);
+
+    @Query("SELECT DISTINCT m.variant.id FROM Movement m WHERE m.variant.id IN :variantIds")
+    List<Long> findVariantIdsWithMovements(@Param("variantIds") List<Long> variantIds);
+
+    boolean existsByVariantId(Long variantId);
 }

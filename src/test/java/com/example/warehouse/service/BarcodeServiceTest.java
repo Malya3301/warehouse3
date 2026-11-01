@@ -46,6 +46,13 @@ class BarcodeServiceTest {
     }
 
     @Test
+    void reportsExactPngWidthForPrintSizing() {
+        var png = service.toPng("1001234", 3, 70, 4);
+        assertEquals(png.width(), service.pngWidthPixels("1001234", 3, 4));
+        assertEquals(png.width(), service.pngWidthPixels("1001234", 3, 0));
+    }
+
+    @Test
     void smallLabelSizeIsStillDecodable() throws Exception {
         // Параметры для этикетки 30x20 мм
         var image = service.toPng("1000000", 2, 45, 4);

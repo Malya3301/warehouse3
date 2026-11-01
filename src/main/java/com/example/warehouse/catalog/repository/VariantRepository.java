@@ -12,6 +12,8 @@ import java.util.Optional;
 
 public interface VariantRepository extends JpaRepository<Variant, Long> {
     Optional<Variant> findByBarcode(String barcode);
+    Optional<Variant> findByFrameModelAndColorsKeyAndSizeLensAndSizeBridgeAndSizeTemple(
+            FrameModel model, String colorsKey, int sizeLens, int sizeBridge, int sizeTemple);
     // Было: findByModel_IdAndArchivedFalse
     // Стало:
     List<Variant> findByFrameModel_IdAndArchivedFalse(Long frameModelId);

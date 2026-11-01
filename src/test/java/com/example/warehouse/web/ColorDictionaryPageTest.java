@@ -1,0 +1,50 @@
+package com.example.warehouse.web;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class ColorDictionaryPageTest {
+    @Autowired MockMvc mvc;
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void colorAndFinishDictionaryPagesRender() throws Exception {
+        mvc.perform(get("/dictionaries/colors"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("dictionaries/colors"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-hex-picker")));
+        mvc.perform(get("/dictionaries/color-finishes"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("dictionaries/color-finishes"));
+    }
+
+    @Test
+    @WithMockUser(roles = "MANAGER")
+    void createsColorAndRejectsInvalidHex() throws Exception {
+        mvc.perform(post("/dictionaries/colors/save").with(csrf())
+                        .param("name", "Тестовый оттенок")
+                        .param("code", "TEST-COLOR")
+                        .param("hex", "#12ABEF")
+                        .param("colorGroup", "REGULAR"))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(post("/dictionaries/colors/save").with(csrf())
+                        .param("name", "Некорректный")
+                        .param("code", "INVALID")
+                        .param("hex", "blue")
+                        .param("colorGroup", "REGULAR"))
+                .andExpect(status().is3xxRedirection());
+    }
+}

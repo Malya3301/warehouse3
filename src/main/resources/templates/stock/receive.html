@@ -3,14 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="_csrf" th:content="${_csrf.token}"/>
+    <meta name="_csrf_header" th:content="${_csrf.headerName}"/>
     <title>Приёмка товара</title>
     <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
     <style>
-        .form-section {
-            border-left: 4px solid #0d6efd;
-            padding-left: 12px;
-            margin-bottom: 20px;
-        }
+        .receive-grid { display:grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap:1rem; }
+        .form-section { border:0; border-top:3px solid #0d6efd; padding:1rem; margin:0; height:100%; }
         .form-section h6 {
             color: #0d6efd;
             font-weight: 600;
@@ -23,11 +22,18 @@
             border-radius: 6px;
             margin-top: 10px;
         }
+        .size-input { width:82px; }
+        .color-square { display:inline-block; width:1.2rem; height:1.2rem; border:1px solid #adb5bd; border-radius:.2rem; vertical-align:middle; flex:none; }
+        .color-transparent { background-color:#fff; background-image:linear-gradient(45deg,#ccc 25%,transparent 25%),linear-gradient(-45deg,#ccc 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#ccc 75%),linear-gradient(-45deg,transparent 75%,#ccc 75%); background-size:8px 8px; background-position:0 0,0 4px,4px -4px,-4px 0; }
+        .color-choice-menu { max-height:260px; overflow:auto; min-width:260px; }
+        .receive-color-row { flex-wrap:wrap; }
+        .receive-color-row .quick-color { flex-basis:100%; }
+        @media(max-width:767.98px) { .receive-grid { grid-template-columns:1fr; } }
     </style>
 </head>
 <body class="bg-light">
 <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
-<div class="container py-4" style="max-width: 700px;">
+<div class="container py-4" style="max-width: 1060px;">
 <div th:replace="~{fragments/layout :: messages}"></div>
 <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
     <div class="d-flex justify-content-between align-items-center mb-4">
@@ -41,102 +47,73 @@
         У вашей роли нет прав на приёмку товара. Обратитесь к кладовщику или руководителю.
     </div>
 
+    <div class="alert alert-danger d-none" id="receiveValidationSummary" role="alert" aria-live="assertive"></div>
     <div class="card shadow-sm" th:if="${canChangeStock}">
         <div class="card-body">
-            <form th:action="@{/stock/receive}" method="post" id="receiveForm">
+            <form th:action="@{/stock/receive}" method="post" id="receiveForm" novalidate>
                 <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
 
+                <div class="receive-grid">
                 <!-- СЕКЦИЯ 1: ЧТО ПРИНИМАЕМ -->
-                <div class="form-section">
+                <div class="card shadow-sm"><div class="card-body form-section">
                     <h6>1. Что принимаем</h6>
 
                     <div class="mb-3">
                         <label class="form-label fw-bold">Бренд</label>
                         <select name="brandId" id="brandSelect" class="form-select" required
-                                th:value="${brandId}" onchange="onBrandChange()">
+                                onchange="onBrandChange()">
                             <option value="">Выберите бренд</option>
-                            <option th:each="b : ${brands}" th:value="${b.id}" th:text="${b.name}"></option>
+                            <option th:each="b : ${brands}" th:value="${b.id}" th:text="${b.name}" th:selected="${receiveForm != null and receiveForm.brandId == #strings.toString(b.id)}"></option>
                         </select>
                     </div>
 
                     <div class="mb-3">
                         <label class="form-label fw-bold">Модель (код)</label>
-                        <select id="modelSelect" class="form-select mb-2" onchange="onModelSelect()" disabled>
+                        <select id="modelSelect" class="form-select mb-2" onchange="onModelSelect(); scheduleAllVariantsLookup();" disabled>
                             <option value="">Сначала выберите бренд</option>
                         </select>
 
                         <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="createNewModel" onchange="toggleNewModel()">
+                            <input class="form-check-input" type="checkbox" id="createNewModel" th:checked="${receiveForm.newModelCode != null and !#strings.isEmpty(receiveForm.newModelCode)}" onchange="toggleNewModel(); scheduleAllVariantsLookup();">
                             <label class="form-check-label" for="createNewModel">
                                 + Создать новую модель
                             </label>
                         </div>
 
-                        <div id="newModelField" class="mt-2" style="display: none;">
+                        <div id="newModelField" class="mt-2" th:style="${receiveForm.newModelCode != null and !#strings.isEmpty(receiveForm.newModelCode)} ? 'display:block' : 'display:none'">
                             <input type="text" name="newModelCode" id="newModelCodeInput" class="form-control"
-                                   placeholder="Код модели (например, 020)" th:value="${newModelCode}">
+                                   placeholder="Код модели (например, 020)" th:value="${receiveForm.newModelCode}"
+                                   oninput="scheduleAllVariantsLookup()">
                             <small class="text-muted">Если такая модель уже есть у этого бренда — будет использована она</small>
                         </div>
 
-                        <input type="hidden" name="existingModelId" id="existingModelId" th:value="${existingModelId}">
+                        <input type="hidden" name="existingModelId" id="existingModelId" th:value="${receiveForm.existingModelId}">
                     </div>
 
                     <div class="mb-3">
                         <label class="form-label fw-bold">Цвет</label>
-                        <select name="existingColorId" id="colorSelect" class="form-select mb-2" required th:value="${existingColorId}">
-                            <option value="">Выберите цвет</option>
-                            <option th:each="c : ${colors}" th:value="${c.id}" th:text="${c.code} + ' — ' + ${c.name}"></option>
-                        </select>
-
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="createNewColor" onchange="toggleNewColor()">
-                            <label class="form-check-label" for="createNewColor">
-                                + Создать новый цвет
-                            </label>
-                        </div>
-
-                        <div id="newColorFields" class="mt-2 row g-2" style="display: none;">
-                            <div class="col-8">
-                                <input type="text" name="newColorName" class="form-control" placeholder="Название (Чёрный)" th:value="${newColorName}">
-                            </div>
-                            <div class="col-4">
-                                <input type="text" name="newColorCode" class="form-control" placeholder="Код (C1)" th:value="${newColorCode}">
-                            </div>
-                        </div>
+                        <div id="variantColors"></div>
+                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="addColorRow()">＋ Добавить цвет</button>
+                        <div id="colorPairError" class="small text-danger mt-1 d-none"></div>
+                        <div class="small text-muted mt-2">Название варианта: <strong id="colorsLabelPreview">—</strong></div>
                     </div>
 
-                    <div class="mb-3">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="multiSize" checked onchange="toggleSizeFields()">
-                            <label class="form-check-label" for="multiSize">
-                                Мульти-размер (размеры не указываются)
-                            </label>
+                    <!-- Все размеры отправляются одним списком строк -->
+                    <div id="multiRowsBlock">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <label class="form-label fw-bold mb-0">Размеры оправы и количество</label>
+                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="addSizeRow()">
+                                ➕ Ещё размер
+                            </button>
+                        </div>
+                        <div id="sizeRowsContainer">
+                            <!-- Строки размеров добавляются динамически через JS -->
                         </div>
                     </div>
-
-                    <div id="sizeFields" class="row mb-3" style="display: none;">
-                        <div class="col-4">
-                            <label class="form-label">Линза</label>
-                            <input type="number" name="sizeLens" class="form-control" value="0" min="0">
-                        </div>
-                        <div class="col-4">
-                            <label class="form-label">Мост</label>
-                            <input type="number" name="sizeBridge" class="form-control" value="0" min="0">
-                        </div>
-                        <div class="col-4">
-                            <label class="form-label">Дужка</label>
-                            <input type="number" name="sizeTemple" class="form-control" value="0" min="0">
-                        </div>
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">Количество</label>
-                        <input type="number" name="qty" class="form-control" th:value="${qty != null ? qty : 1}" min="1" required>
-                    </div>
-                </div>
+                </div></div>
 
                 <!-- СЕКЦИЯ 2: КУДА КЛАДЁМ -->
-                <div class="form-section" style="border-left-color: #198754;">
+                <div class="card shadow-sm"><div class="card-body form-section" style="border-top-color:#198754;">
                     <h6 style="color: #198754;">2. Куда кладём</h6>
 
                     <!-- Скан ячейки: выбирает ячейку сразу, минуя каскад (шаг 8).
@@ -162,20 +139,24 @@
                     </div>
 
                     <div class="mb-3">
-                        <select id="warehouseSelect" class="form-select mb-2" onchange="loadRacks()">
+                        <label class="form-label small" for="warehouseSelect">Склад</label>
+                        <select id="warehouseSelect" name="warehouseId" class="form-select mb-2" onchange="loadRacks()">
                             <option value="">1. Выберите склад</option>
-                            <option th:each="w : ${warehouses}" th:value="${w.id}" th:text="${w.name}"></option>
+                            <option th:each="w : ${warehouses}" th:value="${w.id}" th:text="${w.name}" th:selected="${receiveForm.warehouseId == #strings.toString(w.id)}"></option>
                         </select>
 
-                        <select id="rackSelect" class="form-select mb-2" onchange="loadShelves()" disabled>
+                        <label class="form-label small" for="rackSelect">Стеллаж</label>
+                        <select id="rackSelect" name="rackCode" class="form-select mb-2" onchange="loadShelves()" disabled>
                             <option value="">2. Выберите стеллаж</option>
                         </select>
 
-                        <select id="shelfSelect" class="form-select mb-2" onchange="loadCells()" disabled>
+                        <label class="form-label small" for="shelfSelect">Полка</label>
+                        <select id="shelfSelect" name="shelfNumber" class="form-select mb-2" onchange="loadCells()" disabled>
                             <option value="">3. Выберите полку</option>
                         </select>
 
-                        <select name="locationId" id="cellSelect" class="form-select" disabled required>
+                        <label class="form-label small" for="cellSelect">Ячейка</label>
+                        <select name="locationId" id="cellSelect" class="form-select" disabled required th:attr="data-restore-id=${receiveForm.locationId}">
                             <option value="">4. Выберите ячейку</option>
                         </select>
                     </div>
@@ -184,14 +165,15 @@
                         <strong>💡 Рекомендуемая ячейка:</strong> <span id="recommendedCellText" class="fw-bold"></span>
                         <button type="button" class="btn btn-sm btn-primary ms-2" onclick="useRecommended()">Выбрать её</button>
                     </div>
+                </div></div>
                 </div>
 
                 <div class="mb-3">
                     <label class="form-label">Комментарий (необязательно)</label>
-                    <input type="text" name="comment" class="form-control" placeholder="Например: поставка от 15.10" th:value="${comment}">
+                    <input type="text" name="comment" class="form-control" placeholder="Например: поставка от 15.10" th:value="${receiveForm.comment}">
                 </div>
 
-                <button type="submit" class="btn btn-success btn-lg w-100">✅ Принять на склад</button>
+                <button type="submit" id="receiveSubmit" class="btn btn-success btn-lg w-100"><span class="submit-label">✅ Принять на склад</span><span class="spinner-border spinner-border-sm ms-2 d-none" aria-hidden="true"></span></button>
             </form>
         </div>
     </div>
@@ -200,7 +182,7 @@
 <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
 <script th:src="@{/js/html5-qrcode.min.js}"></script>
 <script th:src="@{/js/scanner.js}"></script>
-<script>
+<script th:inline="javascript">
     let recommendedLocationId = null;
 
     // === СКАН ЯЧЕЙКИ (шаг 8): выбирает ячейку сразу, каскад остаётся запасным вариантом ===
@@ -245,6 +227,7 @@
                 var targetModelId = parseInt(document.getElementById('existingModelId').value || '0', 10);
                 var occupied = result.items && result.items.length > 0 ? result.items[0] : null;
                 setScannedCell(locationId, result.title);
+                document.getElementById('cellSelect').dataset.otherModel = String(Boolean(occupied && targetModelId > 0 && occupied.modelId !== targetModelId));
                 if (occupied && targetModelId > 0 && occupied.modelId !== targetModelId) {
                     cellScanner.beep(false);
                     cellScanMessage('В ячейке ' + result.title + ' уже лежит другая модель: ' +
@@ -300,22 +283,15 @@
 
         if (!brandId) {
             modelSelect.innerHTML = '<option value="">Сначала выберите бренд</option>';
+            scheduleAllVariantsLookup();
             return;
         }
 
-        fetch(`/stock/models?brandId=${brandId}`)
-            .then(r => r.json())
-            .then(models => {
-                modelSelect.disabled = false;
-                createNewCheckbox.disabled = false;
-                modelSelect.innerHTML = '<option value="">Выберите модель</option>';
-                models.forEach(m => {
-                    modelSelect.innerHTML += `<option value="${m.id}">${m.code}</option>`;
-                });
-            });
+        loadModelOptions(null);
 
         // Сбрасываем ячейки, так как модель изменилась
         resetCells();
+        scheduleAllVariantsLookup();
     }
 
     function onModelSelect() {
@@ -365,67 +341,486 @@
         }
     }
 
-    // === ЦВЕТ ===
-    function toggleNewColor() {
-        const isNew = document.getElementById('createNewColor').checked;
-        const colorSelect = document.getElementById('colorSelect');
-        const newColorFields = document.getElementById('newColorFields');
-        const nameInput = newColorFields.querySelector('input[name="newColorName"]');
+    const availableColors = /*[[${colors}]]*/ [];
+    const availableFinishes = /*[[${colorFinishes}]]*/ [];
+    let colorRowCounter = 0;
+    function addColorRow(colorId = '', finishId = '') {
+        const defaultFinish = availableFinishes.find(f => f.defaultFinish) || availableFinishes[0];
+        const rowId = 'colorRow' + (++colorRowCounter);
+        const row = document.createElement('div');
+        row.className = 'receive-color-row d-flex gap-2 align-items-start mb-2'; row.id = rowId;
+        const options = availableColors.map(c => `<button type="button" class="dropdown-item d-flex gap-2 align-items-center" onclick="selectReceiveColor('${rowId}',${c.id})"><span class="color-square ${c.colorGroup === 'TRANSPARENT' ? 'color-transparent' : ''}" style="background-color:${c.hex || '#808080'}"></span>${c.code} — ${c.name}</button>`).join('');
+        const finishes = availableFinishes.map(f => `<option value="${f.id}" ${(String(f.id) === String(finishId || defaultFinish?.id)) ? 'selected' : ''}>${f.name}</option>`).join('');
+        row.innerHTML = `<input type="hidden" name="colorIds" class="receive-color-id" value="${colorId}">
+          <input type="hidden" name="colorNames" class="receive-color-name"><input type="hidden" name="colorCodes" class="receive-color-code">
+          <input type="hidden" name="colorHexes" class="receive-color-hex"><input type="hidden" name="colorGroups" class="receive-color-group">
+          <input type="hidden" name="colorPositions" value="${document.querySelectorAll('.receive-color-row').length}">
+          <span class="color-square mt-2 receive-swatch"></span>
+          <div class="dropdown flex-grow-1"><button type="button" class="btn btn-outline-secondary dropdown-toggle w-100 text-start" data-bs-toggle="dropdown"><span class="receive-color-label">Выберите цвет</span></button>
+            <div class="dropdown-menu color-choice-menu p-2"><input class="form-control form-control-sm mb-2" placeholder="Поиск" oninput="filterReceiveColors(this)"><div class="receive-color-options">${options}</div>
+            <button type="button" class="dropdown-item text-primary" onclick="openQuickColor('${rowId}')">＋ Создать новый цвет</button></div></div>
+          <select name="finishIds" class="form-select" style="max-width:145px" onchange="validateReceiveColors(); updateColorsLabel(); scheduleAllVariantsLookup()">${finishes}</select>
+          <button type="button" class="btn btn-outline-danger" onclick="removeColorRow('${rowId}')" aria-label="Удалить цвет">×</button>
+          <div class="quick-color d-none w-100"><div class="row g-1"><div class="col-4"><input class="form-control form-control-sm quick-name" placeholder="Название"></div><div class="col-3"><input class="form-control form-control-sm quick-code" placeholder="Код"></div><div class="col-2"><input type="color" class="form-control form-control-color quick-hex" value="#808080"></div><div class="col-3"><select class="form-select form-select-sm quick-group"><option value="REGULAR">Обычный</option><option value="METAL">Металлический</option><option value="TRANSPARENT">Прозрачный</option></select></div></div><button type="button" class="btn btn-sm btn-primary mt-1" onclick="saveQuickColor('${rowId}')">Добавить цвет</button></div>`;
+        document.getElementById('variantColors').appendChild(row);
+        const c = availableColors.find(x => String(x.id) === String(colorId)); if (c) selectReceiveColor(rowId, c.id);
+        validateReceiveColors();
+    }
+    function selectReceiveColor(rowId, id) {
+        const row=document.getElementById(rowId), c=availableColors.find(x=>String(x.id)===String(id)); if(!row||!c)return;
+        row.querySelector('.receive-color-id').value=c.id; row.querySelector('.receive-color-name').value='';
+        row.querySelector('.receive-swatch').style.backgroundColor=c.hex || '#808080'; row.querySelector('.receive-swatch').classList.toggle('color-transparent',c.colorGroup==='TRANSPARENT');
+        row.querySelector('.receive-color-label').textContent=c.code+' — '+c.name;
+        bootstrap.Dropdown.getOrCreateInstance(row.querySelector('[data-bs-toggle="dropdown"]')).hide();
+        validateReceiveColors(); updateColorsLabel(); scheduleAllVariantsLookup();
+    }
+    function filterReceiveColors(input) { const q=input.value.toLocaleLowerCase('ru'); input.parentElement.querySelectorAll('.receive-color-options button').forEach(b=>b.classList.toggle('d-none',!b.textContent.toLocaleLowerCase('ru').includes(q))); }
+    function openQuickColor(id) { const row=document.getElementById(id); bootstrap.Dropdown.getOrCreateInstance(row.querySelector('[data-bs-toggle="dropdown"]')).hide(); row.querySelector('.quick-color').classList.remove('d-none'); }
+    function saveQuickColor(id) {
+        const row=document.getElementById(id), box=row.querySelector('.quick-color'), name=box.querySelector('.quick-name').value.trim(), code=box.querySelector('.quick-code').value.trim();
+        if(!name||!code)return;
+        row.querySelector('.receive-color-id').value=''; row.querySelector('.receive-color-name').value=name; row.querySelector('.receive-color-code').value=code;
+        row.querySelector('.receive-color-hex').value=box.querySelector('.quick-hex').value; row.querySelector('.receive-color-group').value=box.querySelector('.quick-group').value;
+        row.querySelector('.receive-color-label').textContent=code+' — '+name; row.querySelector('.receive-swatch').style.backgroundColor=box.querySelector('.quick-hex').value;
+        row.querySelector('.receive-swatch').classList.toggle('color-transparent',box.querySelector('.quick-group').value==='TRANSPARENT'); box.classList.add('d-none');
+        validateReceiveColors(); updateColorsLabel(); scheduleAllVariantsLookup();
+    }
+    function removeColorRow(id) { document.getElementById(id)?.remove(); if(!document.querySelector('.receive-color-row')) addColorRow(); document.querySelectorAll('#variantColors input[name="colorPositions"]').forEach((x,i)=>x.value=i); validateReceiveColors(); updateColorsLabel(); scheduleAllVariantsLookup(); }
+    function receiveColorKey(row) { return (row.querySelector('.receive-color-id').value || row.querySelector('.receive-color-name').value.trim().toLocaleLowerCase('ru'))+':'+row.querySelector('select[name="finishIds"]').value; }
+    function validateReceiveColors() {
+        const rows=[...document.querySelectorAll('.receive-color-row')], keys=rows.map(receiveColorKey), duplicate=keys.some((k,i)=>k.startsWith(':')||keys.indexOf(k)!==i);
+        const error=document.getElementById('colorPairError'); error.textContent=duplicate?'Выберите цвет и тип; одинаковую пару нельзя добавить дважды.':''; error.classList.toggle('d-none',!duplicate);
+        rows.forEach((r,i)=>r.classList.toggle('border-danger',keys.indexOf(keys[i])!==i)); return rows.length>0&&!duplicate&&rows.every(r=>r.querySelector('.receive-color-id').value||r.querySelector('.receive-color-name').value.trim());
+    }
+    function updateColorsLabel() {
+        const label=[...document.querySelectorAll('.receive-color-row')].map(r=>{const color=availableColors.find(c=>String(c.id)===r.querySelector('.receive-color-id').value), name=color?.name||r.querySelector('.receive-color-name').value, group=color?.colorGroup||r.querySelector('.receive-color-group').value, finish=r.querySelector('select[name="finishIds"] option:checked')?.textContent||''; return name+(finish!=='Глянцевый'&&group!=='TRANSPARENT'?' '+finish.toLocaleLowerCase('ru'):'');}).filter(Boolean).join(' + ');
+        document.getElementById('colorsLabelPreview').textContent=label||'—';
+    }
 
-        if (isNew) {
-            colorSelect.disabled = true;
-            colorSelect.value = "";
-            colorSelect.removeAttribute('required');
-            newColorFields.style.display = 'flex';
-            nameInput.setAttribute('required', 'required');
+    // =========================================================================
+    // АВТОШТРИХКОД В ПРИЁМКЕ И ПЕЧАТЬ ЭТИКЕТОК (AGENTS.md)
+    // =========================================================================
+    let rowCounter = 0;
+    const rowControllers = {};
+    const rowTimers = {};
+    const rowVariantData = {};
+
+    function getCsrfInfo() {
+        const tokenMeta = document.querySelector('meta[name="_csrf"]');
+        const headerMeta = document.querySelector('meta[name="_csrf_header"]');
+        const input = document.querySelector('input[name="_csrf"]');
+        return {
+            token: tokenMeta ? tokenMeta.content : (input ? input.value : ''),
+            header: headerMeta ? headerMeta.content : 'X-CSRF-TOKEN'
+        };
+    }
+
+    function getCommonFrameParams() {
+        const brandSelect = document.getElementById('brandSelect');
+        const brandId = brandSelect ? brandSelect.value : '';
+        if (!brandId || Number(brandId) <= 0) return null;
+
+        const isNewModel = document.getElementById('createNewModel').checked;
+        let existingModelId = null;
+        let newModelCode = null;
+        if (isNewModel) {
+            const input = document.getElementById('newModelCodeInput');
+            newModelCode = input ? input.value.trim() : '';
+            if (!newModelCode) return null;
         } else {
-            colorSelect.disabled = false;
-            colorSelect.setAttribute('required', 'required');
-            newColorFields.style.display = 'none';
-            nameInput.removeAttribute('required');
+            const mId = document.getElementById('existingModelId').value;
+            if (!mId || Number(mId) <= 0) return null;
+            existingModelId = Number(mId);
+        }
+
+        const colors = [...document.querySelectorAll('.receive-color-row')].map((row, position) => ({
+            colorId: Number(row.querySelector('.receive-color-id').value) || null,
+            finishId: Number(row.querySelector('select[name="finishIds"]').value) || null,
+            position,
+            name: row.querySelector('.receive-color-name').value || null,
+            code: row.querySelector('.receive-color-code').value || null,
+            hex: row.querySelector('.receive-color-hex').value || null,
+            colorGroup: row.querySelector('.receive-color-group').value || null
+        }));
+        if (!validateReceiveColors()) return null;
+
+        return {
+            brandId: Number(brandId),
+            existingModelId: existingModelId,
+            newModelCode: newModelCode,
+            colors: colors
+        };
+    }
+
+    function updateBadgeElement(el, outcome, badgeText) {
+        if (!el) return;
+        el.textContent = badgeText || '';
+        el.className = 'badge';
+        if (outcome === 'CREATED') {
+            el.classList.add('bg-success');
+        } else if (outcome === 'RESTORED') {
+            el.classList.add('bg-warning', 'text-dark');
+        } else {
+            el.classList.add('bg-primary');
         }
     }
 
-    // === РАЗМЕР ===
-    function toggleSizeFields() {
-        document.getElementById('sizeFields').style.display =
-            document.getElementById('multiSize').checked ? 'none' : 'block';
+    // Один и тот же список строк используется для всех размеров.
+    function addSizeRow(lensVal, bridgeVal, templeVal, qtyVal) {
+        rowCounter++;
+        const rowId = 'row_' + rowCounter;
+        const container = document.getElementById('sizeRowsContainer');
+
+        const rowCard = document.createElement('div');
+        rowCard.className = 'card receive-size-row mb-3 p-3 bg-white border';
+        rowCard.id = rowId;
+        rowCard.innerHTML = `
+            <div class="row g-2 align-items-end">
+                <div class="col-auto size-fields">
+                    <label class="form-label small fw-bold mb-1">Линза</label>
+                    <input type="number" class="form-control form-control-sm size-input visible-lens"
+                           placeholder="52" min="30" max="70"
+                           value="${lensVal != null ? lensVal : ''}"
+                           oninput="onRowSizeInput('${rowId}')">
+                </div>
+                <div class="col-auto size-fields">
+                    <label class="form-label small fw-bold mb-1">Мост</label>
+                    <input type="number" class="form-control form-control-sm size-input visible-bridge"
+                           placeholder="18" min="10" max="30"
+                           value="${bridgeVal != null ? bridgeVal : ''}"
+                           oninput="onRowSizeInput('${rowId}')">
+                </div>
+                <div class="col-auto size-fields">
+                    <label class="form-label small fw-bold mb-1">Дужка</label>
+                    <input type="number" class="form-control form-control-sm size-input visible-temple"
+                           placeholder="140" min="100" max="160"
+                           value="${templeVal != null ? templeVal : ''}"
+                           oninput="onRowSizeInput('${rowId}')">
+                </div>
+                <input type="hidden" name="sizeLens" class="send-lens" value="${lensVal || 0}">
+                <input type="hidden" name="sizeBridge" class="send-bridge" value="${bridgeVal || 0}">
+                <input type="hidden" name="sizeTemple" class="send-temple" value="${templeVal || 0}">
+                <input type="hidden" name="noSize" class="send-no-size" value="false">
+                <div class="col-3 col-md-3">
+                    <label class="form-label small fw-bold mb-1">Количество</label>
+                    <input type="number" name="lineQty" class="form-control form-control-sm row-qty"
+                           value="${qtyVal != null ? qtyVal : 1}" min="1" required
+                           oninput="onRowQtyChange('${rowId}')">
+                </div>
+                <div class="col-auto form-check mb-2">
+                    <input type="checkbox" class="form-check-input no-size" id="noSize_${rowId}" onchange="toggleNoSize('${rowId}')">
+                    <label class="form-check-label small" for="noSize_${rowId}">Без размера</label>
+                </div>
+                <div class="col-auto d-flex justify-content-end">
+                    <button type="button" class="btn btn-sm btn-outline-danger delete-row-btn"
+                            onclick="removeSizeRow('${rowId}')">
+                        Удалить
+                    </button>
+                </div>
+            </div>
+
+            <div class="mt-2 pt-2 border-top">
+                <div id="rowHint_${rowId}" class="text-muted small">
+                    ℹ️ Укажите все размеры: линза 30–70, мост 10–30, дужка 100–160 мм; либо отметьте «Без размера».
+                </div>
+                <div id="rowLoading_${rowId}" class="text-muted small d-none">
+                    <span class="spinner-border spinner-border-sm me-1"></span> Генерирую...
+                </div>
+                <div id="rowError_${rowId}" class="alert alert-danger py-1 px-2 small mt-1 d-none"></div>
+
+                <div id="rowResult_${rowId}" class="d-none mt-2">
+                    <div class="d-flex align-items-center gap-3 flex-wrap">
+                        <img id="rowBarcodeImg_${rowId}" src="" alt="Штрихкод"
+                             style="height: 50px; width: auto; max-width: 180px;"
+                             class="border rounded p-1 bg-white">
+                        <div class="flex-grow-1">
+                            <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                                <span id="rowBarcodeNumber_${rowId}" class="fw-bold font-monospace"></span>
+                                <span id="rowBarcodeBadge_${rowId}" class="badge bg-primary"></span>
+                            </div>
+                            <div id="rowBarcodeLabel_${rowId}" class="text-muted small"></div>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap mt-2 pt-2 border-top">
+                        <label class="small fw-bold text-nowrap mb-0">Сколько напечатать:</label>
+                        <input type="number" id="rowPrintQty_${rowId}" class="form-control form-control-sm"
+                               style="width: 75px;" min="1" max="500" value="${qtyVal != null ? qtyVal : 1}">
+                        <button type="button" class="btn btn-sm btn-outline-primary"
+                                onclick="printRowBarcode('${rowId}')">
+                            🖨️ Напечатать этикетки
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+        container.appendChild(rowCard);
+        syncSizeRow(rowId);
+        updateDeleteButtonsVisibility();
+        scheduleRowBarcodeLookup(rowId);
+    }
+
+    function removeSizeRow(rowId) {
+        const el = document.getElementById(rowId);
+        if (!el) return;
+        if (rowControllers[rowId]) {
+            rowControllers[rowId].abort();
+            delete rowControllers[rowId];
+        }
+        if (rowTimers[rowId]) {
+            clearTimeout(rowTimers[rowId]);
+            delete rowTimers[rowId];
+        }
+        delete rowVariantData[rowId];
+        el.remove();
+        updateDeleteButtonsVisibility();
+    }
+
+    function updateDeleteButtonsVisibility() {
+        const container = document.getElementById('sizeRowsContainer');
+        const rows = container.querySelectorAll('.receive-size-row');
+        rows.forEach(r => {
+            const btn = r.querySelector('.delete-row-btn');
+            if (btn) {
+                btn.style.display = rows.length > 1 ? 'inline-block' : 'none';
+            }
+        });
+    }
+
+    function onRowSizeInput(rowId) {
+        syncSizeRow(rowId);
+        scheduleRowBarcodeLookup(rowId);
+    }
+
+    function syncSizeRow(rowId) {
+        const row=document.getElementById(rowId); if(!row)return;
+        const noSize=row.querySelector('.no-size').checked;
+        row.querySelector('.send-no-size').value=String(noSize);
+        const names=['lens','bridge','temple'];
+        names.forEach(name=>{
+            const input=row.querySelector('.visible-'+name), hidden=row.querySelector('.send-'+name);
+            if(noSize) { input.required=false; hidden.value='0'; }
+            else { input.required=true; hidden.value=input.value || '0'; }
+        });
+    }
+    function toggleNoSize(rowId) {
+        const row=document.getElementById(rowId), noSize=row.querySelector('.no-size').checked;
+        row.querySelectorAll('.size-fields').forEach(el=>el.classList.toggle('d-none',noSize));
+        syncSizeRow(rowId); scheduleRowBarcodeLookup(rowId);
+    }
+
+    function onRowQtyChange(rowId) {
+        const rowEl = document.getElementById(rowId);
+        if (!rowEl) return;
+        const lineQtyInput = rowEl.querySelector('input[name="lineQty"]');
+        const printQtyInput = document.getElementById('rowPrintQty_' + rowId);
+        if (lineQtyInput && printQtyInput) {
+            const val = parseInt(lineQtyInput.value || '1', 10);
+            printQtyInput.value = Math.max(1, isNaN(val) ? 1 : val);
+        }
+    }
+
+    function scheduleRowBarcodeLookup(rowId) {
+        const rowEl = document.getElementById(rowId);
+        if (!rowEl) return;
+
+        const resultEl = document.getElementById('rowResult_' + rowId);
+        const errorEl = document.getElementById('rowError_' + rowId);
+        const hintEl = document.getElementById('rowHint_' + rowId);
+        const loadingEl = document.getElementById('rowLoading_' + rowId);
+
+        if (resultEl) resultEl.classList.add('d-none');
+        if (errorEl) { errorEl.classList.add('d-none'); errorEl.textContent = ''; }
+        if (loadingEl) loadingEl.classList.add('d-none');
+
+        if (rowControllers[rowId]) {
+            rowControllers[rowId].abort();
+            delete rowControllers[rowId];
+        }
+        if (rowTimers[rowId]) {
+            clearTimeout(rowTimers[rowId]);
+            delete rowTimers[rowId];
+        }
+
+        const common = getCommonFrameParams();
+        if (!common) {
+            if (hintEl) {
+                hintEl.textContent = 'ℹ️ Сначала выберите бренд, модель и цвет.';
+                hintEl.classList.remove('d-none');
+            }
+            return;
+        }
+
+        if (rowEl.querySelector('.no-size').checked) {
+            rowTimers[rowId] = setTimeout(() => executeRowBarcodeLookup(rowId, common, 0, 0, 0), 400);
+            return;
+        }
+        const lensVal = parseInt(rowEl.querySelector('.visible-lens').value, 10);
+        const bridgeVal = parseInt(rowEl.querySelector('.visible-bridge').value, 10);
+        const templeVal = parseInt(rowEl.querySelector('.visible-temple').value, 10);
+
+        const isComplete = !isNaN(lensVal) && !isNaN(bridgeVal) && !isNaN(templeVal);
+
+        if (!isComplete) {
+            if (hintEl) {
+                hintEl.textContent = 'ℹ️ Укажите все размеры: линза 30-70, мост 10-30, дужка 100-160 мм.';
+                hintEl.classList.remove('d-none');
+            }
+            return;
+        }
+
+        // Защита от мусорных вариантов: диапазоны как в VariantService
+        if (lensVal < 30 || lensVal > 70 || bridgeVal < 10 || bridgeVal > 30 || templeVal < 100 || templeVal > 160) {
+            if (errorEl) {
+                errorEl.textContent = 'Неверный размер: ширина линзы 30..70, мост 10..30, дужка 100..160 мм.';
+                errorEl.classList.remove('d-none');
+            }
+            if (hintEl) hintEl.classList.add('d-none');
+            return;
+        }
+
+        if (hintEl) hintEl.classList.add('d-none');
+        rowTimers[rowId] = setTimeout(() => {
+            executeRowBarcodeLookup(rowId, common, lensVal, bridgeVal, templeVal);
+        }, 400);
+    }
+
+    function executeRowBarcodeLookup(rowId, common, lens, bridge, temple) {
+        const rowEl = document.getElementById(rowId);
+        if (!rowEl) return;
+
+        const resultEl = document.getElementById('rowResult_' + rowId);
+        const errorEl = document.getElementById('rowError_' + rowId);
+        const hintEl = document.getElementById('rowHint_' + rowId);
+        const loadingEl = document.getElementById('rowLoading_' + rowId);
+
+        if (rowControllers[rowId]) rowControllers[rowId].abort();
+        const controller = new AbortController();
+        rowControllers[rowId] = controller;
+
+        if (loadingEl) loadingEl.classList.remove('d-none');
+        if (hintEl) hintEl.classList.add('d-none');
+        if (errorEl) errorEl.classList.add('d-none');
+
+        const csrf = getCsrfInfo();
+        const payload = {
+            ...common,
+            sizeLens: lens,
+            sizeBridge: bridge,
+            sizeTemple: temple
+        };
+
+        const headers = {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+        };
+        if (csrf.token) {
+            headers[csrf.header] = csrf.token;
+        }
+
+        fetch('/stock/quick-variant', {
+            method: 'POST',
+            headers: headers,
+            body: JSON.stringify(payload),
+            signal: controller.signal
+        })
+        .then(r => r.json().then(data => ({ ok: r.ok, status: r.status, data: data })))
+        .then(res => {
+            if (loadingEl) loadingEl.classList.add('d-none');
+            if (res.ok && res.data.ok) {
+                rowVariantData[rowId] = res.data;
+                const img = document.getElementById('rowBarcodeImg_' + rowId);
+                if (img) img.src = res.data.barcodeUrl;
+                const num = document.getElementById('rowBarcodeNumber_' + rowId);
+                if (num) num.textContent = res.data.barcode;
+                updateBadgeElement(document.getElementById('rowBarcodeBadge_' + rowId), res.data.outcome, res.data.badge);
+                const lbl = document.getElementById('rowBarcodeLabel_' + rowId);
+                if (lbl) lbl.textContent = res.data.label;
+
+                const lineQtyVal = parseInt(rowEl.querySelector('input[name="lineQty"]').value || '1', 10);
+                const printQtyInput = document.getElementById('rowPrintQty_' + rowId);
+                if (printQtyInput) printQtyInput.value = Math.max(1, isNaN(lineQtyVal) ? 1 : lineQtyVal);
+                if (resultEl) resultEl.classList.remove('d-none');
+            } else {
+                if (errorEl) {
+                    errorEl.textContent = (res.data && res.data.message) ? res.data.message : 'Не удалось подготовить вариант';
+                    errorEl.classList.remove('d-none');
+                }
+            }
+        })
+        .catch(err => {
+            if (err.name === 'AbortError') return;
+            if (loadingEl) loadingEl.classList.add('d-none');
+            if (errorEl) {
+                errorEl.textContent = 'Ошибка сети или сервера: ' + err.message;
+                errorEl.classList.remove('d-none');
+            }
+        });
+    }
+
+    function printRowBarcode(rowId) {
+        const data = rowVariantData[rowId];
+        if (!data || !data.variantId) {
+            return;
+        }
+        const printQtyInput = document.getElementById('rowPrintQty_' + rowId);
+        let count = parseInt(printQtyInput ? printQtyInput.value : '1', 10);
+        if (isNaN(count) || count < 1) count = 1;
+        if (count > 500) count = 500;
+        window.open('/variants/' + data.variantId + '/print?count=' + count + '&size=30x20', '_blank');
+    }
+
+    function scheduleAllRowLookups() {
+        const container = document.getElementById('sizeRowsContainer');
+        const rows = container.querySelectorAll('.receive-size-row');
+        rows.forEach(r => scheduleRowBarcodeLookup(r.id));
+    }
+
+    function scheduleAllVariantsLookup() {
+        scheduleAllRowLookups();
     }
 
     // === ЯЧЕЙКИ: склад -> стеллаж -> полка -> ячейка ===
     // Правило: читаем значения СНАЧАЛА, затем сбрасываем ТОЛЬКО дочерние списки.
     // Старый resetDownstream очищал и родительский стеллаж, поэтому loadCells видел rackCode=''.
-    function loadRacks() {
+    function loadRacks(restoreRack, restoreShelf, restoreLocationId) {
         const warehouseId = document.getElementById('warehouseSelect').value;
         const rackSelect = document.getElementById('rackSelect');
         resetRacks();
         if (!warehouseId) return;
-        fetch('/stock/racks?warehouseId='+encodeURIComponent(warehouseId))
+        return fetch('/stock/racks?warehouseId='+encodeURIComponent(warehouseId))
             .then(r => r.json())
-            .then(racks => {
+            .then(async racks => {
                 rackSelect.disabled = false;
                 racks.forEach(rack => {
                     rackSelect.innerHTML += '<option value="'+rack+'">Стеллаж '+rack+'</option>';
                 });
+                if (restoreRack && racks.includes(restoreRack)) {
+                    rackSelect.value = restoreRack;
+                    await loadShelves(restoreShelf, restoreLocationId);
+                }
             });
     }
-    function loadShelves() {
+    function loadShelves(restoreShelf, restoreLocationId) {
         const warehouseId = document.getElementById('warehouseSelect').value;
         const rackCode = String(document.getElementById('rackSelect').value||'').trim().toUpperCase();
         resetShelves();
         if (!rackCode) return;
-        fetch('/stock/shelves?warehouseId='+encodeURIComponent(warehouseId)+'&rackCode='+encodeURIComponent(rackCode))
+        return fetch('/stock/shelves?warehouseId='+encodeURIComponent(warehouseId)+'&rackCode='+encodeURIComponent(rackCode))
             .then(r => r.json())
-            .then(shelves => {
+            .then(async shelves => {
                 if (!shelves.length) return;
                 const shelfSelect = document.getElementById('shelfSelect');
                 shelfSelect.disabled = false;
                 shelves.forEach(shelf => {
                     shelfSelect.innerHTML += '<option value="'+shelf+'">Полка '+shelf+'</option>';
                 });
+                if (restoreShelf && shelves.map(String).includes(String(restoreShelf))) {
+                    shelfSelect.value = restoreShelf;
+                    await loadCells(restoreLocationId);
+                }
             });
     }
-    function loadCells() {
+    function loadCells(restoreLocationId) {
         const warehouseId = document.getElementById('warehouseSelect').value;
         const rackCode = String(document.getElementById('rackSelect').value||'').trim().toUpperCase();
         const shelfNumber = document.getElementById('shelfSelect').value;
@@ -435,7 +830,7 @@
         let url = '/stock/cells?warehouseId='+encodeURIComponent(warehouseId)+'&rackCode='+encodeURIComponent(rackCode)+'&shelfNumber='+encodeURIComponent(shelfNumber);
         if (existingModelId && Number(existingModelId) > 0) url += '&existingModelId='+encodeURIComponent(existingModelId);
         const cellSelect = document.getElementById('cellSelect');
-        fetch(url)
+        return fetch(url)
             .then(r => r.json())
             .then(cells => {
                 cellSelect.disabled = false;
@@ -455,6 +850,8 @@
                     if (disabled) option.disabled = true;
                     cellSelect.appendChild(option);
                 });
+                const preferred=restoreLocationId || cellSelect.dataset.restoreId;
+                if(preferred && [...cellSelect.options].some(o=>o.value===String(preferred)&&!o.disabled)) cellSelect.value=String(preferred);
             })
             .catch(err => {
                 console.error('Ошибка загрузки ячеек:', err);
@@ -529,6 +926,164 @@
             clearTimeout(timeout);
             timeout = setTimeout(() => func.apply(this, args), wait);
         };
+    }
+    const receiveMemoryKey = 'warehouse.receive.preferences.v1';
+    function receiveMemory() { try { return JSON.parse(localStorage.getItem(receiveMemoryKey) || '{}'); } catch (_) { return {}; } }
+    function saveReceiveMemory() {
+        const modelCode = document.getElementById('createNewModel').checked
+                ? document.getElementById('newModelCodeInput').value.trim()
+                : document.getElementById('modelSelect').selectedOptions[0]?.textContent || '';
+        try { localStorage.setItem(receiveMemoryKey, JSON.stringify({
+            brandId: document.getElementById('brandSelect').value, modelCode: modelCode,
+            warehouseId: document.getElementById('warehouseSelect').value,
+            rackCode: document.getElementById('rackSelect').value, shelfNumber: document.getElementById('shelfSelect').value
+        })); } catch (_) { }
+    }
+    async function restoreReceiveMemory() {
+        const memory = receiveMemory(), brand = document.getElementById('brandSelect');
+        if (memory.brandId && [...brand.options].some(o => o.value === String(memory.brandId))) {
+            brand.value = memory.brandId;
+            await loadModelOptions(memory.modelCode);
+            document.getElementById('modelSelect').dataset.restored = 'true';
+        }
+        const warehouse = document.getElementById('warehouseSelect');
+        if (memory.warehouseId && [...warehouse.options].some(o => o.value === String(memory.warehouseId))) {
+            warehouse.value = memory.warehouseId;
+            await loadRacks(memory.rackCode, memory.shelfNumber);
+        }
+    }
+    function loadModelOptions(modelCode) {
+        const brandId = document.getElementById('brandSelect').value, modelSelect = document.getElementById('modelSelect');
+        return fetch(`/stock/models?brandId=${encodeURIComponent(brandId)}`).then(r => r.json()).then(models => {
+            modelSelect.disabled = false;
+            document.getElementById('createNewModel').disabled = false;
+            modelSelect.innerHTML = '<option value="">Выберите модель</option>';
+            models.forEach(m => { const o = document.createElement('option'); o.value = m.id; o.textContent = m.code; modelSelect.appendChild(o); });
+            const match = [...modelSelect.options].find(o => o.textContent === modelCode);
+            if (match) { modelSelect.value = match.value; onModelSelect(); }
+            else if (modelCode) {
+                document.getElementById('createNewModel').checked = true;
+                document.getElementById('newModelField').style.display = 'block';
+                document.getElementById('newModelCodeInput').value = modelCode;
+                modelSelect.disabled = true;
+            }
+        });
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+        const draft = {
+            colorIds: /*[[${receiveForm.colorIds}]]*/ [], finishIds: /*[[${receiveForm.finishIds}]]*/ [],
+            colorNames: /*[[${receiveForm.colorNames}]]*/ [], colorCodes: /*[[${receiveForm.colorCodes}]]*/ [],
+            colorHexes: /*[[${receiveForm.colorHexes}]]*/ [], colorGroups: /*[[${receiveForm.colorGroups}]]*/ [],
+            sizeLens: /*[[${receiveForm.sizeLens}]]*/ [], sizeBridge: /*[[${receiveForm.sizeBridge}]]*/ [],
+            sizeTemple: /*[[${receiveForm.sizeTemple}]]*/ [], lineQty: /*[[${receiveForm.lineQty}]]*/ [],
+            noSize: /*[[${receiveForm.noSize}]]*/ [], existingModelId: /*[[${receiveForm.existingModelId}]]*/ '',
+            locationId: /*[[${receiveForm.locationId}]]*/ '', brandId: /*[[${receiveForm.brandId}]]*/ '',
+            warehouseId: /*[[${receiveForm.warehouseId}]]*/ '', rackCode: /*[[${receiveForm.rackCode}]]*/ '',
+            shelfNumber: /*[[${receiveForm.shelfNumber}]]*/ ''
+        };
+        const hasDraft = draft.colorIds.length || draft.lineQty.length;
+        if (draft.brandId && [...document.getElementById('brandSelect').options].some(o=>o.value===draft.brandId)) {
+            document.getElementById('brandSelect').value=draft.brandId;
+        }
+        if (hasDraft && draft.colorIds.length) {
+            draft.colorIds.forEach((colorId, i) => {
+                addColorRow(colorId, draft.finishIds[i] || '');
+                const row=document.querySelectorAll('.receive-color-row')[i];
+                if (!colorId && draft.colorNames[i]) {
+                    row.querySelector('.receive-color-name').value=draft.colorNames[i];
+                    row.querySelector('.receive-color-code').value=draft.colorCodes[i] || '';
+                    row.querySelector('.receive-color-hex').value=draft.colorHexes[i] || '#808080';
+                    row.querySelector('.receive-color-group').value=draft.colorGroups[i] || 'REGULAR';
+                    row.querySelector('.receive-color-label').textContent=(draft.colorCodes[i] || '')+' — '+draft.colorNames[i];
+                    row.querySelector('.receive-swatch').style.backgroundColor=draft.colorHexes[i] || '#808080';
+                }
+            });
+        } else addColorRow();
+        if (hasDraft && draft.lineQty.length) {
+            draft.lineQty.forEach((qty, i) => {
+                addSizeRow(draft.sizeLens[i] || '', draft.sizeBridge[i] || '', draft.sizeTemple[i] || '', qty || '');
+                const row=document.querySelectorAll('#sizeRowsContainer .receive-size-row')[i];
+                if (String(draft.noSize[i]).toLowerCase()==='true') { row.querySelector('.no-size').checked=true; toggleNoSize(row.id); }
+            });
+        } else addSizeRow();
+        if (draft.existingModelId) {
+            document.getElementById('existingModelId').value=draft.existingModelId;
+            document.getElementById('modelSelect').dataset.restoreId=draft.existingModelId;
+        }
+        scheduleAllVariantsLookup();
+        const resetLink = document.createElement('a');
+        resetLink.href = '#'; resetLink.className = 'small d-block text-end mb-2'; resetLink.textContent = 'Сбросить запомненное';
+        resetLink.addEventListener('click', e => { e.preventDefault(); localStorage.removeItem(receiveMemoryKey); });
+        document.getElementById('receiveForm').prepend(resetLink);
+        (draft.brandId ? Promise.resolve() : restoreReceiveMemory()).then(async () => {
+            const brandId=document.getElementById('brandSelect').value;
+            if (brandId && !document.getElementById('modelSelect').dataset.restored) {
+                await loadModelOptions(null);
+                const wanted=document.getElementById('modelSelect').dataset.restoreId;
+                if (wanted && [...document.getElementById('modelSelect').options].some(o=>o.value===wanted)) {
+                    document.getElementById('modelSelect').value=wanted;
+                    onModelSelect();
+                }
+            }
+            if (draft.warehouseId && [...document.getElementById('warehouseSelect').options].some(o=>o.value===draft.warehouseId)) {
+                document.getElementById('warehouseSelect').value=draft.warehouseId;
+                await loadRacks(draft.rackCode, draft.shelfNumber, draft.locationId);
+            }
+        });
+        const form = document.getElementById('receiveForm');
+        if (form) {
+            form.addEventListener('submit', (event) => {
+                const problems = validateReceiveForm();
+                if (problems.length) {
+                    event.preventDefault();
+                    const summary = document.getElementById('receiveValidationSummary');
+                    summary.innerHTML = '<strong>Проверьте форму:</strong><ul class="mb-0">' + problems.map(p => '<li>' + p + '</li>').join('') + '</ul>';
+                    summary.classList.remove('d-none');
+                    summary.scrollIntoView({behavior:'smooth', block:'start'});
+                    document.getElementById('receiveSubmit').disabled = false;
+                    return;
+                }
+                saveReceiveMemory();
+        document.querySelectorAll('#sizeRowsContainer .receive-size-row').forEach(row => syncSizeRow(row.id));
+                const button = document.getElementById('receiveSubmit');
+                button.disabled = true;
+                button.querySelector('.spinner-border').classList.remove('d-none');
+                button.querySelector('.submit-label').textContent = 'Принимаем…';
+            });
+        }
+    });
+    function validateReceiveForm() {
+        const errors=[];
+        document.querySelectorAll('#receiveForm .is-invalid').forEach(el=>el.classList.remove('is-invalid'));
+        document.querySelectorAll('#receiveForm .field-error').forEach(el=>el.remove());
+        const mark=(element,message)=>{ if(!element)return; element.classList.add('is-invalid'); const help=document.createElement('div'); help.className='invalid-feedback field-error'; help.textContent=message; element.insertAdjacentElement('afterend',help); };
+        const brand=document.getElementById('brandSelect').value;
+        const isNewModel=document.getElementById('createNewModel').checked;
+        const modelId=document.getElementById('existingModelId').value;
+        const modelCode=document.getElementById('newModelCodeInput').value.trim();
+        if(!brand) { errors.push('Выберите бренд.'); mark(document.getElementById('brandSelect'),'Выберите бренд.'); }
+        if(!(isNewModel ? modelCode : modelId)) { errors.push('Выберите модель или укажите код новой модели.'); mark(isNewModel?document.getElementById('newModelCodeInput'):document.getElementById('modelSelect'),'Выберите модель или укажите код новой модели.'); }
+        if(!validateReceiveColors()) errors.push('Добавьте хотя бы один цвет и проверьте типы цветов.');
+        const colorRows=[...document.querySelectorAll('.receive-color-row')], colorKeys=colorRows.map(receiveColorKey);
+        colorRows.forEach((row,i)=>{ if(!row.querySelector('.receive-color-id').value&&!row.querySelector('.receive-color-name').value.trim()) mark(row.querySelector('.dropdown-toggle'),'Выберите цвет.'); if(colorKeys.indexOf(colorKeys[i])!==i) mark(row.querySelector('select[name="finishIds"]'),'Такая пара цвета и типа уже добавлена.'); });
+        const rows=[...document.querySelectorAll('#sizeRowsContainer .receive-size-row')], sizes=[];
+        rows.forEach((row,index)=>{
+            const qty=Number(row.querySelector('.row-qty').value);
+            if(!Number.isInteger(qty)||qty<1||qty>10000) { errors.push(`Строка ${index+1}: количество должно быть целым от 1 до 10000.`); mark(row.querySelector('.row-qty'),'Введите целое число от 1 до 10000.'); }
+            if(row.querySelector('.no-size').checked) sizes.push('0-0-0');
+            else {
+                const lens=Number(row.querySelector('.visible-lens').value), bridge=Number(row.querySelector('.visible-bridge').value), temple=Number(row.querySelector('.visible-temple').value);
+                if(!Number.isInteger(lens)||lens<30||lens>70||!Number.isInteger(bridge)||bridge<10||bridge>30||!Number.isInteger(temple)||temple<100||temple>160) { errors.push(`Строка ${index+1}: проверьте размеры линзы (30–70), моста (10–30) и дужки (100–160).`); ['.visible-lens','.visible-bridge','.visible-temple'].forEach(sel=>mark(row.querySelector(sel),'Проверьте размер.')); }
+                sizes.push(`${lens}-${bridge}-${temple}`);
+            }
+        });
+        if(sizes.length!==new Set(sizes).size) { errors.push('Удалите повторяющиеся строки одинакового размера.'); rows.forEach(row=>mark(row.querySelector('.size-fields input'),'Размер повторяется в другой строке.')); }
+        if(!document.getElementById('cellSelect').value) { errors.push('Выберите ячейку.'); mark(document.getElementById('cellSelect'),'Выберите ячейку.'); }
+        const selectedCell=document.getElementById('cellSelect').selectedOptions[0];
+        if((selectedCell && selectedCell.disabled) || document.getElementById('cellSelect').dataset.otherModel==='true') { errors.push('Выбранная ячейка занята другой моделью.'); mark(document.getElementById('cellSelect'),'Выберите пустую ячейку или ячейку с этой же моделью.'); }
+        if(errors.length) { const summary=document.getElementById('receiveValidationSummary'); summary.innerHTML='<strong>Проверьте форму:</strong><ul class="mb-0">'+errors.map(e=>'<li>'+e+'</li>').join('')+'</ul>'; summary.classList.remove('d-none'); const first=document.querySelector('#receiveForm .is-invalid'); (first||summary).scrollIntoView({behavior:'smooth',block:'center'}); if(first&&first.focus)first.focus({preventScroll:true}); }
+        else document.getElementById('receiveValidationSummary').classList.add('d-none');
+        return errors;
     }
 </script>
 </body>

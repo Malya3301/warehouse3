@@ -10,6 +10,7 @@ import com.example.warehouse.catalog.repository.ColorRepository;
 import com.example.warehouse.catalog.repository.GenderRepository;
 import com.example.warehouse.catalog.repository.MaterialRepository;
 import com.example.warehouse.catalog.repository.ShapeRepository;
+import com.example.warehouse.catalog.repository.VariantColorRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -45,6 +46,7 @@ public class DictionaryApiController {
     private final MaterialRepository materialRepository;
     private final ShapeRepository shapeRepository;
     private final GenderRepository genderRepository;
+    private final VariantColorRepository variantColorRepository;
 
     /** Типы, которые умеет этот контроллер. */
     private static final List<String> TYPES = List.of("brands", "colors", "materials", "shapes", "genders");

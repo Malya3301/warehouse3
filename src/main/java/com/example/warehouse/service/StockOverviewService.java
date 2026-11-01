@@ -105,7 +105,7 @@ public class StockOverviewService {
             params.addValue("modelId", f.modelId());
         }
         if (f.colorId() != null) {
-            sql.append(" AND v.color_id = :colorId ");
+            sql.append(" AND EXISTS (SELECT 1 FROM variant_colors vcf WHERE vcf.variant_id = v.id AND vcf.color_id = :colorId) ");
             params.addValue("colorId", f.colorId());
         }
         if (f.query() != null && !f.query().isBlank()) {
@@ -114,6 +114,8 @@ public class StockOverviewService {
                           OR fm.code ILIKE :like
                           OR c.name ILIKE :like
                           OR c.code ILIKE :like
+                          OR EXISTS (SELECT 1 FROM variant_colors vcf JOIN colors color_filter ON color_filter.id = vcf.color_id
+                                     WHERE vcf.variant_id = v.id AND (color_filter.name ILIKE :like OR color_filter.code ILIKE :like))
                           OR v.barcode ILIKE :like
                           OR l.code ILIKE :like
                           OR l.rack_code ILIKE :like)
@@ -148,7 +150,15 @@ public class StockOverviewService {
                    l.shelf_number, l.cell_number, l.type AS location_type,
                    b.id AS brand_id, b.name AS brand_name,
                    fm.id AS model_id, fm.code AS model_code,
-                   c.id AS color_id, c.name AS color_name, c.code AS color_code,
+                   c.id AS color_id, (SELECT string_agg(vc_color.name || CASE
+                       WHEN vc_color.color_group = 'TRANSPARENT' OR vc_finish.is_default THEN ''
+                       ELSE ' ' || lower(vc_finish.name) END, ', ' ORDER BY vc.position)
+                       FROM variant_colors vc JOIN colors vc_color ON vc_color.id = vc.color_id
+                       JOIN color_finishes vc_finish ON vc_finish.id = vc.finish_id
+                       WHERE vc.variant_id = v.id) AS color_name,
+                   (SELECT string_agg(vc_color.code, ', ' ORDER BY vc.position)
+                    FROM variant_colors vc JOIN colors vc_color ON vc_color.id = vc.color_id
+                    WHERE vc.variant_id = v.id) AS color_code,
                    v.id AS variant_id, v.barcode,
                    v.size_lens, v.size_bridge, v.size_temple,
                    s.qty,
@@ -223,7 +233,15 @@ public class StockOverviewService {
 
         String sql = """
                 SELECT b.name AS brand_name, fm.code AS model_code,
-                       c.name AS color_name, c.code AS color_code,
+                       (SELECT string_agg(vc_color.name || CASE
+                           WHEN vc_color.color_group = 'TRANSPARENT' OR vc_finish.is_default THEN ''
+                           ELSE ' ' || lower(vc_finish.name) END, ', ' ORDER BY vc.position)
+                        FROM variant_colors vc JOIN colors vc_color ON vc_color.id = vc.color_id
+                        JOIN color_finishes vc_finish ON vc_finish.id = vc.finish_id
+                        WHERE vc.variant_id = v.id) AS color_name,
+                       (SELECT string_agg(vc_color.code, ', ' ORDER BY vc.position)
+                        FROM variant_colors vc JOIN colors vc_color ON vc_color.id = vc.color_id
+                        WHERE vc.variant_id = v.id) AS color_code,
                        v.id AS variant_id, v.barcode,
                        v.size_lens, v.size_bridge, v.size_temple,
                        SUM(s.qty) AS qty,

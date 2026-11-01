@@ -18,26 +18,33 @@
         .toolbar .hint { color: #6c757d; font-size: 13px; }
         .sheet { padding: 16px; text-align: center; }
 
-        .label { display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
-                 background: #fff; border: 1px dashed #adb5bd; box-sizing: border-box; overflow: hidden;
-                 margin: 0 auto 8px; }
-        .label img { display: block; width: 100%; height: auto; }
-        .label-title { font-weight: 700; line-height: 1.05; text-align: center; white-space: nowrap;
-                       overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-        .label-sub { line-height: 1.05; text-align: center; white-space: nowrap;
-                     overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-
-        /* 40×30 мм */
-        .label.size-40x30 { width: 40mm; height: 30mm; padding: 1.2mm; }
-        .label.size-40x30 .label-title { font-size: 9pt; }
-        .label.size-40x30 .label-sub { font-size: 7.5pt; }
-        .label.size-40x30 img { max-height: 13mm; }
-
-        /* 30×20 мм */
-        .label.size-30x20 { width: 30mm; height: 20mm; padding: 0.6mm; }
-        .label.size-30x20 .label-title { font-size: 6.5pt; }
-        .label.size-30x20 .label-sub { font-size: 5.5pt; }
-        .label.size-30x20 img { max-height: 8mm; }
+        .label { display:flex; flex-direction:column; align-items:stretch; background:#fff; border:1px dashed #adb5bd; box-sizing:border-box; overflow:hidden; margin:0 auto 8px; text-align:center; color:#000; font-family:Arial,Helvetica,sans-serif; line-height:1.1; }
+        .label-title { display:flex; justify-content:center; gap:0.06em; font-weight:700; white-space:nowrap; min-width:0; }
+        .label-brand { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+        .label-code { flex:none; }
+        .label-size { font-weight:700; white-space:nowrap; }
+        .label-colors { overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; word-break:break-word; }
+        .label-barcode { display:block; margin:auto auto 0; width:auto; height:auto; max-width:100%; image-rendering:pixelated; }
+        /* Cell/legacy label templates still render an unclassed barcode image. */
+        .label img { display:block; width:auto; height:auto; max-width:100%; image-rendering:pixelated; }
+        .label-num { font-family:"Courier New",monospace; white-space:nowrap; }
+        .label.size-40x30 { width:40mm; height:30mm; padding:1.2mm 1.5mm; }
+        .label.size-40x30 .label-title { font-size:9pt; }
+        .label.size-40x30 .label-size { font-size:8pt; }
+        .label.size-40x30 .label-colors { font-size:7.5pt; }
+        .label.size-40x30 .label-barcode { max-height:9mm; }
+        .label.size-40x30 img { max-height:9mm; }
+        .label.size-40x30 .label-num { font-size:7pt; }
+        .label.size-30x20 { width:30mm; height:20mm; padding:0.8mm 1mm; }
+        .label.size-30x20 .label-title { font-size:7.5pt; }
+        .label.size-30x20 .label-size { font-size:6.5pt; line-height:1; }
+        .label.size-30x20 .label-title, .label.size-30x20 .label-size,
+        .label.size-30x20 .label-colors, .label.size-30x20 .label-num,
+        .label.size-30x20 .label-barcode { flex-shrink:0; }
+        .label.size-30x20 .label-colors { display:block; font-size:6.5pt; line-height:1; white-space:normal; overflow-wrap:anywhere; word-break:normal; }
+        .label.size-30x20 .label-barcode { margin:0 auto; max-height:6mm; }
+        .label.size-30x20 img { max-height:6mm; }
+        .label.size-30x20 .label-num { font-size:6pt; }
 
         /* Крупное название ячейки на этикетке (шаг 8) */
         .label.size-40x30 .label-cell { font-size: 16pt; }

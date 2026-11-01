@@ -232,7 +232,34 @@ class LocationLabelsAndScanTest {
         color = colorRepository.save(color);
         Variant variant = newVariant(newModel(brand, "PP"), color, 50);
 
-        mockMvc.perform(get("/variants/" + variant.getId() + "/print"))
-                .andExpect(status().isOk());
+        String html = mockMvc.perform(get("/variants/" + variant.getId() + "/print"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(html).contains("class=\"label-brand\"")
+                .contains("class=\"label-code\"")
+                .contains("class=\"label-colors\"")
+                .contains("class=\"label-num\"")
+                .contains("width:");
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void printLabelsHideSizeRowForNoSizeVariant() throws Exception {
+        Brand brand = new Brand();
+        brand.setName("NoSize-" + UUID.randomUUID());
+        brand = brandRepository.save(brand);
+        Color color = new Color();
+        color.setCode("NS-" + UUID.randomUUID().toString().substring(0, 5));
+        color.setName("Чёрный");
+        color = colorRepository.save(color);
+        Variant variant = newVariant(newModel(brand, "NS"), color, 0);
+        variant.setSizeBridge(0);
+        variant.setSizeTemple(0);
+        variant = variantRepository.save(variant);
+
+        String html = mockMvc.perform(get("/variants/" + variant.getId() + "/print"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(html).doesNotContain("class=\"label-size\"")
+                .contains("class=\"label-brand\"")
+                .contains("class=\"label-code\"");
     }
 }

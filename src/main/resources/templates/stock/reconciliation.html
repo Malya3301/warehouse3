@@ -51,7 +51,7 @@
                     </td>
                     <td>
                         <strong th:text="${row.variant != null ? row.variant.frameModel.brand.name + ' ' + row.variant.frameModel.code : 'Неизвестный вариант'}">Brand Model</strong>
-                        <span class="text-muted" th:text="${row.variant != null ? ' (' + row.variant.color.name + ')' : ''}"></span>
+                        <span class="text-muted" th:text="${row.variant != null ? ' (' + row.variant.colorsLabel + ')' : ''}"></span>
                     </td>
                     <td>
                         <code th:text="${row.variant != null ? row.variant.barcode : '—'}">1000000</code>

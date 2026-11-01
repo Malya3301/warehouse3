@@ -17,23 +17,44 @@
 </head>
 <body>
 
-<div th:replace="~{fragments/print-labels :: toolbar(${isSmall}, ${qty})}"></div>
+ <div th:replace="~{fragments/print-labels :: toolbar(${isSmall}, ${count != null ? count : qty})}"></div>
 
 <div class="sheet">
-    <div th:each="i : ${#numbers.sequence(1, qty)}"
-         class="label"
+    <div th:each="i : ${#numbers.sequence(1, count != null ? count : qty)}" class="label"
          th:classappend="${isSmall} ? 'size-30x20' : 'size-40x30'">
-
-        <div class="label-title" th:text="${brand.name} + ' ' + ${model.code}">Бренд 020</div>
-        <div class="label-sub" th:text="${variant.color.name} + ' · ' + ${sizeLabel}">Чёрный · 52-18-145</div>
-
-        <img th:src="@{/barcode/{code}.png(code=${variant.barcode}, w=${isSmall ? 2 : 3}, h=${isSmall ? 45 : 70})}"
-             th:alt="${variant.barcode}"
-             loading="eager">
-
-        <div class="label-sub" th:text="${variant.barcode}">1000001</div>
+        <div class="label-title"><span class="label-brand" th:text="${brand.name}"></span> <span class="label-code" th:text="${model.code}"></span></div>
+        <div class="label-size" th:if="${sizeLabel != null and !sizeLabel.isBlank()}" th:text="${sizeLabel}"></div>
+        <div class="label-colors" th:text="${isSmall ? variant.colorsLabelShort : variant.colorsLabel}"></div>
+        <img class="label-barcode"
+             th:src="@{/barcode/{code}.png(code=${variant.barcode}, w=${barcodeModuleWidth}, h=${isSmall ? 45 : 70})}"
+             th:style="'width:' + ${barcodeWidthMm} + 'mm;height:auto'"
+             th:alt="${variant.barcode}" loading="eager">
+        <div class="label-num" th:text="${variant.barcode}">1000001</div>
     </div>
 </div>
+
+<script>
+    // На компактной этикетке цвета могут переноситься на несколько строк.
+    // Если все строки вместе не помещаются по высоте, уменьшаем только
+    // шрифт цветов, сохраняя заголовок и штрихкод в исходном размере.
+    function fitSmallLabelColors() {
+        document.querySelectorAll('.label.size-30x20').forEach(function (label) {
+            var colors = label.querySelector('.label-colors');
+            if (!colors) return;
+
+            var fontSize = parseFloat(getComputedStyle(colors).fontSize);
+            var minimum = 2 * 96 / 72; // 2pt в CSS px
+            while (label.scrollHeight > label.clientHeight + 0.5 && fontSize > minimum) {
+                fontSize = Math.max(minimum, fontSize - 0.25 * 96 / 72);
+                colors.style.fontSize = fontSize + 'px';
+                // Обновление layout перед следующей проверкой общей высоты.
+                void label.offsetHeight;
+            }
+        });
+    }
+    // Дождаться загрузки штрихкода: его фактическая высота входит в расчёт.
+    window.addEventListener('load', fitSmallLabelColors);
+</script>
 
 <th:block th:replace="~{fragments/print-labels :: autoPrint}"></th:block>
 </body>

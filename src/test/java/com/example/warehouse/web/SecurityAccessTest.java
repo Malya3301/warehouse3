@@ -69,6 +69,29 @@ class SecurityAccessTest {
     }
 
     @Test
+    @WithMockUser(username = "warehouse", roles = "WAREHOUSE")
+    void warehouseCanOpenInventoryButCannotApproveOrPost() throws Exception {
+        mockMvc.perform(get("/inventory")).andExpect(status().isOk());
+        mockMvc.perform(post("/inventory/1/post").with(csrf())).andExpect(status().isForbidden());
+        mockMvc.perform(post("/inventory/1/return-to-counting").with(csrf())).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "rep", roles = "REPRESENTATIVE")
+    void representativeCannotOpenInventoryOrUseInventoryEndpoints() throws Exception {
+        mockMvc.perform(get("/inventory")).andExpect(status().isForbidden());
+        mockMvc.perform(post("/inventory/1/scan").with(csrf()).param("locationId", "1").param("code", "1000000"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "manager", roles = "MANAGER")
+    void inventoryWriteEndpointsRequireCsrf() throws Exception {
+        mockMvc.perform(post("/inventory").param("areaType", "CELL").param("areaId", "1"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void anonymousIsRedirectedToLogin() throws Exception {
         mockMvc.perform(get("/dictionaries")).andExpect(status().is3xxRedirection());
         mockMvc.perform(get("/stock/receive")).andExpect(status().is3xxRedirection());

@@ -7,6 +7,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -25,10 +26,18 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+        AccessDeniedHandler friendlyDeniedHandler = (request, response, exception) -> {
+            response.setStatus(403);
+            if ("POST".equalsIgnoreCase(request.getMethod())
+                    && "/stock/receive".equals(request.getRequestURI())) {
+                request.setAttribute("receiveCsrfError", true);
+            }
+            request.getRequestDispatcher("/error/403").forward(request, response);
+        };
         http
                 .authorizeHttpRequests(auth -> auth
                         // Публичное: статика и вход
-                        .requestMatchers("/css/**", "/js/**", "/images/**", "/favicon.ico", "/login", "/error").permitAll()
+                        .requestMatchers("/css/**", "/js/**", "/images/**", "/favicon.ico", "/login", "/error", "/error/**").permitAll()
 
                         // Только администратор
                         .requestMatchers("/admin/**", "/settings/**").hasRole("ADMIN")
@@ -42,6 +51,11 @@ public class SecurityConfig {
                         // Полный справочник магазинов (/dictionaries/stores/**) остаётся
                         // за ADMIN/MANAGER — правило выше его уже покрывает.
                         .requestMatchers("/api/stores").hasAnyRole("ADMIN", "MANAGER", "WAREHOUSE")
+
+                        // Инвентаризация: создание и подсчёт доступны складским ролям.
+                        .requestMatchers("/inventory/*/post", "/inventory/*/return-to-counting")
+                        .hasAnyRole("ADMIN", "MANAGER")
+                        .requestMatchers("/inventory/**").hasAnyRole("ADMIN", "MANAGER", "WAREHOUSE")
 
                         // Работа со складом: кладовщик, руководитель, администратор
                         .requestMatchers("/warehouses/**", "/stock/**", "/locations/**", "/shipments/**")
@@ -58,6 +72,7 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 )
                 .userDetailsService(userDetailsService) // пользователи берутся из БД
+                .exceptionHandling(errors -> errors.accessDeniedHandler(friendlyDeniedHandler))
                 .formLogin(form -> form
                         .loginPage("/login")
                         .defaultSuccessUrl("/", true)

@@ -25,7 +25,7 @@
         <div class="label-title" th:text="${label}">Бренд 020</div>
         <img th:src="@{/barcode/{code}.png(code=${barcode}, w=${isSmall ? 2 : 3}, h=${isSmall ? 45 : 70})}"
              th:alt="${barcode}" loading="eager">
-        <div class="label-sub" th:text="${barcode}">1000001</div>
+        <div class="label-num" th:text="${barcode}">1000001</div>
     </div>
 </div>
 

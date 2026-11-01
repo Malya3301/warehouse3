@@ -4,6 +4,7 @@ import com.example.warehouse.catalog.*;
 import com.example.warehouse.catalog.repository.*;
 import com.example.warehouse.web.dto.Breadcrumb;
 import com.example.warehouse.web.dto.VariantCellStock;
+import com.example.warehouse.service.BarcodeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Controller;
@@ -32,6 +33,7 @@ public class VariantController {
     private final StockRepository stockRepository;
     private final MovementRepository movementRepository;
     private final StoreOrderItemRepository storeOrderItemRepository;
+    private final BarcodeService barcodeService;
 
     @GetMapping("/{id}")
     public String showVariant(@PathVariable Long id, ModelMap modelMap) {
@@ -76,7 +78,9 @@ public class VariantController {
         // Последние движения
         List<Movement> movements = movementRepository.findByVariantIdOrderByOperationCreatedAtDesc(id);
         List<Movement> lastMovements = movements.size() > 20 ? movements.subList(0, 20) : movements;
+        boolean neverReceived = (availableQty == 0 && suitcaseQty == 0 && movements.isEmpty());
 
+        modelMap.addAttribute("neverReceived", neverReceived);
         modelMap.addAttribute("variant", variant);
         modelMap.addAttribute("model", model);
         modelMap.addAttribute("brand", brand);
@@ -84,7 +88,7 @@ public class VariantController {
                 Breadcrumb.of("/", "Главная"),
                 Breadcrumb.of("/dictionaries/brands/" + brand.getId() + "/models", brand.getName()),
                 Breadcrumb.of("/dictionaries/models/" + model.getId() + "/variants", "Модель " + model.getCode()),
-                Breadcrumb.current(variant.getColor().getName() + " " + variant.getSizeLens() + "-" + variant.getSizeBridge() + "-" + variant.getSizeTemple())));
+                Breadcrumb.current(variant.getColorsLabel() + " " + variant.getSizeLens() + "-" + variant.getSizeBridge() + "-" + variant.getSizeTemple())));
         modelMap.addAttribute("cells", cells);
         modelMap.addAttribute("suitcases", suitcases);
         modelMap.addAttribute("availableQty", availableQty);
@@ -93,7 +97,7 @@ public class VariantController {
         modelMap.addAttribute("demandQty", demandQty);
         modelMap.addAttribute("activeOrders", activeOrders);
         modelMap.addAttribute("lastMovements", lastMovements);
-        modelMap.addAttribute("sizeLabel", variant.getSizeLens() + "-" + variant.getSizeBridge() + "-" + variant.getSizeTemple());
+        modelMap.addAttribute("sizeLabel", sizeLabel(variant));
         return "variants/show";
     }
 
@@ -104,13 +108,15 @@ public class VariantController {
     @GetMapping("/{id}/print")
     public String printLabels(@PathVariable Long id,
                               @RequestParam(defaultValue = "40x30") String size,
-                              @RequestParam(defaultValue = "1") int qty,
+                              @RequestParam(required = false) Integer qty,
+                              @RequestParam(required = false) Integer count,
                               ModelMap modelMap) {
         Variant variant = variantRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Вариант не найден"));
 
         String labelSize = normalizeSize(size);
-        int copies = Math.min(Math.max(qty, 1), 500);
+        int requested = (count != null && count > 0) ? count : (qty != null && qty > 0 ? qty : 1);
+        int copies = Math.min(Math.max(requested, 1), 500);
 
         FrameModel model = variant.getFrameModel();
         modelMap.addAttribute("variant", variant);
@@ -118,11 +124,21 @@ public class VariantController {
         modelMap.addAttribute("brand", model.getBrand());
         modelMap.addAttribute("labelSize", labelSize);
         modelMap.addAttribute("qty", copies);
+        modelMap.addAttribute("count", copies);
         modelMap.addAttribute("label", buildLabel(variant));
-        modelMap.addAttribute("sizeLabel", variant.getSizeLens() + "-" + variant.getSizeBridge() + "-" + variant.getSizeTemple());
+        modelMap.addAttribute("sizeLabel", sizeLabel(variant));
+        double printableWidthMm = "30x20".equals(labelSize) ? 28.0 : 37.0;
+        int moduleWidth = "30x20".equals(labelSize) ? 2 : 3;
+        int widthPx = barcodeService.pngWidthPixels(variant.getBarcode(), moduleWidth, 0);
+        if (widthPx / 8.0 > printableWidthMm) {
+            moduleWidth = 2;
+            widthPx = barcodeService.pngWidthPixels(variant.getBarcode(), moduleWidth, 0);
+        }
+        modelMap.addAttribute("barcodeModuleWidth", moduleWidth);
+        modelMap.addAttribute("barcodeWidthMm", widthPx / 8.0);
         modelMap.addAttribute("breadcrumbs", List.of(
                 Breadcrumb.of("/", "Главная"),
-                Breadcrumb.of("/variants/" + variant.getId(), variant.getColor().getName() + " " + variant.getSizeLens() + "-" + variant.getSizeBridge() + "-" + variant.getSizeTemple()),
+                Breadcrumb.of("/variants/" + variant.getId(), variant.getColorsLabel() + " " + variant.getSizeLens() + "-" + variant.getSizeBridge() + "-" + variant.getSizeTemple()),
                 Breadcrumb.current("Печать этикеток")));
         return "variants/print-labels";
     }
@@ -131,11 +147,16 @@ public class VariantController {
         return "30x20".equals(size) ? "30x20" : "40x30";
     }
 
+    static String sizeLabel(Variant variant) {
+        if (variant.getSizeLens() == 0 && variant.getSizeBridge() == 0 && variant.getSizeTemple() == 0) return "";
+        return variant.getSizeLens() + "-" + variant.getSizeBridge() + "-" + variant.getSizeTemple();
+    }
+
     /** Подпись под штрихкодом: бренд, модель, цвет, размер. */
     private String buildLabel(Variant variant) {
         FrameModel model = variant.getFrameModel();
-        return model.getBrand().getName() + " " + model.getCode() + " "
-                + variant.getColor().getName() + " "
-                + variant.getSizeLens() + "-" + variant.getSizeBridge() + "-" + variant.getSizeTemple();
+        String size = sizeLabel(variant);
+        return model.getBrand().getName() + " " + model.getCode() + " " + variant.getColorsLabel()
+                + (size.isBlank() ? "" : " " + size);
     }
 }

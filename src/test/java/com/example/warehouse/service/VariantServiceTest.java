@@ -32,6 +32,9 @@ class VariantServiceTest {
     @Autowired
     private VariantRepository variantRepository;
 
+    @Autowired
+    private ColorFinishRepository colorFinishRepository;
+
     private Brand brand;
     private FrameModel model;
     private Color color;
@@ -64,6 +67,26 @@ class VariantServiceTest {
         assertTrue(res.variant().getBarcode().startsWith("1"),
                 "Штрихкод варианта должен начинаться с 1 (Code 128)");
         assertFalse(res.variant().isArchived());
+    }
+
+    @Test
+    void findOrCreateWithMultipleColorsIsIdempotentRegardlessOfDisplayOrder() {
+        Color second = new Color();
+        second.setName("Second-" + UUID.randomUUID());
+        second.setCode("S-" + UUID.randomUUID());
+        second = colorRepository.save(second);
+        ColorFinish glossy = colorFinishRepository.findFirstByDefaultFinishTrueAndActiveTrue().orElseThrow();
+        var first = variantService.findOrCreate(model, List.of(
+                new VariantService.ColorChoice(color, glossy, 0),
+                new VariantService.ColorChoice(second, glossy, 1)), 52, 18, 140);
+        var found = variantService.findOrCreate(model, List.of(
+                new VariantService.ColorChoice(second, glossy, 0),
+                new VariantService.ColorChoice(color, glossy, 1)), 52, 18, 140);
+        assertEquals(VariantService.Outcome.CREATED, first.outcome());
+        assertEquals(VariantService.Outcome.EXISTS, found.outcome());
+        assertEquals(first.variant().getId(), found.variant().getId());
+        assertEquals(2, first.variant().getVariantColors().size());
+        assertEquals(first.variant().getBarcode(), found.variant().getBarcode());
     }
 
     @Test

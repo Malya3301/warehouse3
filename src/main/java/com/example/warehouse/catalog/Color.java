@@ -15,6 +15,15 @@ public class Color {
     private String code;
     @Column(nullable = false)
     private String name;
+    @Column(nullable = false, length = 7)
+    private String hex = "#808080";
+    @Enumerated(EnumType.STRING)
+    @Column(name = "color_group", nullable = false, length = 20)
+    private ColorGroup colorGroup = ColorGroup.REGULAR;
+    @Column(name = "sort_order")
+    private Integer sortOrder;
+    @Column(name = "short_name", length = 50)
+    private String shortName;
     @Column(name = "is_archived", nullable = false)
     private boolean archived = false;
 }

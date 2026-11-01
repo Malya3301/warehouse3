@@ -18,7 +18,8 @@
                 Действие не выполнено. Попробуйте ещё раз; если ошибка повторяется — передайте
                 администратору время и что вы делали.
             </p>
-            <a th:href="@{/}" class="btn btn-primary">← Вернуться на главную</a>
+            <button type="button" class="btn btn-outline-secondary me-2" onclick="history.back()">← Назад</button>
+            <a th:href="@{/}" class="btn btn-primary">На главную</a>
         </div>
     </div>
 </div>

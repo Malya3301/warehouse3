@@ -34,6 +34,31 @@
         </button>
     </div>
 
+    <!-- Фильтры и действия по вариантам -->
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div class="btn-group" role="group">
+            <a th:href="@{/dictionaries/models/{id}/variants(id=${frameModel.id})}"
+               class="btn btn-sm"
+               th:classappend="${filter != 'unused'} ? 'btn-primary' : 'btn-outline-primary'">
+                Все варианты (<span th:text="${totalCount}">0</span>)
+            </a>
+            <a th:href="@{/dictionaries/models/{id}/variants(id=${frameModel.id}, filter='unused')}"
+               class="btn btn-sm"
+               th:classappend="${filter == 'unused'} ? 'btn-primary' : 'btn-outline-primary'">
+                Без остатка и движений (<span th:text="${unusedCount}">0</span>)
+            </a>
+        </div>
+        <form th:if="${canEditCatalog and unusedCount > 0}"
+              th:action="@{/dictionaries/models/{id}/variants/archive-unused(id=${frameModel.id})}"
+              method="post" class="d-inline"
+              onsubmit="return confirm('Перенести в архив все варианты без остатка и движений у этой модели (' + [[${unusedCount}]] + ' шт.)? Это действие нельзя отменить автоматически.');">
+            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+            <button type="submit" class="btn btn-sm btn-outline-danger">
+                📦 Архивировать варианты без остатка и движений (<span th:text="${unusedCount}">0</span>)
+            </button>
+        </form>
+    </div>
+
     <div class="card">
         <div class="card-body p-0">
             <table class="table table-hover mb-0">
@@ -53,8 +78,11 @@
                         <img th:src="@{/barcode/{code}.png(code=${v.barcode}, w=1, h=28)}"
                              th:alt="${v.barcode}" style="height: 28px;">
                     </td>
-                    <td th:text="${v.color.code} + ' (' + ${v.color.name} + ')'">C1 (Чёрный)</td>
-                    <td th:text="${v.sizeLens} + ' - ' + ${v.sizeBridge} + ' - ' + ${v.sizeTemple}">52 - 18 - 145</td>
+                    <td th:text="${v.colorsLabel}">Чёрный</td>
+                    <td>
+                        <span th:text="${v.sizeLens} + ' - ' + ${v.sizeBridge} + ' - ' + ${v.sizeTemple}">52 - 18 - 145</span>
+                        <span th:if="${unusedIds != null and unusedIds.contains(v.id)}" class="badge bg-secondary ms-1">Без остатка и движений</span>
+                    </td>
                     <td class="text-end text-nowrap">
                         <a th:href="@{/variants/{id}(id=${v.id})}" class="btn btn-sm btn-outline-primary">Карточка</a>
                         <a th:href="@{/variants/{id}/print(id=${v.id})}" target="_blank" class="btn btn-sm btn-outline-dark">🖨️ Этикетка</a>

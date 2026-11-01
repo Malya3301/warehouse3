@@ -2,18 +2,22 @@ package com.example.warehouse.service;
 
 import com.example.warehouse.catalog.Brand;
 import com.example.warehouse.catalog.Color;
+import com.example.warehouse.catalog.ColorFinish;
 import com.example.warehouse.catalog.FrameModel;
 import com.example.warehouse.catalog.Gender;
 import com.example.warehouse.catalog.Material;
 import com.example.warehouse.catalog.Shape;
 import com.example.warehouse.catalog.Variant;
+import com.example.warehouse.catalog.VariantColor;
 import com.example.warehouse.catalog.repository.BrandRepository;
 import com.example.warehouse.catalog.repository.ColorRepository;
+import com.example.warehouse.catalog.repository.ColorFinishRepository;
 import com.example.warehouse.catalog.repository.FrameModelRepository;
 import com.example.warehouse.catalog.repository.GenderRepository;
 import com.example.warehouse.catalog.repository.MaterialRepository;
 import com.example.warehouse.catalog.repository.ShapeRepository;
 import com.example.warehouse.catalog.repository.VariantRepository;
+import com.example.warehouse.catalog.repository.VariantColorRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -51,6 +55,8 @@ public class VariantService {
     private final FrameModelRepository frameModelRepository;
     private final BrandRepository brandRepository;
     private final ColorRepository colorRepository;
+    private final ColorFinishRepository colorFinishRepository;
+    private final VariantColorRepository variantColorRepository;
     private final GenderRepository genderRepository;
     private final MaterialRepository materialRepository;
     private final ShapeRepository shapeRepository;
@@ -76,6 +82,8 @@ public class VariantService {
     public record CreateRequest(FrameModel model, Color color, int sizeLens, int sizeBridge, int sizeTemple) {
     }
 
+    public record ColorChoice(Color color, ColorFinish finish, int position) { }
+
     /**
      * Находит вариант (модель + цвет + размер) или создаёт новый.
      *
@@ -84,11 +92,19 @@ public class VariantService {
      */
     @Transactional
     public CreateResult findOrCreate(CreateRequest request) {
-        validateSize(request.sizeLens(), request.sizeBridge(), request.sizeTemple());
+        ColorFinish defaultFinish = colorFinishRepository.findFirstByDefaultFinishTrueAndActiveTrue()
+                .orElseThrow(() -> new IllegalStateException("Не настроен тип цвета по умолчанию"));
+        return findOrCreate(request.model(), List.of(new ColorChoice(request.color(), defaultFinish, 0)),
+                request.sizeLens(), request.sizeBridge(), request.sizeTemple());
+    }
 
-        Variant existing = variantRepository.findByFrameModelAndColorAndSize(
-                request.model(), request.color(),
-                request.sizeLens(), request.sizeBridge(), request.sizeTemple()).orElse(null);
+    @Transactional
+    public CreateResult findOrCreate(FrameModel model, List<ColorChoice> choices,
+                                    int sizeLens, int sizeBridge, int sizeTemple) {
+        validateSize(sizeLens, sizeBridge, sizeTemple);
+        String key = canonicalColorsKey(choices);
+        Variant existing = variantRepository.findByFrameModelAndColorsKeyAndSizeLensAndSizeBridgeAndSizeTemple(
+                model, key, sizeLens, sizeBridge, sizeTemple).orElse(null);
 
         if (existing != null) {
             if (existing.isArchived()) {
@@ -101,15 +117,41 @@ public class VariantService {
         }
 
         Variant variant = new Variant();
-        variant.setFrameModel(request.model());
-        variant.setColor(request.color());
-        variant.setSizeLens(request.sizeLens());
-        variant.setSizeBridge(request.sizeBridge());
-        variant.setSizeTemple(request.sizeTemple());
+        variant.setFrameModel(model);
+        variant.setColor(choices.get(0).color());
+        variant.setColorsKey(key);
+        variant.setSizeLens(sizeLens);
+        variant.setSizeBridge(sizeBridge);
+        variant.setSizeTemple(sizeTemple);
+        for (ColorChoice choice : choices) {
+            VariantColor vc = new VariantColor();
+            vc.setColor(choice.color());
+            vc.setFinish(choice.finish());
+            vc.setPosition(choice.position());
+            variant.addVariantColor(vc);
+        }
         variant.setBarcode(nextBarcode());
         variant = variantRepository.save(variant);
-        log.info("Создан вариант: штрихкод {} для модели {}", variant.getBarcode(), request.model().getCode());
+        log.info("Создан вариант: штрихкод {} для модели {}", variant.getBarcode(), model.getCode());
         return new CreateResult(variant, Outcome.CREATED);
+    }
+
+    public static String canonicalColorsKey(List<ColorChoice> choices) {
+        if (choices == null || choices.isEmpty()) throw new IllegalArgumentException("Добавьте хотя бы один цвет");
+        List<ColorChoice> sorted = choices.stream().sorted(java.util.Comparator
+                .comparing((ColorChoice choice) -> choice.color() == null ? Long.MAX_VALUE : choice.color().getId())
+                .thenComparing(choice -> choice.finish() == null ? Long.MAX_VALUE : choice.finish().getId())).toList();
+        List<String> pairs = sorted.stream().map(choice -> {
+            if (choice.color() == null || choice.color().getId() == null
+                    || choice.finish() == null || choice.finish().getId() == null) {
+                throw new IllegalArgumentException("Не найден цвет или тип цвета");
+            }
+            return choice.color().getId() + ":" + choice.finish().getId();
+        }).toList();
+        if (pairs.stream().distinct().count() != pairs.size()) {
+            throw new IllegalArgumentException("Одинаковая пара цвета и типа указана дважды");
+        }
+        return String.join(",", pairs);
     }
 
     /** Создаёт сразу несколько размеров одной модели и цвета. Порядок сохраняется. */
