@@ -109,7 +109,7 @@ class LocationLabelsAndScanTest {
         variant.setBarcode(String.valueOf(variantRepository.getNextVariantBarcodeSeq()));
         variant = variantRepository.save(variant);
 
-        stockService.receiveStock(variant, shelfA1, 7, user, "Проверка скана ячейки");
+        stockService.receiveStock(variant, shelfA1, 7, user, "Проверка скана ячейки").operation();
 
         ScanResult result = scanService.scan(shelfA1.getBarcode());
         assertTrue(result.found());
@@ -151,7 +151,7 @@ class LocationLabelsAndScanTest {
         Variant variantA = newVariant(modelA, color, 50);
         Variant variantB = newVariant(modelB, color, 52);
 
-        stockService.receiveStock(variantA, shelfA1, 3, user, "Приём модели A");
+        stockService.receiveStock(variantA, shelfA1, 3, user, "Приём модели A").operation();
 
         // Ячейка выбрана по скану её кода — сервер проверяет модель и отказывает.
         ScanResult scanned = scanService.scan(shelfA1.getBarcode());

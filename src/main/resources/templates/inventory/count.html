@@ -21,6 +21,9 @@ body{font-size:1.05rem}.scan-input{height:58px;font-size:1.35rem}.cell-choice{mi
         <div class="sticky-scan"><label for="scannerInput" class="form-label fw-bold mb-1">Сканируйте ячейку или оправу</label>
             <div class="input-group"><input id="scannerInput" class="form-control scan-input" type="text" inputmode="none" autocomplete="off" placeholder="Штрихкод…" autofocus>
                 <button class="btn btn-primary btn-lg" id="scanButton" type="button">Сканировать</button></div>
+            <button class="btn btn-outline-primary w-100 mt-2" id="cameraButton" type="button">📷 Сканировать камерой</button>
+            <div id="cameraReader" class="mt-2" hidden></div>
+            <div id="scanError" class="form-text text-danger mt-1" role="alert"></div>
         </div>
         <div id="notice" class="alert d-none mt-2" role="status"></div>
         <div class="card my-3 border-primary"><div class="card-body py-3"><div class="small text-muted">Текущая ячейка</div>
@@ -57,29 +60,30 @@ body{font-size:1.05rem}.scan-input{height:58px;font-size:1.35rem}.cell-choice{mi
             </div></div>
     </section>
 </main>
-<script th:src="@{/js/scanner.js}"></script>
+<script th:src="@{/js/html5-qrcode.min.js}"></script><script th:src="@{/js/scanner.js}"></script>
 <script th:if="${inventory.status == 'COUNTING'}" th:inline="javascript">
 const invId=/*[[${inventory.id}]]*/0, csrfName=/*[[${_csrf.parameterName}]]*/'_csrf', csrf=/*[[${_csrf.token}]]*/'';
-let currentId=null,currentCode=null,currentVariant=null;const input=document.getElementById('scannerInput'), notice=document.getElementById('notice');
-const counted={};
-function msg(text,ok){notice.textContent=text|| (ok?'Скан добавлен':'Не удалось обработать код');notice.className='alert mt-2 '+(ok?'alert-success':'alert-warning');}
+let currentId=null,currentCode=null,currentVariant=null;const counted={};
+const input=document.getElementById('scannerInput'), notice=document.getElementById('notice'), scanError=document.getElementById('scanError');
+function msg(text,ok){notice.textContent=text||(ok?'Скан добавлен':'Не удалось обработать код');notice.className='alert mt-2 '+(ok?'alert-success':'alert-warning');}
 function sound(ok){if(window.scanner)window.scanner.beep(ok);}
+function showScanError(text){scanError.textContent=text||'';}
 function focus(){input.focus();}
 function render(){const list=document.getElementById('countedVariants');list.innerHTML='';let total=0;Object.values(counted).forEach(v=>{if(v.qty<=0)return;total+=v.qty;const row=document.createElement('div');row.className='list-group-item d-flex justify-content-between variant-row';row.innerHTML=`<span>${v.name}</span><strong>${v.qty} шт.</strong>`;list.appendChild(row);});if(!list.children.length)list.innerHTML='<div class="list-group-item text-muted">Пока ничего не посчитано</div>';document.getElementById('cellTotal').textContent=currentId?`Всего: ${total} шт.`:'—';}
-async function postScan(code){if(!currentId){msg('Сначала отсканируйте ячейку или выберите её из списка.',false);sound(false);return;}
- try{const res=await fetch(`/inventory/${invId}/scan?locationId=${currentId}&code=${encodeURIComponent(code)}`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','X-CSRF-TOKEN':csrf},body:`${encodeURIComponent(csrfName)}=${encodeURIComponent(csrf)}`});const data=await res.json();if(!res.ok||!data.ok){msg(data.message||'Штрихкод не найден.',false);sound(false);return;}
- if(data.type==='CELL'){selectCell(currentId,currentCode);msg(`Ячейка ${currentCode} выбрана.`,true);sound(true);return;}
+async function postScan(code){showScanError('');if(!currentId){msg('Сначала отсканируйте ячейку или выберите её из списка.',false);sound(false);return;}
+ try{const res=await fetch(`/inventory/${invId}/scan?locationId=${currentId}&code=${encodeURIComponent(code)}`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','X-CSRF-TOKEN':csrf},body:`${encodeURIComponent(csrfName)}=${encodeURIComponent(csrf)}`});let data;try{data=await res.json();}catch(e){throw new Error('bad response');}
+ if(!res.ok||!data.ok){msg(data.message||'Штрихкод не найден.',false);sound(false);return;}
  currentVariant=data.variantId;counted[currentVariant]={name:data.variant,qty:data.quantity};render();msg(data.message||`${data.variant}: ${data.quantity} шт.`,data.type!=='WARNING');sound(data.type!=='WARNING');
  }catch(e){msg('Не удалось связаться с сервером. Повторите сканирование.',false);sound(false);}focus();}
-async function handle(code){const response=await fetch('/api/scan/'+encodeURIComponent(code),{headers:{Accept:'application/json'}});const result=await response.json();if(!result.found){msg(result.message||'Штрихкод не найден.',false);sound(false);return;}
- if(result.type==='CELL'){const btn=[...document.querySelectorAll('[data-cell-id]')].find(b=>b.dataset.cellId===String(result.cells?.[0]?.locationId));const cellButton=[...document.querySelectorAll('[data-cell-id]')].find(b=>b.dataset.cellCode===result.title||b.dataset.cellId===String(result.locationId));
-   const found=[...document.querySelectorAll('[data-cell-id]')].find(b=>b.dataset.cellCode===result.title);if(found){selectCell(found.dataset.cellId,found.dataset.cellCode);msg(`Ячейка ${found.dataset.cellCode} выбрана.`,true);sound(true);}else{const byBarcode=await fetch(`/locations/api/by-barcode/${encodeURIComponent(code)}`).then(r=>r.json());const match=[...document.querySelectorAll('[data-cell-id]')].find(b=>b.dataset.cellId===String(byBarcode.id));if(match){selectCell(match.dataset.cellId,match.dataset.cellCode);msg(`Ячейка ${match.dataset.cellCode} выбрана.`,true);sound(true);}else{msg('Эта ячейка не входит в инвентаризацию.',false);sound(false);}}return;}
- if(!currentId){msg('Сначала отсканируйте ячейку.',false);sound(false);return;}await postScan(code);}
-async function selectCell(id,code){currentId=id;currentCode=code;currentVariant=null;document.getElementById('currentCell').textContent=code;document.querySelectorAll('.locationField').forEach(x=>x.value=id);Object.keys(counted).forEach(k=>delete counted[k]);document.querySelectorAll('[data-cell-id]').forEach(b=>b.classList.toggle('btn-primary',b.dataset.cellId===String(id)));try{const rows=await fetch(`/inventory/${invId}/cell/${id}/lines`).then(r=>r.json());rows.forEach(r=>{if(r.quantity>0)counted[r.variantId]={name:r.variant,qty:r.quantity};});}catch(e){}render();focus();}
-document.querySelectorAll('[data-cell-id]').forEach(b=>b.addEventListener('click',()=>{selectCell(b.dataset.cellId,b.dataset.cellCode);}));
-document.getElementById('scanButton').addEventListener('click',()=>handle(input.value.trim()).then(()=>input.value=''));
+async function selectCell(id,code){currentId=String(id);currentCode=code;currentVariant=null;document.getElementById('currentCell').textContent=code;document.querySelectorAll('.locationField').forEach(x=>x.value=id);Object.keys(counted).forEach(k=>delete counted[k]);document.querySelectorAll('[data-cell-id]').forEach(b=>b.classList.toggle('btn-primary',b.dataset.cellId===String(id)));try{const rows=await fetch(`/inventory/${invId}/cell/${id}/lines`).then(r=>r.json());rows.forEach(r=>{if(r.quantity>0)counted[r.variantId]={name:r.variant,qty:r.quantity};});}catch(e){}render();focus();}
+async function handle(code){showScanError('');const raw=String(code||'').trim();if(!raw){msg('Пустой штрихкод. Отсканируйте код ещё раз.',false);sound(false);focus();return;}await postScan(raw);input.value='';}
+document.querySelectorAll('[data-cell-id]').forEach(b=>b.addEventListener('click',()=>selectCell(b.dataset.cellId,b.dataset.cellCode)));
+document.getElementById('scanButton').addEventListener('click',()=>handle(input.value.trim()));
 document.getElementById('manualForm').addEventListener('submit',async e=>{e.preventDefault();if(!currentId||!currentVariant){msg('Сначала выберите ячейку и отсканируйте оправу.',false);return;}const body=new URLSearchParams({[csrfName]:csrf,locationId:currentId,variantId:currentVariant,quantity:document.getElementById('manualQty').value});const r=await fetch(`/inventory/${invId}/manual`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});if(r.ok)location.reload();else msg('Не удалось сохранить количество.',false);});
 document.getElementById('markCounted').addEventListener('click',async()=>{if(!currentId){msg('Сначала выберите ячейку.',false);return;}const body=new URLSearchParams({[csrfName]:csrf});const r=await fetch(`/inventory/${invId}/cell/${currentId}/counted`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});if(r.ok)location.reload();else msg('Не удалось отметить ячейку.',false);});
 document.getElementById('excludeForm').addEventListener('submit',async e=>{e.preventDefault();if(!currentId){msg('Сначала выберите ячейку.',false);return;}const body=new URLSearchParams({[csrfName]:csrf,comment:document.getElementById('excludeComment').value});const r=await fetch(`/inventory/${invId}/cell/${currentId}/exclude`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});if(r.ok)location.reload();else msg('Укажите причину исключения.',false);});
-window.scanner=WScanner.attach(input,{onScan:handle,onMessage:msg});document.addEventListener('click',e=>{if(!e.target.closest('button,form,a,input'))focus();});focus();
+const cameraButton=document.getElementById('cameraButton'),cameraReader=document.getElementById('cameraReader');
+cameraButton.addEventListener('click',()=>{showScanError('');if(!window.scanner){showScanError('Модуль сканера не загрузился. Обновите страницу.');return;}cameraReader.hidden=false;cameraButton.disabled=true;window.scanner.startCamera('cameraReader');cameraButton.disabled=false;});
+window.scanner=WScanner.attach(input,{onScan:handle,onMessage:(text,ok)=>{if(!ok)showScanError(text);else showScanError('');}});
+document.addEventListener('click',e=>{if(!e.target.closest('button,form,a,input'))focus();});focus();
 </script><script th:src="@{/js/bootstrap.bundle.min.js}"></script></body></html>

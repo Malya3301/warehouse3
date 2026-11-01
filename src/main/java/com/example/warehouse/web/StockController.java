@@ -130,6 +130,9 @@ public class StockController {
             redirectAttributes.addFlashAttribute("success", String.format(
                     "✅ Принято: %s %s (%d разм., всего %d шт.) в ячейку %s",
                     result.modelCode(), result.colorsLabel(), result.rows(), result.quantity(), result.locationCode()));
+            if (!result.inventoryWarnings().isEmpty()) {
+                redirectAttributes.addFlashAttribute("warning", String.join(" ", result.inventoryWarnings()));
+            }
             redirectAttributes.addFlashAttribute("variantBarcode", result.barcode());
             redirectAttributes.addFlashAttribute("variantLabel", result.modelCode() + " " + result.colorsLabel());
             redirectAttributes.addFlashAttribute("qtyToPrint", result.quantity());

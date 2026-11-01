@@ -17,4 +17,12 @@ public interface InventoryLineRepository extends JpaRepository<InventoryLine, Lo
     List<InventoryLine> findDetails(@Param("inventoryId") Long inventoryId);
     @Query("select count(l) from InventoryLine l where l.inventory.id = :inventoryId and l.diff <> 0")
     long countDifferences(@Param("inventoryId") Long inventoryId);
+
+    @Query("select count(l) from InventoryLine l where l.inventory.id = :inventoryId " +
+            "and l.location.id = :locationId and l.expectedQty > 0 " +
+            "and l.variant.frameModel.id <> :modelId")
+    long countDifferentModelLines(@Param("inventoryId") Long inventoryId,
+                                  @Param("locationId") Long locationId,
+                                  @Param("modelId") Long modelId);
+    List<InventoryLine> findByInventoryIdAndLocationId(Long inventoryId, Long locationId);
 }

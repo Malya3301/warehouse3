@@ -97,7 +97,7 @@ class ScanServiceTest {
         variant.setBarcode("1" + (System.nanoTime() % 10000000));
         variant = variantRepository.save(variant);
 
-        stockService.receiveStock(variant, cell, 12, user, "Тест сканера");
+        stockService.receiveStock(variant, cell, 12, user, "Тест сканера").operation();
     }
 
     @Test

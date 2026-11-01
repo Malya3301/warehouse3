@@ -13,4 +13,14 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
     @Query("select i from Inventory i join fetch i.createdBy left join fetch i.startedBy left join fetch i.approvedBy order by i.createdAt desc")
     List<Inventory> findAllByOrderByCreatedAtDesc();
     long countByStatus(String status);
+
+    @Query(value = """
+            select i.id, i.number
+            from inventories i
+            join inventory_cells c on c.inventory_id = i.id
+            where i.status in ('DRAFT','COUNTING','REVIEW') and c.location_id in (:locationIds)
+            group by i.id, i.number
+            order by i.id
+            """, nativeQuery = true)
+    List<Object[]> findOpenOverlaps(@Param("locationIds") List<Long> locationIds);
 }

@@ -30,11 +30,11 @@ public class StockService {
     private final InventoryCellRepository inventoryCellRepository;
 
     @Transactional
-    public Operation receiveStock(Variant variant, Location location, int qty, AppUser user, String comment) {
+    public OperationWithWarning receiveStock(Variant variant, Location location, int qty, AppUser user, String comment) {
         if (qty <= 0) {
             throw new IllegalArgumentException("Количество должно быть больше 0");
         }
-        ensureNotInventoried(location);
+        String inventoryWarning = inventoryWarning(location);
         validateCellForModel(location, variant.getFrameModel());
 
         Operation operation = new Operation();
@@ -46,7 +46,7 @@ public class StockService {
         operation = operationRepository.save(operation);
 
         createMovementAndApplyStock(operation, variant, location, qty);
-        return operation;
+        return new OperationWithWarning(operation, inventoryWarning);
     }
 
     /**
@@ -60,7 +60,7 @@ public class StockService {
      * превышение остатка пары отклоняется понятным сообщением.
      */
     @Transactional
-    public Operation shipStock(List<ShipmentLine> lines, AppUser user, String recipient, String comment) {
+    public OperationWithWarning shipStock(List<ShipmentLine> lines, AppUser user, String recipient, String comment) {
         return shipStock(lines, user, null, recipient, comment);
     }
 
@@ -70,8 +70,8 @@ public class StockService {
      * Магазин необязателен: выгрузку можно оформить и без него, как раньше.
      */
     @Transactional
-    public Operation shipStock(List<ShipmentLine> lines, AppUser user, Store store,
-                               String recipient, String comment) {
+    public OperationWithWarning shipStock(List<ShipmentLine> lines, AppUser user, Store store,
+                                        String recipient, String comment) {
         if (lines == null || lines.isEmpty()) {
             throw new IllegalArgumentException("Выгрузка пуста: добавьте хотя бы одну позицию");
         }
@@ -90,8 +90,7 @@ public class StockService {
         }
         List<ShipmentLine> effectiveLines = List.copyOf(mergedByKey.values());
 
-        // Проверяем ВСЕ строки до записи: понятная ошибка до изменения данных, а не на середине.
-        ensureNotInventoried(effectiveLines.stream().map(ShipmentLine::location).toList());
+        List<String> inventoryWarnings = inventoryWarnings(effectiveLines.stream().map(ShipmentLine::location).toList());
         for (ShipmentLine line : effectiveLines) {
             int available = availableQty(line.variant(), line.location());
             if (line.qty() > available) {
@@ -115,7 +114,7 @@ public class StockService {
         for (ShipmentLine line : effectiveLines) {
             createMovementAndApplyStock(operation, line.variant(), line.location(), -line.qty());
         }
-        return operation;
+        return new OperationWithWarning(operation, joinWarnings(inventoryWarnings));
     }
 
     /** Строка выгрузки: вариант, ячейка списания, количество. */
@@ -134,8 +133,8 @@ public class StockService {
     }
 
     @Transactional
-    public Operation clearCell(Location location, AppUser user, String comment) {
-        ensureNotInventoried(location);
+    public OperationWithWarning clearCell(Location location, AppUser user, String comment) {
+        String inventoryWarning = inventoryWarning(location);
         List<Stock> cellStocks = stockRepository.findPositiveByLocationId(location.getId());
         if (cellStocks.isEmpty()) {
             throw new IllegalStateException("Ячейка уже пуста");
@@ -153,28 +152,29 @@ public class StockService {
             createMovementAndApplyStock(operation, s.getVariant(), location, -s.getQty());
         }
 
-        return operation;
+        return new OperationWithWarning(operation, inventoryWarning);
     }
 
     @Transactional
-    public void archiveCell(Location location) {
-        ensureNotInventoried(location);
+    public OperationWithWarning archiveCell(Location location) {
+        String inventoryWarning = inventoryWarning(location);
         if (!"SHELF".equals(location.getType())) throw new IllegalArgumentException("Архивировать можно только ячейку склада");
         if (stockRepository.sumQtyByLocationId(location.getId()) > 0)
             throw new IllegalStateException("Нельзя архивировать ячейку с ненулевым остатком. Сначала оформите операцию очистки.");
         location.setArchived(true);
         locationRepository.save(location);
+        return new OperationWithWarning(null, inventoryWarning);
     }
 
     @Transactional
-    public Operation moveStock(Variant variant, Location from, Location to, int qty, AppUser user, String comment) {
+    public OperationWithWarning moveStock(Variant variant, Location from, Location to, int qty, AppUser user, String comment) {
         if (qty <= 0) {
             throw new IllegalArgumentException("Количество должно быть больше 0");
         }
         if (from.getId().equals(to.getId())) {
             throw new IllegalArgumentException("Исходная и целевая ячейки совпадают");
         }
-        ensureNotInventoried(List.of(from, to));
+        List<String> inventoryWarnings = inventoryWarnings(List.of(from, to));
         validateCellForModel(to, variant.getFrameModel());
 
         Operation operation = new Operation();
@@ -188,18 +188,18 @@ public class StockService {
 
         createMovementAndApplyStock(operation, variant, from, -qty);
         createMovementAndApplyStock(operation, variant, to, qty);
-        return operation;
+        return new OperationWithWarning(operation, joinWarnings(inventoryWarnings));
     }
 
     @Transactional
-    public Operation adjustStock(Variant variant, Location location, int delta, String reason, AppUser user, String comment) {
+    public OperationWithWarning adjustStock(Variant variant, Location location, int delta, String reason, AppUser user, String comment) {
         if (delta == 0) {
             throw new IllegalArgumentException("Дельта не может быть нулевой");
         }
         if (reason == null || reason.isBlank()) {
             throw new IllegalArgumentException("Причина корректировки обязательна");
         }
-        ensureNotInventoried(location);
+        String inventoryWarning = inventoryWarning(location);
         if (delta > 0) {
             validateCellForModel(location, variant.getFrameModel());
         }
@@ -218,11 +218,11 @@ public class StockService {
         operation = operationRepository.save(operation);
 
         createMovementAndApplyStock(operation, variant, location, delta);
-        return operation;
+        return new OperationWithWarning(operation, inventoryWarning);
     }
 
     @Transactional
-    public Operation reverseOperation(Long operationId, AppUser user, String comment) {
+    public OperationWithWarning reverseOperation(Long operationId, AppUser user, String comment) {
         Operation original = operationRepository.findById(operationId)
                 .orElseThrow(() -> new IllegalArgumentException("Операция не найдена: " + operationId));
 
@@ -237,7 +237,7 @@ public class StockService {
         if (movements.isEmpty()) {
             throw new IllegalStateException("У операции нет движений для отмены");
         }
-        ensureNotInventoried(movements.stream().map(Movement::getLocation).toList());
+        List<String> inventoryWarnings = inventoryWarnings(movements.stream().map(Movement::getLocation).toList());
 
         // Проверяем, что обратные движения не приведут к отрицательным остаткам или нарушению правил ячейки
         for (Movement m : movements) {
@@ -261,10 +261,11 @@ public class StockService {
             createMovementAndApplyStock(reverseOp, m.getVariant(), m.getLocation(), -m.getDelta());
         }
 
-        return reverseOp;
+        return new OperationWithWarning(reverseOp, joinWarnings(inventoryWarnings));
     }
 
     private void createMovementAndApplyStock(Operation operation, Variant variant, Location location, int delta) {
+        markInventoryMovements(List.of(location));
         Movement movement = new Movement();
         movement.setOperation(operation);
         movement.setVariant(variant);
@@ -286,71 +287,73 @@ public class StockService {
         }
     }
 
-    /** Единая точка проверки блокировки всех ячеек, затрагиваемых обычными движениями. */
-    private void ensureNotInventoried(Location location) {
-        ensureNotInventoried(List.of(location));
+    /** Единая точка мягкого предупреждения обо всех ячейках, затрагиваемых обычными движениями. */
+    private String inventoryWarning(Location location) {
+        List<String> warnings = inventoryWarnings(List.of(location));
+        return warnings.isEmpty() ? null : String.join(" ", warnings);
     }
 
-    private void ensureNotInventoried(List<Location> locations) {
-        List<Location> shelves = locations.stream().filter(Objects::nonNull)
-                .filter(l -> "SHELF".equals(l.getType())).distinct()
-                .sorted(java.util.Comparator.comparing(Location::getId)).toList();
-        if (shelves.isEmpty()) return;
-        locationRepository.lockByIds(shelves.stream().map(Location::getId).toList());
-        for (Location location : shelves) {
-            inventoryCellRepository.findActiveForLocation(location.getId()).stream().findFirst().ifPresent(cell -> {
-            var inventory = cell.getInventory();
-            var opener = inventory.getStartedBy() != null ? inventory.getStartedBy() : inventory.getCreatedBy();
-            String name = opener.getFullName() == null || opener.getFullName().isBlank() ? opener.getUsername() : opener.getFullName();
-            String openedAt = inventory.getStartedAt() == null ? "" : java.time.format.DateTimeFormatter.ofPattern("dd.MM HH:mm")
-                    .withZone(java.time.ZoneId.of("Europe/Moscow")).format(inventory.getStartedAt());
-            throw new IllegalStateException("Ячейка " + location.getCode() + " в инвентаризации №" + inventory.getNumber()
-                    + ", её открыл " + name + (openedAt.isBlank() ? "" : " " + openedAt));
-            });
+    private List<String> inventoryWarnings(List<Location> locations) {
+        List<Long> shelfIds = locations.stream().filter(Objects::nonNull)
+                .filter(l -> "SHELF".equals(l.getType())).map(Location::getId).distinct().sorted().toList();
+        if (shelfIds.isEmpty()) return List.of();
+        locationRepository.lockByIds(shelfIds);
+        List<InventoryCell> active = inventoryCellRepository.findActiveForLocations(shelfIds);
+        List<String> result = new ArrayList<>();
+        for (InventoryCell cell : active) {
+            result.add(inventoryWarningText(cell));
+        }
+        return result;
+    }
+
+    private static String inventoryWarningText(InventoryCell cell) {
+        Inventory inventory = cell.getInventory();
+        var opener = inventory.getStartedBy() != null ? inventory.getStartedBy() : inventory.getCreatedBy();
+        String name = opener.getFullName() == null || opener.getFullName().isBlank() ? opener.getUsername() : opener.getFullName();
+        return "Ячейка " + cell.getLocation().getCode() + " сейчас в инвентаризации №" + inventory.getNumber()
+                + " (" + name + "). Движение проведено, ячейку нужно будет пересчитать.";
+    }
+
+    private static String joinWarnings(List<String> warnings) {
+        return warnings == null || warnings.isEmpty() ? null : String.join(" ", warnings);
+    }
+
+    /** Фиксирует, что ячейка уже начала считаться и ещё не отмечена. Вызывается после успешного изменения остатка. */
+    private void markInventoryMovements(List<Location> locations) {
+        List<Long> shelfIds = locations.stream().filter(Objects::nonNull)
+                .filter(l -> "SHELF".equals(l.getType())).map(Location::getId).distinct().sorted().toList();
+        if (shelfIds.isEmpty()) return;
+        locationRepository.lockByIds(shelfIds);
+        for (InventoryCell cell : inventoryCellRepository.findActiveForLocations(shelfIds)) {
+            if (cell.getCountStartedAt() != null && !cell.isCounted() && !cell.isExcluded()) {
+                cell.setHadMovementsDuringCount(true);
+                inventoryCellRepository.saveAndFlush(cell);
+            }
         }
     }
 
-    /** Проводка инвентаризации: дельта всегда вычисляется от актуального остатка. */
+    public record OperationWithWarning(Operation operation, String warning) {}
+
+    /**
+     * Проводка инвентаризации: расхождение зафиксировано при отметке ячейки,
+     * поэтому дельта равна counted − expected и применяется к текущему остатку атомарно.
+     */
     @Transactional
-    public Operation postInventory(Inventory inventory, List<InventoryLine> lines, AppUser approver) {
-        List<InventoryCell> inventoryCells = inventoryCellRepository.findByInventoryId(inventory.getId());
+    public Operation postInventory(Inventory inventory, List<InventoryCell> inventoryCells, List<InventoryLine> lines, AppUser approver) {
         List<Long> cellIds = inventoryCells.stream().map(c -> c.getLocation().getId()).distinct().sorted().toList();
         locationRepository.lockByIds(cellIds);
         inventoryCells = inventoryCellRepository.lockByInventoryId(inventory.getId());
         Set<Long> excludedLocations = inventoryCells.stream().filter(InventoryCell::isExcluded)
                 .map(c -> c.getLocation().getId()).collect(java.util.stream.Collectors.toSet());
-        List<Long> includedLocationIds = inventoryCells.stream().filter(c -> !c.isExcluded())
-                .map(c -> c.getLocation().getId()).toList();
+        // Только отмеченные ячейки участвуют в проводке. Исключённые полностью игнорируются.
+        List<Long> includedLocationIds = inventoryCells.stream()
+                .filter(c -> !c.isExcluded()).map(c -> c.getLocation().getId()).toList();
         Map<String, InventoryLine> effective = new LinkedHashMap<>();
         for (InventoryLine line : lines) {
             if (excludedLocations.contains(line.getLocation().getId())) continue;
-            if (!excludedLocations.contains(line.getLocation().getId()))
-                effective.put(line.getLocation().getId() + ":" + line.getVariant().getId(), line);
+            if (!includedLocationIds.contains(line.getLocation().getId())) continue;
+            effective.put(line.getLocation().getId() + ":" + line.getVariant().getId(), line);
         }
-        // Новые варианты, которых не было в первоначальном снимке, тоже должны обнулиться,
-        // если их не нашли при пересчёте.
-        if (!includedLocationIds.isEmpty()) {
-            List<Stock> currentStocks = stockRepository.findPositiveForLocations(includedLocationIds);
-            for (Stock stock : currentStocks) {
-                String key = stock.getLocation().getId() + ":" + stock.getVariant().getId();
-                if (!effective.containsKey(key)) {
-                    InventoryLine line = new InventoryLine();
-                    line.setInventory(inventory); line.setLocation(stock.getLocation()); line.setVariant(stock.getVariant());
-                    line.setExpectedQty(0); line.setCountedQty(0); line.setDiff(0);
-                    effective.put(key, line);
-                }
-            }
-        }
-        Map<String, Integer> currentQty = new LinkedHashMap<>();
-        for (Map.Entry<String, InventoryLine> entry : effective.entrySet()) {
-            InventoryLine line = entry.getValue();
-            String key = entry.getKey();
-            int current = stockRepository.findByVariantIdAndLocationId(line.getVariant().getId(), line.getLocation().getId())
-                    .map(Stock::getQty).orElse(0);
-            currentQty.put(key, current);
-        }
-        // Не допускаем ситуацию, когда приёмка/перемещение обошли проверку блокировки,
-        // и вариант другой модели уже лежит в ячейке.
         Map<Long, Set<Long>> countedModelsByCell = new LinkedHashMap<>();
         for (InventoryLine line : effective.values()) {
             if (line.getCountedQty() > 0) countedModelsByCell
@@ -360,22 +363,33 @@ public class StockService {
         if (countedModelsByCell.values().stream().anyMatch(models -> models.size() > 1)) {
             throw new IllegalStateException("В одной ячейке нельзя оставить оправы разных моделей. Исправьте подсчёт перед проводкой.");
         }
-        boolean snapshotChanged = effective.entrySet().stream()
-                .anyMatch(entry -> currentQty.get(entry.getKey()) != entry.getValue().getExpectedQty());
         Operation operation = new Operation();
         operation.setType("INVENTORY"); operation.setCreatedAt(Instant.now()); operation.setUser(approver);
-        operation.setInventory(inventory);
-        operation.setComment(snapshotChanged ? "При проводке обнаружено отличие текущих остатков от снимка на момент начала подсчёта." : null);
+        operation.setInventory(inventory); operation.setComment(null);
         operation = operationRepository.save(operation);
-        List<Map.Entry<String, InventoryLine>> postingOrder = new ArrayList<>(effective.entrySet());
-        postingOrder.sort(Comparator.comparingInt(entry -> entry.getValue().getCountedQty()
-                - currentQty.get(entry.getKey()) > 0 ? 1 : 0));
-        for (Map.Entry<String, InventoryLine> entry : postingOrder) {
-            InventoryLine line = entry.getValue();
-            int delta = line.getCountedQty() - currentQty.get(entry.getKey());
-            if (delta != 0) createMovementAndApplyStock(operation, line.getVariant(), line.getLocation(), delta);
+        List<InventoryLine> postingOrder = new ArrayList<>(effective.values());
+        postingOrder.sort(Comparator.comparingInt((InventoryLine line) -> line.getCountedQty() - line.getExpectedQty() > 0 ? 1 : 0));
+        for (InventoryLine line : postingOrder) {
+            int delta = line.getDiff();
+            if (delta != 0) createInventoryMovementAndApplyStock(operation, line.getVariant(), line.getLocation(), delta);
         }
         return operation;
+    }
+
+    /** Специальная версия для инвентаризации: не помечает саму инвентаризацию как «движение во время подсчёта». */
+    private void createInventoryMovementAndApplyStock(Operation operation, Variant variant, Location location, int delta) {
+        Movement movement = new Movement();
+        movement.setOperation(operation);
+        movement.setVariant(variant);
+        movement.setLocation(location);
+        movement.setDelta(delta);
+        movementRepository.save(movement);
+        if (delta > 0) stockRepository.upsertQty(variant.getId(), location.getId(), delta);
+        else {
+            int updated = stockRepository.updateQtyAtomically(variant.getId(), location.getId(), delta);
+            if (updated == 0) throw new IllegalStateException("Недостаточно текущего остатка в ячейке " + location.getCode()
+                    + " для варианта " + variant.getFrameModel().getCode() + ". Проведите инвентаризацию заново или верните документ в подсчёт и пересчитайте ячейку.");
+        }
     }
 
     public void validateCellForModel(Location location, FrameModel model) {

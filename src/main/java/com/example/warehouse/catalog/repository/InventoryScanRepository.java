@@ -14,4 +14,8 @@ public interface InventoryScanRepository extends JpaRepository<InventoryScan, Lo
     @Query("select s from InventoryScan s where s.inventory.id = :inventoryId and s.location.id = :locationId and s.cancelled = false " +
             "and s.reversesScan is null order by s.createdAt desc, s.id desc")
     List<InventoryScan> findLatestActive(@Param("inventoryId") Long inventoryId, @Param("locationId") Long locationId);
+
+    @Query("select count(s) from InventoryScan s where s.inventory.id = :inventoryId " +
+            "and s.location.id = :locationId and s.cancelled = false")
+    long countActiveScans(@Param("inventoryId") Long inventoryId, @Param("locationId") Long locationId);
 }

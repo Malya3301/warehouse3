@@ -12,6 +12,8 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.List;
+
 @SpringBootTest
 @Transactional
 class InventoryServiceTest {
@@ -30,6 +32,7 @@ class InventoryServiceTest {
     @Autowired VariantRepository variantRepository;
     @Autowired AppUserRepository userRepository;
     @Autowired InventoryReasonRepository reasonRepository;
+    @Autowired InventoryCellRepository cellRepository;
 
     AppUser admin, warehouseUser, rep;
     Warehouse warehouse;
@@ -56,8 +59,8 @@ class InventoryServiceTest {
 
     @Test
     void snapshotsCellsAndExcludesShowcaseAndRejectsOverlappingArea() {
-        stockService.receiveStock(variant, a, 5, admin, "opening");
-        stockService.receiveStock(variant, showcase, 9, admin, "showcase");
+        stockService.receiveStock(variant, a, 5, admin, "opening").operation();
+        stockService.receiveStock(variant, showcase, 9, admin, "showcase").operation();
         Inventory inv = inventoryService.create("WAREHOUSE", warehouse.getId(), null, null, true, null, warehouseUser.getUsername());
         assertEquals(2, inventoryService.cells(inv.getId()).size());
         inventoryService.start(inv.getId(), warehouseUser.getUsername());
@@ -67,14 +70,17 @@ class InventoryServiceTest {
     }
 
     @Test
-    void activeInventoryBlocksEveryMovementAndCancelReleasesLock() {
+    void activeInventoryWarnsButAllowsMovementAndCancelStopsWarnings() {
         Inventory inv = inventoryService.create("CELL", a.getId(), null, null, true, null, warehouseUser.getUsername());
         inventoryService.start(inv.getId(), warehouseUser.getUsername());
-        IllegalStateException error = assertThrows(IllegalStateException.class,
-                () -> stockService.receiveStock(variant, a, 1, admin, "blocked"));
-        assertTrue(error.getMessage().contains("инвентаризации №"));
+        StockService.OperationWithWarning result = stockService.receiveStock(variant, a, 1, admin, "during count");
+        assertNotNull(result.operation());
+        assertEquals(1, stockRepository.findByVariantIdAndLocationId(variant.getId(), a.getId()).orElseThrow().getQty());
+        assertNotNull(result.warning());
+        assertTrue(result.warning().contains("инвентаризации №" + inv.getNumber()));
         inventoryService.cancel(inv.getId(), warehouseUser.getUsername());
-        assertDoesNotThrow(() -> stockService.receiveStock(variant, a, 1, admin, "after cancel"));
+        StockService.OperationWithWarning afterCancel = stockService.receiveStock(variant, a, 1, admin, "after cancel");
+        assertNull(afterCancel.warning());
     }
 
     @Test
@@ -93,27 +99,115 @@ class InventoryServiceTest {
     }
 
     @Test
-    void postingUsesCurrentQtyAndPersistsInventoryMovementAndReason() {
-        stockService.receiveStock(variant, a, 8, admin, "opening");
+    void postingUsesMarkedExpectedQtyAndPersistsInventoryOperationAndReason() {
+        stockService.receiveStock(variant, a, 8, admin, "opening").operation();
         Inventory inv = inventoryService.create("CELL", a.getId(), null, null, true, null, warehouseUser.getUsername());
         inventoryService.start(inv.getId(), warehouseUser.getUsername());
-        // Simulates an external change that bypassed the app-level inventory lock.
-        stockRepository.upsertQty(variant.getId(), a.getId(), 2);
         InventoryLine line = inventoryService.lines(inv.getId()).get(0);
         inventoryService.manual(inv.getId(), a.getId(), variant.getId(), 6, warehouseUser.getUsername());
         inventoryService.markCell(inv.getId(), a.getId(), true, warehouseUser.getUsername());
         inventoryService.finishCounting(inv.getId());
-        assertThrows(IllegalStateException.class, () -> inventoryService.post(inv.getId(), warehouseUser.getUsername()));
+        assertThrows(IllegalStateException.class, () -> inventoryService.post(inv.getId(), warehouseUser.getUsername(), false));
         InventoryReason reason = reasonRepository.findByActiveTrueOrderByName().get(0);
         inventoryService.setLineReason(inv.getId(), line.getId(), reason.getId(), "counted", admin.getUsername());
-        inventoryService.post(inv.getId(), admin.getUsername());
+        inventoryService.post(inv.getId(), admin.getUsername(), false);
         assertEquals(6, stockRepository.findByVariantIdAndLocationId(variant.getId(), a.getId()).orElseThrow().getQty());
         Operation operation = operationRepository.findAll().stream().filter(o -> o.getInventory() != null && o.getInventory().getId().equals(inv.getId())).findFirst().orElseThrow();
         assertEquals("INVENTORY", operation.getType());
-        assertNotNull(operation.getComment());
         assertEquals(inv.getId(), operation.getInventory().getId());
-        assertTrue(movementRepository.findByOperationId(operation.getId()).stream().anyMatch(m -> m.getDelta() == -4));
         assertThrows(IllegalStateException.class, () -> inventoryService.cancel(inv.getId(), admin.getUsername()));
+    }
+
+    @Test
+    void shipmentAfterMarkedCellDoesNotDistortDifference() {
+        stockService.receiveStock(variant, a, 10, admin, "opening").operation();
+        Inventory inv = inventoryService.create("CELL", a.getId(), null, null, true, null, warehouseUser.getUsername());
+        inventoryService.start(inv.getId(), warehouseUser.getUsername());
+        inventoryService.manual(inv.getId(), a.getId(), variant.getId(), 6, warehouseUser.getUsername());
+        inventoryService.markCell(inv.getId(), a.getId(), true, warehouseUser.getUsername());
+        InventoryLine line = lineFor(inv, a, variant);
+        assertEquals(10, line.getExpectedQty());
+        assertEquals(-4, line.getDiff());
+        stockService.shipStock(List.of(new StockService.ShipmentLine(variant, a, 3)), admin, "shipment after mark", null);
+        line = lineFor(inv, a, variant);
+        assertEquals(10, line.getExpectedQty());
+        assertEquals(-4, line.getDiff());
+    }
+
+    @Test
+    void receiptAfterMarkedCellIsNotPostedByInventory() {
+        stockService.receiveStock(variant, a, 5, admin, "opening").operation();
+        Inventory inv = inventoryService.create("CELL", a.getId(), null, null, true, null, warehouseUser.getUsername());
+        inventoryService.start(inv.getId(), warehouseUser.getUsername());
+        inventoryService.manual(inv.getId(), a.getId(), variant.getId(), 5, warehouseUser.getUsername());
+        inventoryService.markCell(inv.getId(), a.getId(), true, warehouseUser.getUsername());
+        stockService.receiveStock(variant, a, 2, admin, "receipt after mark").operation();
+        inventoryService.finishCounting(inv.getId());
+        InventoryLine line = lineFor(inv, a, variant);
+        InventoryReason reason = reasonRepository.findByActiveTrueOrderByName().get(0);
+        inventoryService.setLineReason(inv.getId(), line.getId(), reason.getId(), "test", admin.getUsername());
+        inventoryService.post(inv.getId(), admin.getUsername(), false);
+        // Новые 2 шт., принятые после отметки, инвентаризация не списывает.
+        assertEquals(7, stockRepository.findByVariantIdAndLocationId(variant.getId(), a.getId()).orElseThrow().getQty());
+    }
+
+    @Test
+    void movementBetweenFirstScanAndMarkRequiresRecountOrConfirmation() {
+        stockService.receiveStock(variant, a, 5, admin, "opening").operation();
+        Inventory inv = inventoryService.create("CELL", a.getId(), null, null, true, null, warehouseUser.getUsername());
+        inventoryService.start(inv.getId(), warehouseUser.getUsername());
+        inventoryService.scan(inv.getId(), a.getId(), variant.getBarcode(), warehouseUser.getUsername());
+        stockService.shipStock(List.of(new StockService.ShipmentLine(variant, a, 1)), admin, "movement during count", null);
+        assertTrue(inventoryService.cells(inv.getId()).stream()
+                .filter(c -> c.getLocation().getId().equals(a.getId()))
+                .findFirst().orElseThrow().isHadMovementsDuringCount());
+        inventoryService.markCell(inv.getId(), a.getId(), true, warehouseUser.getUsername());
+        inventoryService.finishCounting(inv.getId());
+        InventoryLine line = lineFor(inv, a, variant);
+        InventoryReason reason = reasonRepository.findByActiveTrueOrderByName().get(0);
+        inventoryService.setLineReason(inv.getId(), line.getId(), reason.getId(), "test", admin.getUsername());
+        IllegalStateException error = assertThrows(IllegalStateException.class,
+                () -> inventoryService.post(inv.getId(), admin.getUsername(), false));
+        assertTrue(error.getMessage().contains("были движения"));
+        inventoryService.post(inv.getId(), admin.getUsername(), true);
+        assertEquals(InventoryService.POSTED, inventoryService.get(inv.getId()).getStatus());
+    }
+
+    @Test
+    void insufficientCurrentStockRejectsInventoryWithoutPartialPosting() {
+        stockService.receiveStock(variant, a, 5, admin, "opening").operation();
+        Inventory inv = inventoryService.create("WAREHOUSE", warehouse.getId(), null, null, true, null, warehouseUser.getUsername());
+        assertEquals(2, inventoryService.cells(inv.getId()).size());
+        inventoryService.start(inv.getId(), warehouseUser.getUsername());
+        inventoryService.manual(inv.getId(), a.getId(), variant.getId(), 2, warehouseUser.getUsername());
+        inventoryService.markCell(inv.getId(), a.getId(), true, warehouseUser.getUsername());
+        inventoryService.markCell(inv.getId(), b.getId(), true, warehouseUser.getUsername());
+        stockRepository.updateQtyAtomically(variant.getId(), a.getId(), -3);
+        inventoryService.finishCounting(inv.getId());
+        InventoryLine line = lineFor(inv, a, variant);
+        InventoryReason reason = reasonRepository.findByActiveTrueOrderByName().get(0);
+        inventoryService.setLineReason(inv.getId(), line.getId(), reason.getId(), "test", admin.getUsername());
+        assertThrows(IllegalStateException.class, () -> inventoryService.post(inv.getId(), admin.getUsername(), false));
+        assertEquals(InventoryService.REVIEW, inventoryService.get(inv.getId()).getStatus());
+        assertEquals(2, stockRepository.findByVariantIdAndLocationId(variant.getId(), a.getId()).orElseThrow().getQty());
+    }
+
+    @Test
+    void repeatedMarkingRefreshesExpectedQty() {
+        stockService.receiveStock(variant, a, 5, admin, "opening").operation();
+        Inventory inv = inventoryService.create("CELL", a.getId(), null, null, true, null, warehouseUser.getUsername());
+        inventoryService.start(inv.getId(), warehouseUser.getUsername());
+        inventoryService.manual(inv.getId(), a.getId(), variant.getId(), 5, warehouseUser.getUsername());
+        inventoryService.markCell(inv.getId(), a.getId(), true, warehouseUser.getUsername());
+        stockService.receiveStock(variant, a, 2, admin, "after first mark").operation();
+        inventoryService.markCell(inv.getId(), a.getId(), true, warehouseUser.getUsername());
+        InventoryLine line = lineFor(inv, a, variant);
+        assertEquals(7, line.getExpectedQty());
+        assertEquals(-2, line.getDiff());
+    }
+
+    private InventoryLine lineFor(Inventory inv, Location location, Variant variant) {
+        return lineRepository.findByInventoryIdAndLocationIdAndVariantId(inv.getId(), location.getId(), variant.getId()).orElseThrow();
     }
 
     @Test

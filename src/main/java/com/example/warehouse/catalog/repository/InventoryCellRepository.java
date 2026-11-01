@@ -27,4 +27,8 @@ public interface InventoryCellRepository extends JpaRepository<InventoryCell, Lo
 
     @Query("select count(c) from InventoryCell c where c.inventory.id = :inventoryId and c.counted = false and c.excluded = false")
     long countPending(@Param("inventoryId") Long inventoryId);
+
+    @Query("select c from InventoryCell c join fetch c.inventory i left join fetch i.startedBy left join fetch i.createdBy " +
+            "where c.location.id in :locationIds and i.status in ('COUNTING','REVIEW') order by c.id")
+    List<InventoryCell> findActiveForLocations(@Param("locationIds") List<Long> locationIds);
 }

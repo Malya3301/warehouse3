@@ -69,6 +69,7 @@ public class InventoryController {
         model.addAttribute("inventory", inv); model.addAttribute("cells", inventoryService.cells(id));
         model.addAttribute("lines", inventoryService.lines(id)); model.addAttribute("scans", inventoryService.scans(id));
         model.addAttribute("reasons", inventoryService.reasons()); model.addAttribute("pending", inventoryService.pending(id));
+        model.addAttribute("hasCellsRequiringRecount", inventoryService.hasCellsRequiringRecount(id));
         model.addAttribute("excludedLocationIds", inventoryService.excludedLocationIds(id));
         model.addAttribute("warehouses", warehouseRepository.findAllByOrderByName());
         model.addAttribute("breadcrumbs", crumbs("Инвентаризация №" + inv.getNumber()));
@@ -153,8 +154,9 @@ public class InventoryController {
     }
 
     @PostMapping("/{id}/post")
-    public String post(@PathVariable Long id, Authentication auth, RedirectAttributes redirect) {
-        return action(id, redirect, () -> inventoryService.post(id, auth.getName()));
+    public String post(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean confirmMovements,
+                       Authentication auth, RedirectAttributes redirect) {
+        return action(id, redirect, () -> inventoryService.post(id, auth.getName(), confirmMovements));
     }
 
     @PostMapping("/{id}/cancel")

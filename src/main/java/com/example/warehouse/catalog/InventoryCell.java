@@ -23,6 +23,10 @@ public class InventoryCell {
     private AppUser countedBy;
     @Column(name = "counted_at")
     private Instant countedAt;
+    @Column(name = "count_started_at")
+    private Instant countStartedAt;
+    @Column(name = "had_movements_during_count", nullable = false)
+    private boolean hadMovementsDuringCount;
     @Column(nullable = false)
     private boolean excluded;
     @Column(name = "exclusion_comment", columnDefinition = "TEXT")

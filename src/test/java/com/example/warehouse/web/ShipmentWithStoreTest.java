@@ -109,7 +109,7 @@ class ShipmentWithStoreTest {
         variant = variantRepository.save(variant);
 
         var admin = appUserRepository.findByUsername("admin").orElseThrow();
-        stockService.receiveStock(variant, location, 10, admin, "Первоначальный приход");
+        stockService.receiveStock(variant, location, 10, admin, "Первоначальный приход").operation();
     }
 
     @Test

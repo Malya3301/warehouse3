@@ -45,13 +45,12 @@ public class InventoryService {
         AppUser creator = user(username);
         List<Location> cells = resolveCells(type, areaId, rack, shelf);
         if (cells.isEmpty()) throw new IllegalArgumentException("В выбранной области нет ячеек склада для подсчёта");
-        locationRepository.lockByIds(cells.stream().map(Location::getId).sorted().toList());
-        Set<Long> requested = cells.stream().map(Location::getId).collect(Collectors.toSet());
-        for (Inventory open : inventoryRepository.findAllByOrderByCreatedAtDesc()) {
-            if (Set.of(DRAFT, COUNTING, REVIEW).contains(open.getStatus()) &&
-                    cellsInArea(open).stream().anyMatch(c -> requested.contains(c.getId()))) {
-                throw new IllegalStateException("Область пересекается с незавершённой инвентаризацией №" + open.getNumber());
-            }
+        List<Long> requestedIds = cells.stream().map(Location::getId).sorted().toList();
+        locationRepository.lockByIds(requestedIds);
+        List<Object[]> overlaps = inventoryRepository.findOpenOverlaps(requestedIds);
+        if (!overlaps.isEmpty()) {
+            String numbers = overlaps.stream().map(row -> String.valueOf(row[1])).collect(Collectors.joining(", "));
+            throw new IllegalStateException("Область пересекается с незавершённой инвентаризацией №" + numbers);
         }
         Inventory inventory = new Inventory();
         inventory.setNumber(inventoryRepository.nextNumber());
@@ -100,12 +99,6 @@ public class InventoryService {
         };
     }
 
-    private List<Location> cellsInArea(Inventory inv) {
-        List<InventoryCell> snapshot = cellRepository.findByInventoryIdOrderByLocationCode(inv.getId());
-        if (!snapshot.isEmpty()) return snapshot.stream().map(InventoryCell::getLocation).toList();
-        return resolveCells(inv.getAreaType(), inv.getAreaId(), inv.getAreaRackCode(), inv.getAreaShelfNumber());
-    }
-
     private boolean isShelf(Location location) {
         return "SHELF".equals(location.getType()) && location.getWarehouse() != null
                 && "WAREHOUSE".equals(location.getWarehouse().getType());
@@ -134,12 +127,14 @@ public class InventoryService {
         Inventory inv = activeCounting(id);
         InventoryCell cell = requireCell(inv, locationId);
         String barcode = code == null ? "" : code.trim();
-        Location scannedCell = locationRepository.findByBarcode(barcode).orElse(null);
+        Location scannedCell = barcode.isBlank() ? null : locationRepository.findByBarcode(barcode).orElse(null);
         if (scannedCell != null) {
             if (!scannedCell.getId().equals(locationId))
                 throw new IllegalArgumentException("Отсканирована другая ячейка. Выберите её отдельно.");
+            startCounting(cell);
             return new CountResult("CELL", scannedCell.getCode(), 0, null, null);
         }
+        if (barcode.isBlank()) return new CountResult("UNKNOWN", "Пустой штрихкод. Отсканируйте код ещё раз.", 0, null, null);
         Variant variant = variantRepository.findByBarcode(barcode).orElse(null);
         if (variant == null) return new CountResult("UNKNOWN", "Штрихкод не найден. Проверьте этикетку.", 0, null, null);
         InventoryLine line = lineRepository.findByInventoryIdAndLocationIdAndVariantId(id, locationId, variant.getId())
@@ -149,10 +144,11 @@ public class InventoryService {
         line.setCountedQty(next);
         line.setDiff(next - line.getExpectedQty());
         saveScan(inv, cell.getLocation(), variant, 1, false, null, username, null);
+        startCounting(cell);
         resetCounted(cell);
-        boolean otherModel = line.getExpectedQty() == 0 && (hasDifferentModel(cell.getLocation(), variant.getFrameModel().getId())
-                || lineRepository.findByInventoryId(id).stream().anyMatch(existing -> existing.getLocation().getId().equals(locationId)
-                && existing.getExpectedQty() > 0 && !existing.getVariant().getFrameModel().getId().equals(variant.getFrameModel().getId())));
+        Long modelId = variant.getFrameModel().getId();
+        boolean otherModel = line.getExpectedQty() == 0 && (hasDifferentModel(cell.getLocation(), modelId)
+                || lineRepository.countDifferentModelLines(id, locationId, modelId) > 0);
         boolean suspicious = line.getExpectedQty() > 0 && next > line.getExpectedQty() * 3;
         String warning = otherModel ? "Внимание: оправа относится к другой модели, чем содержимое ячейки."
                 : suspicious ? "Подозрительно большое количество: больше трёх ожидаемого." : null;
@@ -172,6 +168,7 @@ public class InventoryService {
         if (delta != 0) saveScan(inv, cell.getLocation(), variant, quantity, true, line.getCountedQty(), username, null);
         line.setCountedQty(quantity);
         line.setDiff(quantity - line.getExpectedQty());
+        startCounting(cell);
         resetCounted(cell);
         return new CountResult("VARIANT", null, quantity, variant, line.getExpectedQty());
     }
@@ -193,6 +190,7 @@ public class InventoryService {
         original.setCancelled(true);
         saveScan(inv, cell.getLocation(), original.getVariant(), original.isManual() ? restored - current : -original.getDelta(),
                 original.isManual(), current, username, original);
+        startCounting(cell);
         resetCounted(cell);
     }
 
@@ -212,6 +210,19 @@ public class InventoryService {
         scanRepository.save(scan);
     }
 
+    private void startCounting(InventoryCell cell) {
+        if (cell.getCountStartedAt() == null) {
+            cell.setCountStartedAt(Instant.now());
+            cellRepository.saveAndFlush(cell);
+        }
+    }
+
+    private void startCountingIfNeeded(InventoryCell cell) {
+        if (cell.getCountStartedAt() == null) return;
+        if (cell.isCounted() || cell.isExcluded()) return;
+        cell.setHadMovementsDuringCount(true);
+    }
+
     private void resetCounted(InventoryCell cell) {
         cell.setCounted(false); cell.setCountedBy(null); cell.setCountedAt(null);
         cell.setExcluded(false); cell.setExclusionComment(null);
@@ -226,9 +237,14 @@ public class InventoryService {
 
     @Transactional
     public void markCell(Long id, Long locationId, boolean counted, String username) {
-        InventoryCell cell = requireCell(activeCounting(id), locationId);
-        cell.setCounted(counted); cell.setExcluded(false); cell.setExclusionComment(null);
-        cell.setCountedBy(counted ? user(username) : null); cell.setCountedAt(counted ? Instant.now() : null);
+        Inventory inv = activeCounting(id);
+        InventoryCell cell = requireCell(inv, locationId);
+        if (counted) refreshExpectedOnMark(inv, cell, user(username));
+        else {
+            cell.setCounted(false); cell.setCountedBy(null); cell.setCountedAt(null);
+            cell.setExcluded(false); cell.setExclusionComment(null);
+            cellRepository.saveAndFlush(cell);
+        }
     }
 
     @Transactional
@@ -237,6 +253,29 @@ public class InventoryService {
         InventoryCell cell = requireCell(activeCounting(id), locationId);
         cell.setExcluded(true); cell.setCounted(false); cell.setExclusionComment(comment.trim());
         cell.setCountedBy(user(username)); cell.setCountedAt(Instant.now());
+    }
+
+    /** Отметка «посчитана»: фиксирует ожидаемое количество по текущему stock, включая непросканированные варианты. */
+    private void refreshExpectedOnMark(Inventory inv, InventoryCell cell, AppUser counter) {
+        Location location = cell.getLocation();
+        List<InventoryLine> existing = lineRepository.findByInventoryIdAndLocationId(inv.getId(), location.getId());
+        Map<Long, InventoryLine> byVariant = new LinkedHashMap<>();
+        for (InventoryLine line : existing) byVariant.put(line.getVariant().getId(), line);
+        for (Stock stock : stockRepository.findPositiveByLocationId(location.getId())) {
+            InventoryLine line = byVariant.get(stock.getVariant().getId());
+            if (line == null) {
+                line = newLine(inv, location, stock.getVariant(), stock.getQty());
+                byVariant.put(stock.getVariant().getId(), line);
+            } else line.setExpectedQty(stock.getQty());
+        }
+        for (InventoryLine line : existing) {
+            if (byVariant.get(line.getVariant().getId()) == line)
+                line.setDiff(line.getCountedQty() - line.getExpectedQty());
+        }
+        cell.setCounted(true); cell.setExcluded(false); cell.setExclusionComment(null);
+        cell.setCountedBy(counter); cell.setCountedAt(Instant.now());
+        lineRepository.saveAllAndFlush(byVariant.values());
+        cellRepository.saveAndFlush(cell);
     }
 
     @Transactional
@@ -270,12 +309,26 @@ public class InventoryService {
     }
 
     @Transactional
-    public String post(Long id, String username) {
+    public void recountCell(Long id, Long locationId, String username) {
+        requireManager(user(username));
+        InventoryCell cell = requireCell(activeCounting(id), locationId);
+        cell.setCounted(false); cell.setCountedBy(null); cell.setCountedAt(null);
+        cell.setExcluded(false); cell.setExclusionComment(null);
+        cell.setHadMovementsDuringCount(false);
+        // Дата первого скана сохраняется: пользователь уже начал работу с ячейкой.
+    }
+
+    @Transactional
+    public String post(Long id, String username, boolean confirmMovements) {
         AppUser approver = user(username); requireManager(approver);
         Inventory inv = get(id); requireStatus(inv, REVIEW);
+        List<InventoryCell> cells = cellRepository.lockByInventoryId(id);
         List<InventoryLine> lines = lineRepository.findDetails(id);
-        Set<Long> excludedLocations = cellRepository.findByInventoryId(id).stream().filter(InventoryCell::isExcluded)
+        Set<Long> excludedLocations = cells.stream().filter(InventoryCell::isExcluded)
                 .map(c -> c.getLocation().getId()).collect(Collectors.toSet());
+        if (!confirmMovements && cells.stream().anyMatch(c -> c.isHadMovementsDuringCount() && !c.isExcluded())) {
+            throw new IllegalStateException("Есть ячейки, в которых были движения во время подсчёта. Пересчитайте их или подтвердите, что пересчёт не нужен.");
+        }
         for (InventoryLine line : lines) {
             if (excludedLocations.contains(line.getLocation().getId())) continue;
             if (line.getDiff() != 0 && line.getReason() == null)
@@ -283,7 +336,7 @@ public class InventoryService {
             if (line.getDiff() > 0 && hasDifferentModel(line.getLocation(), line.getVariant().getFrameModel().getId()))
                 throw new IllegalStateException("Излишек другой модели в ячейке " + line.getLocation().getCode() + ". Верните документ в подсчёт и исправьте строку.");
         }
-        Operation operation = stockService.postInventory(inv, lines, approver);
+        Operation operation = stockService.postInventory(inv, cells, lines, approver);
         inv.setStatus(POSTED); inv.setApprovedBy(approver); inv.setPostedAt(Instant.now());
         inventoryRepository.save(inv);
         return operation.getComment();
@@ -317,6 +370,12 @@ public class InventoryService {
         List<Long> ids = cells.stream().map(Location::getId).toList();
         long variants = stockRepository.findPositiveForLocations(ids).stream().map(s -> s.getVariant().getId()).distinct().count();
         return new AreaPreview(cells.size(), variants);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean hasCellsRequiringRecount(Long id) {
+        return cellRepository.findByInventoryId(id).stream()
+                .anyMatch(c -> c.isHadMovementsDuringCount() && !c.isExcluded());
     }
 
     public record AreaPreview(int cells, long variants) {}

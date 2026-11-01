@@ -63,6 +63,7 @@ public class ReceiveService {
         int rows = 0;
         String lastColorsLabel = null;
         String lastBarcode = null;
+        java.util.List<String> inventoryWarnings = new ArrayList<>();
         for (int i = 0; i < quantities.size(); i++) {
             int line = i + 1;
             boolean noSize = "true".equalsIgnoreCase(at(form.getNoSize(), i));
@@ -89,12 +90,12 @@ public class ReceiveService {
             lastColorsLabel = variant.getColorsLabel();
             lastBarcode = variant.getBarcode();
             // StockService participates in this transaction, so later failures undo this and earlier rows.
-            stockService.receiveStock(variant, location, qty, user, form.getComment());
+            inventoryWarnings.add(stockService.receiveStock(variant, location, qty, user, form.getComment()).warning());
             total += qty;
             rows++;
         }
         return new ReceiveResult(model.getCode(), lastColorsLabel, lastBarcode,
-                location.getCode(), total, rows);
+                location.getCode(), total, rows, inventoryWarnings.stream().filter(java.util.Objects::nonNull).toList());
     }
 
     private List<VariantService.ColorChoice> resolveColors(ReceiveForm form) {
@@ -171,5 +172,6 @@ public class ReceiveService {
     }
 
     public record ReceiveResult(String modelCode, String colorsLabel, String barcode,
-                                String locationCode, int quantity, int rows) { }
+                                String locationCode, int quantity, int rows,
+                                List<String> inventoryWarnings) { }
 }
