@@ -781,6 +781,13 @@
                 html += ' <span class="text-muted" style="font-weight:400;">(' + refEscape(item.code) + ')</span>';
             }
             html += '</div>';
+            var isBrand = window.REF_TYPE === 'brands';
+            if (isBrand) {
+                var count = item.modelsCount == null ? 0 : item.modelsCount;
+                html += '<div class="model-meta">Активных моделей: ' + count + '</div>';
+                html += '<a class="btn btn-sm btn-success mt-2" href="/dictionaries/brands/' +
+                        item.id + '/models">Модели →</a>';
+            }
             if (window.REF_CAN_EDIT) {
                 html += '<div class="d-flex gap-2 mt-2 flex-wrap">';
                 html += '<button type="button" class="btn btn-sm btn-outline-primary" onclick="refEditFrom(' +

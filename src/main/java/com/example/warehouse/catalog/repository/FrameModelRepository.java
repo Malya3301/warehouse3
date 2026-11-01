@@ -15,4 +15,7 @@ public interface FrameModelRepository extends JpaRepository<FrameModel, Long> {
     List<FrameModel> findByBrand_IdOrderByCode(Long brandId);
 
     Optional<FrameModel> findByBrandIdAndCode(Long brandId, String code);
+
+    /** Число активных моделей бренда — для карточки бренда в списке. */
+    long countByBrand_IdAndArchivedFalse(Long brandId);
 }

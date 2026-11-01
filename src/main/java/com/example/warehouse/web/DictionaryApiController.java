@@ -10,7 +10,9 @@ import com.example.warehouse.catalog.repository.ColorRepository;
 import com.example.warehouse.catalog.repository.GenderRepository;
 import com.example.warehouse.catalog.repository.MaterialRepository;
 import com.example.warehouse.catalog.repository.ShapeRepository;
+import com.example.warehouse.catalog.repository.FrameModelRepository;
 import com.example.warehouse.catalog.repository.VariantColorRepository;
+import com.example.warehouse.catalog.repository.VariantRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -47,6 +49,8 @@ public class DictionaryApiController {
     private final ShapeRepository shapeRepository;
     private final GenderRepository genderRepository;
     private final VariantColorRepository variantColorRepository;
+    private final FrameModelRepository frameModelRepository;
+    private final VariantRepository variantRepository;
 
     /** Типы, которые умеет этот контроллер. */
     private static final List<String> TYPES = List.of("brands", "colors", "materials", "shapes", "genders");
@@ -248,6 +252,11 @@ public class DictionaryApiController {
         row.put("name", nameOf(entity));
         row.put("code", codeOf(entity));
         row.put("archived", isArchived(entity));
+        // Для брендов сразу показываем число активных моделей: пользователь видит,
+        // есть ли смысл переходить внутрь бренда.
+        if (entity instanceof Brand brand) {
+            row.put("modelsCount", frameModelRepository.countByBrand_IdAndArchivedFalse(brand.getId()));
+        }
         return row;
     }
 
