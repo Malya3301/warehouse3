@@ -17,8 +17,6 @@ import org.springframework.transaction.annotation.Propagation;
 
 import java.util.List;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -121,6 +119,42 @@ class QuickVariantApiTest {
 
     @Test
     @WithMockUser(username = "warehouse_user", roles = "WAREHOUSE")
+    void quickVariantReturnsExistingVariantWithoutChangingDatabase() throws Exception {
+        Variant existing = new Variant();
+        existing.setFrameModel(model);
+        existing.setColor(color);
+        existing.setColorsKey(color.getId() + ":1");
+        existing.setSizeLens(52);
+        existing.setSizeBridge(18);
+        existing.setSizeTemple(140);
+        existing.setBarcode("1" + (System.currentTimeMillis() % 1_000_000));
+        existing = variantRepository.save(existing);
+        long variantsBefore = variantRepository.count();
+
+        String jsonPayload = String.format("""
+                {
+                    "brandId": %d,
+                    "existingModelId": %d,
+                    "existingColorId": %d,
+                    "sizeLens": 52,
+                    "sizeBridge": 18,
+                    "sizeTemple": 140
+                }
+                """, brand.getId(), model.getId(), color.getId());
+        mockMvc.perform(post("/stock/quick-variant").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonPayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outcome", is("EXISTS")))
+                .andExpect(jsonPath("$.badge", is("Вариант уже есть")))
+                .andExpect(jsonPath("$.barcode", is(existing.getBarcode())))
+                .andExpect(jsonPath("$.variantId", is(existing.getId().intValue())));
+
+        assertEquals(variantsBefore, variantRepository.count());
+    }
+
+    @Test
+    @WithMockUser(username = "warehouse_user", roles = "WAREHOUSE")
     void quickVariantCreatesVariantWithoutStockOrMovements() throws Exception {
         String jsonPayload = String.format("""
                 {
@@ -145,67 +179,34 @@ class QuickVariantApiTest {
                 .andExpect(jsonPath("$.printUrl", startsWith("/variants/")));
 
         Variant created = variantRepository.findByFrameModelAndColorAndSize(model, color, 52, 18, 140).orElseThrow();
-        assertNotNull(created);
         assertFalse(created.isArchived());
-
-        // Правило AGENTS.md: создание карточки варианта для печати не создаёт остатков и движений!
         assertTrue(stockRepository.findByVariantId(created.getId()).isEmpty(),
-                "Остаток в stock не должен создаваться при предварительном получении штрихкода");
+                "Остаток в stock не должен создаваться при печати штрихкода");
         assertTrue(movementRepository.findByVariantIdOrderByOperationCreatedAtDesc(created.getId()).isEmpty(),
-                "Движения movement не должны создаваться при предварительном получении штрихкода");
+                "Движения movement не должны создаваться при печати штрихкода");
     }
 
     @Test
     @WithMockUser(username = "warehouse_user", roles = "WAREHOUSE")
-    void quickVariantIdempotentReturnsSameBarcodeWithoutIncrement() throws Exception {
+    void quickVariantForNewModelCreatesModelAndVariant() throws Exception {
+        String modelCode = "NEW-MODEL-" + UUID.randomUUID().toString().substring(0, 5);
         String jsonPayload = String.format("""
                 {
                     "brandId": %d,
-                    "existingModelId": %d,
+                    "newModelCode": "%s",
                     "existingColorId": %d,
-                    "sizeLens": 50,
-                    "sizeBridge": 19,
-                    "sizeTemple": 145
+                    "sizeLens": 52,
+                    "sizeBridge": 18,
+                    "sizeTemple": 140
                 }
-                """, brand.getId(), model.getId(), color.getId());
-
-        // Первый вызов — создание
-        String response1 = mockMvc.perform(post("/stock/quick-variant").with(csrf())
+                """, brand.getId(), modelCode, color.getId());
+        mockMvc.perform(post("/stock/quick-variant").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonPayload))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.outcome", is("CREATED")))
-                .andReturn().getResponse().getContentAsString();
-        long sequenceAfterCreate = jdbcTemplate.queryForObject(
-                "SELECT last_value FROM seq_barcode_variant", Long.class);
-
-        // Второй вызов — идемпотентно возвращает существующий вариант
-        String response2 = mockMvc.perform(post("/stock/quick-variant").with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(jsonPayload))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.ok", is(true)))
-                .andExpect(jsonPath("$.outcome", is("EXISTS")))
-                .andExpect(jsonPath("$.badge", is("Вариант уже есть")))
-                .andReturn().getResponse().getContentAsString();
-        long sequenceAfterRepeat = jdbcTemplate.queryForObject(
-                "SELECT last_value FROM seq_barcode_variant", Long.class);
-        assertEquals(sequenceAfterCreate, sequenceAfterRepeat,
-                "Повторный findOrCreate не должен расходовать sequence штрихкодов");
-        assertEquals(barcodeFrom(response1), barcodeFrom(response2));
-
-        long count = variantRepository.findAll().stream()
-                .filter(v -> v.getFrameModel().getId().equals(model.getId())
-                        && v.getColor().getId().equals(color.getId())
-                        && v.getSizeLens() == 50)
-                .count();
-        assertEquals(1, count, "Дубликат варианта не должен создаваться");
-    }
-
-    private String barcodeFrom(String json) {
-        Matcher matcher = Pattern.compile("\\\"barcode\\\":\\\"(\\d+)\\\"").matcher(json);
-        assertTrue(matcher.find(), "Ответ должен содержать штрихкод: " + json);
-        return matcher.group(1);
+                .andExpect(jsonPath("$.barcode", startsWith("1")))
+                .andExpect(jsonPath("$.variantId", org.hamcrest.Matchers.notNullValue()));
     }
 
     @Test
@@ -214,6 +215,7 @@ class QuickVariantApiTest {
         Variant archived = new Variant();
         archived.setFrameModel(model);
         archived.setColor(color);
+        archived.setColorsKey(color.getId() + ":1");
         archived.setSizeLens(54);
         archived.setSizeBridge(17);
         archived.setSizeTemple(140);
@@ -236,20 +238,62 @@ class QuickVariantApiTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonPayload))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.ok", is(true)))
                 .andExpect(jsonPath("$.outcome", is("RESTORED")))
                 .andExpect(jsonPath("$.badge", is("Возвращён из архива")))
                 .andExpect(jsonPath("$.barcode", is(archived.getBarcode())));
 
-        Variant restored = variantRepository.findById(archived.getId()).orElseThrow();
-        assertFalse(restored.isArchived(), "Архивированный вариант должен восстанавливаться");
+        assertFalse(variantRepository.findById(archived.getId()).orElseThrow().isArchived(),
+                "Архивированный вариант должен восстанавливаться");
+    }
+
+    @Test
+    @WithMockUser(username = "warehouse_user", roles = "WAREHOUSE")
+    void repeatedQuickVariantRequestsReturnSameBarcodeWithoutNewVariant() throws Exception {
+        String jsonPayload = String.format("""
+                {
+                    "brandId": %d,
+                    "existingModelId": %d,
+                    "existingColorId": %d,
+                    "sizeLens": 50,
+                    "sizeBridge": 19,
+                    "sizeTemple": 145
+                }
+                """, brand.getId(), model.getId(), color.getId());
+
+        String response1 = mockMvc.perform(post("/stock/quick-variant").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonPayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outcome", is("CREATED")))
+                .andReturn().getResponse().getContentAsString();
+        long sequenceAfterCreate = jdbcTemplate.queryForObject(
+                "SELECT last_value FROM seq_barcode_variant", Long.class);
+
+        String response2 = mockMvc.perform(post("/stock/quick-variant").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonPayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outcome", is("EXISTS")))
+                .andExpect(jsonPath("$.badge", is("Вариант уже есть")))
+                .andReturn().getResponse().getContentAsString();
+        long sequenceAfterRepeat = jdbcTemplate.queryForObject(
+                "SELECT last_value FROM seq_barcode_variant", Long.class);
+        assertEquals(sequenceAfterCreate, sequenceAfterRepeat,
+                "Повторный findOrCreate не должен расходовать sequence штрихкодов");
+        assertEquals(barcodeFrom(response1), barcodeFrom(response2));
+
+        long count = variantRepository.findAll().stream()
+                .filter(v -> v.getFrameModel().getId().equals(model.getId())
+                        && v.getColor().getId().equals(color.getId())
+                        && v.getSizeLens() == 50)
+                .count();
+        assertEquals(1, count, "Дубликат варианта не должен создаваться");
     }
 
     @Test
     @WithMockUser(username = "warehouse_user", roles = "WAREHOUSE")
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void receiveAfterQuickVariantUsesSameVariantWithoutDuplicate() throws Exception {
-        // 1. Предварительный запрос штрихкода перед печатью наклейки
         String jsonPayload = String.format("""
                 {
                     "brandId": %d,
@@ -270,7 +314,6 @@ class QuickVariantApiTest {
         Variant created = variantRepository.findByFrameModelAndColorAndSize(model, color, 53, 18, 142).orElseThrow();
         String expectedBarcode = created.getBarcode();
 
-        // 2. Затем пользователь нажимает «Принять на склад» с теми же параметрами
         mockMvc.perform(post("/stock/receive").with(csrf())
                         .param("brandId", String.valueOf(brand.getId()))
                         .param("existingModelId", String.valueOf(model.getId()))
@@ -284,17 +327,22 @@ class QuickVariantApiTest {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/stock/receive"));
 
-        // 3. Проверяем, что принят ТАК ЖЕ САМЫЙ вариант, дубль не создан
         long variantsCount = variantRepository.findAll().stream()
                 .filter(v -> v.getFrameModel().getId().equals(model.getId())
                         && v.getColor().getId().equals(color.getId())
                         && v.getSizeLens() == 53)
                 .count();
         assertEquals(1, variantsCount, "После приёмки не должен создаваться второй вариант");
-
         Stock stock = stockRepository.findByVariantIdAndLocationId(created.getId(), cell.getId()).orElseThrow();
         assertEquals(7, stock.getQty(), "Остаток должен быть равен принятому количеству");
         assertEquals(expectedBarcode, variantRepository.findById(created.getId()).orElseThrow().getBarcode());
+    }
+
+    private String barcodeFrom(String json) {
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("\\\"barcode\\\":\\\"(\\d+)\\\"").matcher(json);
+        assertTrue(matcher.find(), "Ответ должен содержать штрихкод: " + json);
+        return matcher.group(1);
     }
 
     @Test
