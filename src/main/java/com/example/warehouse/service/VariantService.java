@@ -339,7 +339,7 @@ public class VariantService {
      * в разумные пределы — это отсекает явный мусор (дужка 1000 мм).
      * Ошибка — понятный текст для человека, без технических деталей.
      */
-    public void validateSize(int lens, int bridge, int temple) {
+    public static void validateSize(int lens, int bridge, int temple) {
         if (lens != 0 && (lens < MIN_LENS || lens > MAX_LENS)) {
             throw new IllegalArgumentException(
                     "Ширина линзы должна быть от " + MIN_LENS + " до " + MAX_LENS + " мм (например, 52)");

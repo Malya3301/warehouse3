@@ -64,6 +64,12 @@ public class SecurityConfig {
                         // Сканер и поиск по коду: нужен и представителю (свои образцы), и первому этажу
                         .requestMatchers("/scan", "/api/scan/**").hasAnyRole("ADMIN", "MANAGER", "WAREHOUSE", "REPRESENTATIVE")
 
+                        // Правка каталога вариантов: только руководитель и администратор.
+                        // Правила стоят выше общего /variants/** и закрывают прямые запросы,
+                        // даже если страница карточки остаётся видимой всем вошедшим.
+                        .requestMatchers("/variants/*/edit-data", "/variants/*/edit-preview", "/variants/*/edit", "/variants/*/history")
+                        .hasAnyRole("ADMIN", "MANAGER")
+
                         // Просмотр карточек и картинок штрихкодов — всем, кто вошёл
                         // (в том числе представителю: ему нужны этикетки и остатки по своим образцам)
                         .requestMatchers("/barcode/**", "/variants/**", "/").authenticated()
