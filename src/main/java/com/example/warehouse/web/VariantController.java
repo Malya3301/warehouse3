@@ -4,6 +4,7 @@ import com.example.warehouse.catalog.*;
 import com.example.warehouse.catalog.repository.*;
 import com.example.warehouse.web.dto.Breadcrumb;
 import com.example.warehouse.web.dto.VariantCellStock;
+import com.example.warehouse.web.dto.VariantChangeRow;
 import com.example.warehouse.service.BarcodeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,6 +35,7 @@ public class VariantController {
     private final MovementRepository movementRepository;
     private final StoreOrderItemRepository storeOrderItemRepository;
     private final BarcodeService barcodeService;
+    private final VariantChangeRepository variantChangeRepository;
 
     @GetMapping("/{id}")
     public String showVariant(@PathVariable Long id, ModelMap modelMap) {
@@ -95,9 +97,10 @@ public class VariantController {
         modelMap.addAttribute("suitcaseQty", suitcaseQty);
         modelMap.addAttribute("totalQty", availableQty + suitcaseQty);
         modelMap.addAttribute("demandQty", demandQty);
+        modelMap.addAttribute("sizeLabel", sizeLabel(variant));
         modelMap.addAttribute("activeOrders", activeOrders);
         modelMap.addAttribute("lastMovements", lastMovements);
-        modelMap.addAttribute("sizeLabel", sizeLabel(variant));
+        modelMap.addAttribute("changes", recentChanges(id));
         return "variants/show";
     }
 
@@ -145,6 +148,34 @@ public class VariantController {
 
     private String normalizeSize(String size) {
         return "30x20".equals(size) ? "30x20" : "40x30";
+    }
+
+    /**
+     * История правок варианта для страницы: максимум 50 записей, свежие сверху.
+     * Пользователь подтягивается join fetch — шаблон не трогает ленивые связи.
+     */
+    private List<VariantChangeRow> recentChanges(Long variantId) {
+        return variantChangeRepository.findRecentWithUser(variantId).stream()
+                .map(change -> new VariantChangeRow(
+                        change.getId(),
+                        change.getCreatedAt(),
+                        change.getUser().getUsername(),
+                        fieldLabel(change.getField()),
+                        change.getOldValue(),
+                        change.getNewValue(),
+                        change.getReason()))
+                .toList();
+    }
+
+    /** Человеческие названия полей: в шаблоне и в API используются одни и те же. */
+    static String fieldLabel(String field) {
+        return switch (field == null ? "" : field) {
+            case "MODEL" -> "Модель и бренд";
+            case "COLORS" -> "Цвет и тип отделки";
+            case "SIZE" -> "Размер";
+            case "ARCHIVED" -> "Архив";
+            default -> field;
+        };
     }
 
     static String sizeLabel(Variant variant) {

@@ -3,6 +3,7 @@ package com.example.warehouse.web;
 import com.example.warehouse.catalog.Color;
 import com.example.warehouse.catalog.FrameModel;
 import com.example.warehouse.catalog.repository.BrandRepository;
+import com.example.warehouse.catalog.repository.ColorFinishRepository;
 import com.example.warehouse.catalog.repository.ColorRepository;
 import com.example.warehouse.catalog.repository.FrameModelRepository;
 import com.example.warehouse.catalog.repository.GenderRepository;
@@ -43,6 +44,7 @@ public class CatalogApiController {
     private final BrandRepository brandRepository;
     private final FrameModelRepository frameModelRepository;
     private final ColorRepository colorRepository;
+    private final ColorFinishRepository colorFinishRepository;
     private final GenderRepository genderRepository;
     private final MaterialRepository materialRepository;
     private final ShapeRepository shapeRepository;
@@ -59,6 +61,10 @@ public class CatalogApiController {
         Map<String, Object> refs = new java.util.LinkedHashMap<>();
         refs.put("brands", brands());
         refs.put("colors", colors());
+        // Типы отделки для окна правки варианта: только активные, в порядке сортировки.
+        refs.put("finishes", colorFinishRepository.findByActiveTrueOrderBySortOrderAscNameAsc().stream()
+                .map(f -> Map.<String, Object>of("id", f.getId(), "name", f.getName(), "default", f.isDefaultFinish()))
+                .toList());
         refs.put("genders", genderRepository.findByArchivedFalseOrderByName().stream()
                 .map(g -> Map.<String, Object>of("id", g.getId(), "name", g.getName())).toList());
         refs.put("materials", materialRepository.findByArchivedFalseOrderByName().stream()

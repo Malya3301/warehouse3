@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title th:text="${brand.name} + ' ' + ${model.code} + ' — вариант'">Вариант</title>
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
     <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
 </head>
 <body class="bg-light">
@@ -24,7 +26,11 @@
             <a th:if="${canEditCatalog}"
                th:href="@{/dictionaries/models/{id}/variants(id=${model.id})}" class="text-decoration-none">← К вариантам модели</a>
         </div>
-        <a th:href="@{/}" class="btn btn-outline-secondary">На главную</a>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <button type="button" class="btn btn-primary" th:if="${canEditCatalog}"
+                    id="variantEditBtn" onclick="veOpen()">✏️ Изменить</button>
+            <a th:href="@{/}" class="btn btn-outline-secondary">На главную</a>
+        </div>
     </div>
 
     <div th:if="${neverReceived}" class="alert alert-secondary py-2 mb-3">
@@ -237,7 +243,35 @@
         </div>
     </div>
 
-    <!-- Последние движения -->
+    <!-- История изменений: кто и когда правил вариант. Видна тем, кто может править. -->
+    <div class="card shadow-sm mt-4" th:if="${canEditCatalog}">
+        <div class="card-header fw-bold">История изменений</div>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover mb-0 align-middle">
+                <thead class="table-light">
+                <tr>
+                    <th>Дата</th>
+                    <th>Кто</th>
+                    <th>Что</th>
+                    <th>Было</th>
+                    <th>Стало</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="ch : ${changes}">
+                    <td class="text-nowrap" th:text="${#temporals.format(ch.createdAt(), 'dd.MM.yyyy HH:mm')}">01.01.2026 10:00</td>
+                    <td th:text="${ch.userName()}">manager</td>
+                    <td th:text="${ch.fieldLabel()}">Цвет и тип отделки</td>
+                    <td class="text-muted" th:text="${ch.oldValue() ?: '—'}">—</td>
+                    <td class="fw-semibold" th:text="${ch.newValue() ?: '—'}">—</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(changes)}">
+                    <td colspan="5" class="text-center text-muted py-3">Изменений пока не было</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
     <div class="card shadow-sm mt-4">
         <div class="card-header fw-bold">Последние движения (до 20)</div>
         <div class="table-responsive">
@@ -269,6 +303,710 @@
         </div>
     </div>
 </div>
+
+<!-- ============================================================
+     Окно «Изменить вариант» — только ADMIN и MANAGER.
+     Разметка без Thymeleaf-выражений, кроме id варианта и CSRF:
+     всё остальное приходит из /variants/{id}/edit-data и /dictionaries/api/refs.
+     Данные не теряются: при ошибке окно остаётся открытым, поля не сбрасываются.
+     ============================================================ -->
+<style>
+    /* На телефоне окно занимает весь экран: кнопки внизу не уезжают под клавиатуру,
+       а содержимое прокручивается. На большом экране — обычное окно. */
+    @media (max-width: 575.98px) {
+        #variantEditModal .modal-dialog-scrollable {
+            margin: 0;
+            height: 100dvh;
+            max-height: 100dvh;
+        }
+        #variantEditModal .modal-content { border: 0; border-radius: 0; }
+    }
+    #variantEditModal .modal-footer { flex-wrap: wrap; }
+    #variantEditModal .modal-footer > .btn { flex: 1 1 auto; }
+    #variantEditModal .ve-color-row .form-label { font-size: .8125rem; }
+</style>
+
+<div th:if="${canEditCatalog}" class="modal fade" id="variantEditModal" tabindex="-1"
+     aria-labelledby="variantEditTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="variantEditTitle">Изменить вариант</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+            </div>
+            <div class="modal-body">
+                <div id="veLoading" class="text-center text-muted py-4">
+                    <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+                    Загружаем данные варианта…
+                </div>
+                <div id="veError" class="alert alert-danger d-none" role="alert"></div>
+
+                <form id="veForm" class="d-none" onsubmit="return false;" autocomplete="off">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold" for="veBrand">Бренд *</label>
+                        <select id="veBrand" class="form-select form-select-lg" onchange="veOnBrandChange()"></select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold" for="veModel">Модель *</label>
+                        <input type="search" id="veModelSearch" class="form-control mb-2"
+                               placeholder="Поиск по коду модели" oninput="veOnModelSearch()">
+                        <select id="veModel" class="form-select form-select-lg" onchange="veOnModelChange()"></select>
+                        <div id="veNewModelBox" class="mt-2 p-2 border rounded bg-light d-none">
+                            <label class="form-label" for="veNewModelCode">Код новой модели *</label>
+                            <input type="text" id="veNewModelCode" class="form-control" placeholder="Например: 020">
+                            <div class="small text-muted mt-1">
+                                Новая модель создаётся только с кодом. Пол, материал и форму
+                                можно указать позже в разделе «Модели».
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="form-label fw-bold mb-0">Цвета и тип отделки *</span>
+                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="veAddColorRow(null, null)">
+                                ➕ Ещё цвет
+                            </button>
+                        </div>
+                        <div id="veColorRows"></div>
+                        <div class="small text-muted">
+                            В одном варианте может быть несколько цветов — например, чёрный и прозрачный.
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <span class="form-label fw-bold">Размер (линза — мост — дужка)</span>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="veNoSize" onchange="veOnNoSizeChange()">
+                            <label class="form-check-label" for="veNoSize">Без размера</label>
+                        </div>
+                        <div id="veSizeFields" class="row g-2">
+                            <div class="col-4">
+                                <input type="number" id="veSizeLens" class="form-control" inputmode="numeric"
+                                       placeholder="Линза">
+                            </div>
+                            <div class="col-4">
+                                <input type="number" id="veSizeBridge" class="form-control" inputmode="numeric"
+                                       placeholder="Мост">
+                            </div>
+                            <div class="col-4">
+                                <input type="number" id="veSizeTemple" class="form-control" inputmode="numeric"
+                                       placeholder="Дужка">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="form-label" for="veReason">Комментарий</label>
+                        <textarea id="veReason" class="form-control" rows="2"
+                                  placeholder="Необязательно: почему меняете вариант"></textarea>
+                    </div>
+
+                    <div id="veStale" class="alert alert-warning d-none mt-3">
+                        Данные изменились — нажмите «Проверить» ещё раз.
+                    </div>
+                    <div id="veBlockers" class="mt-3"></div>
+                    <div id="veWarnings" class="mt-3"></div>
+
+                    <div id="vePreviewBox" class="mt-3 d-none">
+                        <div class="fw-bold mb-2">Что изменится</div>
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-2">
+                                <thead class="table-light">
+                                <tr><th>Что</th><th>Было</th><th>Стало</th></tr>
+                                </thead>
+                                <tbody id="vePreviewRows"></tbody>
+                            </table>
+                        </div>
+                        <div id="vePreviewEmpty" class="text-muted small d-none">Изменений нет — данные совпадают с текущими.</div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+                <button type="button" class="btn btn-outline-primary" id="vePreviewBtn" onclick="vePreview()" disabled>
+                    Проверить
+                </button>
+                <button type="button" class="btn btn-primary" id="veSaveBtn" onclick="veSave()" disabled>Сохранить</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script th:if="${canEditCatalog}" th:inline="javascript">
+    /*
+      Окно «Изменить вариант».
+      - GET /variants/{id}/edit-data — текущие значения;
+      - POST /variants/{id}/edit-preview — что изменится, дубли и конфликты ячеек;
+      - POST /variants/{id}/edit — сохранение (штрихкод не меняется).
+      «Сохранить» включается только после успешной проверки без блокирующих проблем.
+    */
+    var VE = {
+        variantId: /*[[${variant.id}]]*/ 0,
+        refs: null,
+        modal: null,
+        data: null,
+        previewOk: false,
+        busy: false,
+        populating: false,
+        modelTimer: null
+    };
+
+    function veEl(id) { return document.getElementById(id); }
+
+    function veModal() {
+        if (!VE.modal) {
+            VE.modal = new bootstrap.Modal(document.getElementById('variantEditModal'));
+        }
+        return VE.modal;
+    }
+
+    function veEscape(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function veError(text) {
+        var box = veEl('veError');
+        if (!text) {
+            box.classList.add('d-none');
+            box.textContent = '';
+            return;
+        }
+        box.textContent = text;
+        box.classList.remove('d-none');
+        box.scrollIntoView({ block: 'nearest' });
+    }
+
+    function veCsrfHeader() {
+        var meta = document.querySelector('meta[name="_csrf"]');
+        var header = document.querySelector('meta[name="_csrf_header"]');
+        return {
+            name: header ? header.getAttribute('content') : 'X-CSRF-TOKEN',
+            value: meta ? meta.getAttribute('content') : ''
+        };
+    }
+
+    /** Один обработчик ответа: JSON, понятная ошибка вместо белой страницы. */
+    function veRequest(url, options) {
+        return fetch(url, options).then(function (response) {
+            return response.text().then(function (text) {
+                var data = null;
+                try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+                if (!response.ok) {
+                    var message = data && data.message ? data.message
+                        : (response.status === 403 ? 'Недостаточно прав для правки варианта.'
+                        : 'Сервер ответил ошибкой (' + response.status + '). Попробуйте ещё раз.');
+                    throw new Error(message);
+                }
+                if (data == null) {
+                    throw new Error('Сервер вернул непонятный ответ.');
+                }
+                return data;
+            });
+        }).catch(function (err) {
+            if (err instanceof TypeError) {
+                throw new Error('Сервер не ответил. Проверьте связь и попробуйте ещё раз.');
+            }
+            throw err;
+        });
+    }
+
+    function vePostJson(url, payload) {
+        var csrf = veCsrfHeader();
+        var headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+        if (csrf.value) { headers[csrf.name] = csrf.value; }
+        return veRequest(url, { method: 'POST', headers: headers, body: JSON.stringify(payload) });
+    }
+
+    function veLoadRefs() {
+        if (VE.refs) { return Promise.resolve(VE.refs); }
+        return veRequest('/dictionaries/api/refs', { headers: { 'Accept': 'application/json' } })
+            .then(function (refs) { VE.refs = refs; return refs; });
+    }
+
+    /** Наполняет select; itemLabel задаёт подпись, placeholder — пустой пункт. */
+    function veFillSelect(select, items, itemLabel, placeholder) {
+        select.innerHTML = '';
+        if (placeholder) {
+            var empty = document.createElement('option');
+            empty.value = '';
+            empty.textContent = placeholder;
+            select.appendChild(empty);
+        }
+        (items || []).forEach(function (item) {
+            var option = document.createElement('option');
+            option.value = item.id;
+            option.textContent = itemLabel(item);
+            select.appendChild(option);
+        });
+    }
+
+    /** Гарантирует, что в select есть пункт с нужным id (архивный цвет, бренд и т. п.). */
+    function veEnsureOption(select, id, label) {
+        if (id == null) { return; }
+        var want = String(id);
+        var exists = Array.prototype.some.call(select.options, function (o) { return o.value === want; });
+        if (exists) { return; }
+        var option = document.createElement('option');
+        option.value = want;
+        option.textContent = label;
+        select.appendChild(option);
+    }
+
+    function veOpen() {
+        if (VE.busy) { return; }
+        veError('');
+        veResetPreview();
+        veEl('veLoading').classList.remove('d-none');
+        veEl('veForm').classList.add('d-none');
+        veEl('vePreviewBtn').disabled = true;
+        veEl('veSaveBtn').disabled = true;
+        veModal().show();
+        Promise.all([veLoadRefs(), veRequest('/variants/' + VE.variantId + '/edit-data',
+                { headers: { 'Accept': 'application/json' } })])
+            .then(function (results) { return veFill(results[1]); })
+            .catch(function (err) {
+                veEl('veLoading').classList.add('d-none');
+                veError(err.message || 'Не удалось загрузить данные варианта.');
+            });
+    }
+
+    function veFill(data) {
+        VE.populating = true;
+        VE.data = data;
+        var v = data.variant || {};
+        var refs = VE.refs || {};
+
+        veFillSelect(veEl('veBrand'), refs.brands || [],
+            function (b) { return b.name; }, 'Выберите бренд');
+        veEnsureOption(veEl('veBrand'), v.brandId, 'Бренд №' + v.brandId);
+        veEl('veBrand').value = String(v.brandId);
+
+        veEl('veModelSearch').value = '';
+        veEl('veNewModelCode').value = '';
+        veEl('veNewModelBox').classList.add('d-none');
+        veEl('veReason').value = '';
+        veSetSize(v);
+        veResetColors(v.colors || []);
+        veResetPreview();
+        VE.populating = false;
+        veEl('veLoading').classList.add('d-none');
+        veEl('veForm').classList.remove('d-none');
+        veEl('vePreviewBtn').disabled = false;
+        return veLoadModels(v.modelId);
+    }
+
+    function veSetSize(v) {
+        var noSize = v.sizeLens === 0 && v.sizeBridge === 0 && v.sizeTemple === 0;
+        veEl('veNoSize').checked = noSize;
+        veEl('veSizeLens').value = noSize ? '' : v.sizeLens;
+        veEl('veSizeBridge').value = noSize ? '' : v.sizeBridge;
+        veEl('veSizeTemple').value = noSize ? '' : v.sizeTemple;
+        veOnNoSizeChange();
+    }
+
+    function veOnNoSizeChange() {
+        var noSize = veEl('veNoSize').checked;
+        veEl('veSizeFields').classList.toggle('d-none', noSize);
+        // Скрытые поля всё равно очищаем: иначе «Без размера» сохранит старые цифры.
+        if (noSize) {
+            veEl('veSizeLens').value = '';
+            veEl('veSizeBridge').value = '';
+            veEl('veSizeTemple').value = '';
+        }
+    }
+
+    /** Список моделей бренда: зависит от бренда, ищется по коду через сервер. */
+    function veLoadModels(preselectId) {
+        var brandId = veEl('veBrand').value;
+        var select = veEl('veModel');
+        VE.modelSeq = (VE.modelSeq || 0) + 1;
+        var requestSeq = VE.modelSeq;
+        select.innerHTML = '<option value="">Загрузка…</option>';
+        select.disabled = true;
+        if (!brandId) {
+            select.innerHTML = '<option value="">Сначала выберите бренд</option>';
+            return Promise.resolve();
+        }
+        var q = veEl('veModelSearch').value.trim();
+        var url = '/dictionaries/api/models?brandId=' + encodeURIComponent(brandId)
+            + (q ? '&q=' + encodeURIComponent(q) : '');
+        return veRequest(url, { headers: { 'Accept': 'application/json' } })
+            .then(function (models) {
+                // Поздний ответ на старый запрос не должен перебивать свежий список.
+                if (requestSeq !== VE.modelSeq) { return; }
+                select.innerHTML = '';
+                var placeholder = document.createElement('option');
+                placeholder.value = '';
+                placeholder.textContent = models.length ? 'Выберите модель' : 'Моделей не найдено';
+                select.appendChild(placeholder);
+                var newOption = document.createElement('option');
+                newOption.value = 'new';
+                newOption.textContent = '➕ Новая модель';
+                select.appendChild(newOption);
+                models.forEach(function (m) {
+                    var option = document.createElement('option');
+                    option.value = m.id;
+                    option.textContent = m.code + (m.archived ? ' (в архиве)' : '');
+                    select.appendChild(option);
+                });
+                select.disabled = false;
+                var want = preselectId == null ? '' : String(preselectId);
+                if (!want) {
+                    select.value = '';
+                    return;
+                }
+                var found = Array.prototype.some.call(select.options, function (o) { return o.value === want; });
+                if (found) {
+                    select.value = want;
+                    return;
+                }
+                // Текущая модель может быть в архиве — показываем её отдельным пунктом,
+                // иначе окно молча потеряло бы модель при сохранении.
+                return veAppendArchivedModel(select, brandId, want);
+            })
+            .catch(function (err) { veError('Не удалось загрузить модели: ' + err.message); });
+    }
+
+    function veAppendArchivedModel(select, brandId, want) {
+        return veRequest('/dictionaries/api/models?brandId=' + encodeURIComponent(brandId) + '&archived=1',
+                { headers: { 'Accept': 'application/json' } })
+            .then(function (archived) {
+                var model = archived.filter(function (m) { return String(m.id) === want; })[0];
+                var option = document.createElement('option');
+                option.value = want;
+                option.textContent = model ? model.code + ' (в архиве)' : 'Модель №' + want;
+                select.appendChild(option);
+                select.value = want;
+            });
+    }
+
+    function veOnBrandChange() {
+        if (VE.populating) { return; }
+        veEl('veModelSearch').value = '';
+        veMarkStale();
+        veLoadModels(null);
+    }
+
+    function veOnModelSearch() {
+        if (VE.populating) { return; }
+        clearTimeout(VE.modelTimer);
+        VE.modelTimer = setTimeout(function () { veLoadModels(veEl('veModel').value); }, 250);
+    }
+
+    function veOnModelChange() {
+        if (VE.populating) { return; }
+        var isNew = veEl('veModel').value === 'new';
+        veEl('veNewModelBox').classList.toggle('d-none', !isNew);
+        if (isNew) {
+            veEl('veNewModelCode').value = '';
+            veEl('veNewModelCode').focus();
+        }
+        veMarkStale();
+    }
+
+    function veColorOptions(select, id, label) {
+        var options = select.options;
+        for (var i = 0; i < options.length; i++) {
+            if (options[i].value === String(id)) { options[i].selected = true; return; }
+        }
+        var option = document.createElement('option');
+        option.value = String(id);
+        option.textContent = label;
+        select.appendChild(option);
+        select.value = String(id);
+    }
+
+    /** Строка цвета: цвет из refs.colors и тип отделки из refs.finishes. */
+    function veAddColorRow(colorId, finishId) {
+        var refs = VE.refs || { colors: [], finishes: [] };
+        var row = document.createElement('div');
+        row.className = 'row g-2 mb-2 ve-color-row';
+
+        var colorCol = document.createElement('div');
+        colorCol.className = 'col-12 col-sm-5';
+        colorCol.innerHTML = '<label class="form-label mb-1">Цвет</label>';
+        var colorSelect = document.createElement('select');
+        colorSelect.className = 'form-select ve-color';
+        colorCol.appendChild(colorSelect);
+        row.appendChild(colorCol);
+
+        var finishCol = document.createElement('div');
+        finishCol.className = 'col-10 col-sm-5';
+        finishCol.innerHTML = '<label class="form-label mb-1">Тип отделки</label>';
+        var finishSelect = document.createElement('select');
+        finishSelect.className = 'form-select ve-finish';
+        finishCol.appendChild(finishSelect);
+        row.appendChild(finishCol);
+
+        var removeCol = document.createElement('div');
+        removeCol.className = 'col-2 d-flex align-items-end';
+        var removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'btn btn-outline-danger w-100';
+        removeBtn.title = 'Убрать цвет';
+        removeBtn.textContent = '✕';
+        removeBtn.setAttribute('aria-label', 'Убрать цвет');
+        removeBtn.onclick = function () { veRemoveColorRow(removeBtn); };
+        removeCol.appendChild(removeBtn);
+        row.appendChild(removeCol);
+
+        veEl('veColorRows').appendChild(row);
+
+        veFillSelect(colorSelect, refs.colors || [],
+            function (c) { return c.code ? c.code + ' — ' + c.name : c.name; }, 'Выберите цвет');
+        veFillSelect(finishSelect, refs.finishes || [],
+            function (f) { return f.default ? f.name + ' (основной)' : f.name; }, null);
+
+        var defaultFinish = (refs.finishes || []).filter(function (f) { return f.default; })[0];
+        if (finishId != null) {
+            veColorOptions(finishSelect, finishId, 'Отделка №' + finishId);
+        } else if (defaultFinish) {
+            finishSelect.value = String(defaultFinish.id);
+        }
+        if (colorId != null) {
+            veColorOptions(colorSelect, colorId, 'Цвет №' + colorId);
+        }
+        veSyncColorRemoveButtons();
+    }
+
+    function veRemoveColorRow(button) {
+        var row = button.closest('.ve-color-row');
+        if (row) { row.remove(); }
+        if (!document.querySelectorAll('#veColorRows .ve-color-row').length) {
+            veAddColorRow(null, null);
+        }
+        veSyncColorRemoveButtons();
+        veMarkStale();
+    }
+
+    /** У единственной строки цвета кнопку удаления отключаем — цвет обязателен. */
+    function veSyncColorRemoveButtons() {
+        var rows = document.querySelectorAll('#veColorRows .ve-color-row');
+        Array.prototype.forEach.call(rows, function (row) {
+            var button = row.querySelector('button.btn-outline-danger');
+            if (button) { button.disabled = rows.length <= 1; }
+        });
+    }
+
+    function veResetColors(colors) {
+        veEl('veColorRows').innerHTML = '';
+        if (!colors.length) {
+            veAddColorRow(null, null);
+        } else {
+            colors.forEach(function (c) { veAddColorRow(c.colorId, c.finishId); });
+        }
+        veSyncColorRemoveButtons();
+    }
+
+    function veInt(id) {
+        var value = veEl(id).value;
+        if (value === '' || value == null) { return 0; }
+        var parsed = parseInt(value, 10);
+        return isNaN(parsed) ? 0 : parsed;
+    }
+
+    /** Собирает ровно тот JSON, который ждёт VariantEditApiController. */
+    function vePayload() {
+        var isNewModel = veEl('veModel').value === 'new';
+        var colors = [];
+        document.querySelectorAll('#veColorRows .ve-color-row').forEach(function (row) {
+            colors.push({
+                colorId: parseInt(row.querySelector('.ve-color').value, 10) || null,
+                finishId: parseInt(row.querySelector('.ve-finish').value, 10) || null
+            });
+        });
+        var noSize = veEl('veNoSize').checked;
+        return {
+            brandId: parseInt(veEl('veBrand').value, 10) || null,
+            modelId: isNewModel ? null : (parseInt(veEl('veModel').value, 10) || null),
+            newModelCode: isNewModel ? veEl('veNewModelCode').value.trim() : null,
+            colors: colors,
+            sizeLens: noSize ? 0 : veInt('veSizeLens'),
+            sizeBridge: noSize ? 0 : veInt('veSizeBridge'),
+            sizeTemple: noSize ? 0 : veInt('veSizeTemple'),
+            noSize: noSize,
+            reason: veEl('veReason').value.trim()
+        };
+    }
+
+    /** Проверка до отправки: подсказки понятным текстом, без технических терминов. */
+    function veValidate(payload) {
+        if (!payload.brandId) { return 'Выберите бренд.'; }
+        var isNewModel = veEl('veModel').value === 'new';
+        if (isNewModel) {
+            if (!payload.newModelCode) { return 'Укажите код новой модели.'; }
+        } else if (!payload.modelId) {
+            return 'Выберите модель.';
+        }
+        if (!payload.colors.length) { return 'Добавьте хотя бы один цвет.'; }
+        for (var i = 0; i < payload.colors.length; i++) {
+            if (!payload.colors[i].colorId) { return 'Выберите цвет во всех строках.'; }
+            if (!payload.colors[i].finishId) { return 'Выберите тип отделки во всех строках.'; }
+        }
+        if (payload.colors.length > 1) {
+            var seen = {};
+            for (var j = 0; j < payload.colors.length; j++) {
+                var key = payload.colors[j].colorId + ':' + payload.colors[j].finishId;
+                if (seen[key]) { return 'Цвет и тип отделки повторяются. Уберите лишнюю строку.'; }
+                seen[key] = true;
+            }
+        }
+        if (!payload.noSize) {
+            var any = veEl('veSizeLens').value !== '' || veEl('veSizeBridge').value !== ''
+                || veEl('veSizeTemple').value !== '';
+            if (!any) { return 'Укажите размер или отметьте «Без размера».'; }
+        }
+        return null;
+    }
+
+    function veMarkStale() {
+        if (VE.populating || !VE.previewOk) { return; }
+        VE.previewOk = false;
+        veEl('veSaveBtn').disabled = true;
+        veEl('veStale').classList.remove('d-none');
+    }
+
+    function veResetPreview() {
+        VE.previewOk = false;
+        veEl('vePreviewBox').classList.add('d-none');
+        veEl('vePreviewRows').innerHTML = '';
+        veEl('veBlockers').innerHTML = '';
+        veEl('veWarnings').innerHTML = '';
+        veEl('veStale').classList.add('d-none');
+        veEl('vePreviewEmpty').classList.add('d-none');
+        veEl('veSaveBtn').disabled = true;
+    }
+
+    function vePreview() {
+        if (VE.busy) { return; }
+        veError('');
+        var payload = vePayload();
+        var problem = veValidate(payload);
+        if (problem) { veError(problem); return; }
+
+        var button = veEl('vePreviewBtn');
+        VE.busy = true;
+        button.disabled = true;
+        button.textContent = 'Проверяем…';
+        vePostJson('/variants/' + VE.variantId + '/edit-preview', payload)
+            .then(function (data) {
+                VE.busy = false;
+                button.disabled = false;
+                button.textContent = 'Проверить';
+                veRenderPreview(data);
+            })
+            .catch(function (err) {
+                VE.busy = false;
+                button.disabled = false;
+                button.textContent = 'Проверить';
+                VE.previewOk = false;
+                veEl('veSaveBtn').disabled = true;
+                veError(err.message || 'Не удалось проверить изменения.');
+            });
+    }
+
+    function veRenderPreview(data) {
+        veEl('veStale').classList.add('d-none');
+        var rows = data.rows || [];
+        var conflicts = data.cellConflicts || [];
+        var warnings = data.inventoryWarnings || [];
+        var duplicate = data.duplicate && data.duplicate.id ? data.duplicate : null;
+
+        var html = '';
+        rows.forEach(function (row) {
+            html += '<tr><td class="fw-semibold">' + veEscape(row.field) + '</td>'
+                + '<td class="text-muted">' + veEscape(row.oldValue || '—') + '</td>'
+                + '<td>' + veEscape(row.newValue || '—') + '</td></tr>';
+        });
+        veEl('vePreviewRows').innerHTML = html;
+        veEl('vePreviewBox').classList.remove('d-none');
+        veEl('vePreviewEmpty').classList.toggle('d-none', rows.length > 0);
+
+        var blockers = '';
+        if (duplicate) {
+            blockers += '<div class="alert alert-danger mb-2"><strong>Такой вариант уже есть.</strong> '
+                + veEscape(duplicate.label) + ', штрихкод ' + veEscape(duplicate.barcode) + '.'
+                + ' Объедините эти два варианта вместо дубля. '
+                + '<a class="alert-link" target="_blank" rel="noopener" href="/variants/'
+                + encodeURIComponent(duplicate.id) + '">Открыть существующий вариант</a>'
+                + '</div>';
+        }
+        if (conflicts.length) {
+            blockers += '<div class="alert alert-danger mb-2"><strong>Модель нельзя сменить:</strong>'
+                + '<ul class="mb-0 mt-1">';
+            conflicts.forEach(function (text) { blockers += '<li>' + veEscape(text) + '</li>'; });
+            blockers += '</ul><div class="mt-1">Сначала освободите ячейки или перенесите остаток.</div></div>';
+        }
+        veEl('veBlockers').innerHTML = blockers;
+
+        var warn = '';
+        if (warnings.length) {
+            warn += '<div class="alert alert-warning mb-0"><strong>Обратите внимание:</strong><ul class="mb-0 mt-1">';
+            warnings.forEach(function (text) { warn += '<li>' + veEscape(text) + '</li>'; });
+            warn += '</ul></div>';
+        }
+        veEl('veWarnings').innerHTML = warn;
+
+        VE.previewOk = !duplicate && conflicts.length === 0;
+        veEl('veSaveBtn').disabled = !VE.previewOk;
+        if (!VE.previewOk) {
+            veEl('veBlockers').scrollIntoView({ block: 'nearest' });
+        }
+    }
+
+    function veSave() {
+        if (VE.busy || !VE.previewOk) { return; }
+        veError('');
+        var payload = vePayload();
+        var problem = veValidate(payload);
+        if (problem) { veError(problem); VE.previewOk = false; veEl('veSaveBtn').disabled = true; return; }
+
+        var button = veEl('veSaveBtn');
+        VE.busy = true;
+        button.disabled = true;
+        button.textContent = 'Сохраняем…';
+        veEl('vePreviewBtn').disabled = true;
+        vePostJson('/variants/' + VE.variantId + '/edit', payload)
+            .then(function (data) {
+                VE.busy = false;
+                button.textContent = 'Сохранить';
+                veEl('veForm').classList.add('d-none');
+                var notes = '';
+                (data.inventoryWarnings || []).forEach(function (text) {
+                    notes += '<li>' + veEscape(text) + '</li>';
+                });
+                var box = document.createElement('div');
+                box.className = 'alert alert-success';
+                box.innerHTML = '<div class="fw-bold">Изменения сохранены</div>'
+                    + '<div class="mt-1">' + veEscape(data.message || '') + '</div>'
+                    + (notes ? '<ul class="mb-0 mt-2">' + notes + '</ul>' : '')
+                    + '<div class="small mt-2">Сейчас страница обновится.</div>';
+                veEl('veForm').parentNode.insertBefore(box, veEl('veForm'));
+                box.scrollIntoView({ block: 'nearest' });
+                setTimeout(function () { window.location.reload(); }, 1200);
+            })
+            .catch(function (err) {
+                VE.busy = false;
+                button.textContent = 'Сохранить';
+                button.disabled = true;
+                veEl('vePreviewBtn').disabled = false;
+                VE.previewOk = false;
+                veError(err.message || 'Не удалось сохранить изменения.');
+            });
+    }
+
+    /* Любая правка полей после проверки отменяет её: сохранять устаревший предпросмотр нельзя. */
+    document.addEventListener('DOMContentLoaded', function () {
+        var form = veEl('veForm');
+        if (!form) { return; }
+        form.addEventListener('input', veMarkStale);
+        form.addEventListener('change', veMarkStale);
+    });
+</script>
 
 <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
 </body>
