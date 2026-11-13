@@ -1,16 +1,13 @@
 package com.example.warehouse.web;
 
 import com.example.warehouse.catalog.repository.StockReconciliationProjection;
-import com.example.warehouse.web.dto.ReconciliationRowDto;
+import com.example.warehouse.web.dto.*;
 
 import com.example.warehouse.catalog.*;
 import com.example.warehouse.catalog.repository.*;
 import com.example.warehouse.service.StockService;
 import com.example.warehouse.service.ReceiveService;
-import com.example.warehouse.web.dto.ReceiveForm;
 import com.example.warehouse.service.VariantService;
-import com.example.warehouse.web.dto.Breadcrumb;
-import com.example.warehouse.web.dto.CellInfo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
@@ -21,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.ArrayList;
@@ -37,11 +35,13 @@ public class StockController {
     private final FrameModelRepository frameModelRepository;
     private final BrandRepository brandRepository;
     private final ColorRepository colorRepository;
+    private final MaterialRepository materialRepository;
     private final ColorFinishRepository colorFinishRepository;
     private final WarehouseRepository warehouseRepository;
     private final StockService stockService;
     private final ReceiveService receiveService;
     private final VariantService variantService;
+    private final StockRepository stockRepository;
 
     @GetMapping("/receive")
     public String showReceivePage(ModelMap modelMap) {
@@ -54,6 +54,8 @@ public class StockController {
                 .map(finish -> Map.of("id", finish.getId(), "name", finish.getName(),
                         "defaultFinish", finish.isDefaultFinish())).toList());
         modelMap.addAttribute("warehouses", warehouseRepository.findAllByOrderByName());
+        // ... внутри метода контроллера
+        modelMap.addAttribute("materials", materialRepository.findByArchivedFalseOrderByNameAsc());
         modelMap.addAttribute("breadcrumbs", List.of(
                 Breadcrumb.of("/", "Главная"), Breadcrumb.current("Приёмка на склад")));
         if (!modelMap.containsAttribute("receiveForm")) modelMap.addAttribute("receiveForm", new ReceiveForm());
@@ -115,6 +117,7 @@ public class StockController {
             form.setColorIds(List.of(existingColorId.toString()));
             form.setFinishIds(List.of(""));
         }
+
         if ((form.getLineQty() == null || form.getLineQty().isEmpty()) && qty != null) {
             form.setLineQty(List.of(qty.toString()));
             form.setSizeLens(List.of(sizeLens == null ? "0" : sizeLens.toString()));
@@ -130,9 +133,6 @@ public class StockController {
             redirectAttributes.addFlashAttribute("success", String.format(
                     "✅ Принято: %s %s (%d разм., всего %d шт.) в ячейку %s",
                     result.modelCode(), result.colorsLabel(), result.rows(), result.quantity(), result.locationCode()));
-            if (!result.inventoryWarnings().isEmpty()) {
-                redirectAttributes.addFlashAttribute("warning", String.join(" ", result.inventoryWarnings()));
-            }
             redirectAttributes.addFlashAttribute("variantBarcode", result.barcode());
             redirectAttributes.addFlashAttribute("variantLabel", result.modelCode() + " " + result.colorsLabel());
             redirectAttributes.addFlashAttribute("qtyToPrint", result.quantity());
@@ -161,8 +161,11 @@ public class StockController {
      */
     public record QuickVariantRequest(
             Long brandId,
+            String newBrandName,
             Long existingModelId,
             String newModelCode,
+            Long newModelMaterialId,
+            Boolean newModelSunglasses,
             Long existingColorId,
             String newColorName,
             String newColorCode,
@@ -180,46 +183,74 @@ public class StockController {
     public ResponseEntity<?> quickVariant(
             @RequestBody(required = false) QuickVariantRequest body,
             @RequestParam(required = false) Long brandId,
+            @RequestParam(required = false) String newBrandName,
             @RequestParam(required = false) Long existingModelId,
             @RequestParam(required = false) String newModelCode,
+            @RequestParam(required = false) Long newModelMaterialId,
+            @RequestParam(required = false) Boolean newModelSunglasses,
             @RequestParam(required = false) Long existingColorId,
             @RequestParam(required = false) String newColorName,
             @RequestParam(required = false) String newColorCode,
             @RequestParam(required = false) Long finishId,
             @RequestParam(required = false) List<String> colorIds,
-            @RequestParam(required = false, defaultValue = "0") Integer sizeLens,
-            @RequestParam(required = false, defaultValue = "0") Integer sizeBridge,
-            @RequestParam(required = false, defaultValue = "0") Integer sizeTemple) {
+            @RequestParam(required = false, defaultValue = "0") Integer lens,      // Оставляем для совместимости, если вдруг придут как param
+            @RequestParam(required = false, defaultValue = "0") Integer bridge,
+            @RequestParam(required = false, defaultValue = "0") Integer temple) {
         try {
             Long bId = body != null && body.brandId() != null ? body.brandId() : brandId;
+            String reqNewBrandName = body != null && body.newBrandName() != null ? body.newBrandName() : newBrandName;
+            Boolean isSunglasses = body != null && body.newModelSunglasses() != null ? body.newModelSunglasses() : newModelSunglasses;
+
+            // Логика создания нового бренда
+            if (reqNewBrandName != null && !reqNewBrandName.isBlank()) {
+                String cleanName = reqNewBrandName.trim();
+                Brand existingBrand = brandRepository.findByNameIgnoreCase(cleanName).orElse(null);
+                if (existingBrand != null) {
+                    bId = existingBrand.getId();
+                    if (existingBrand.isArchived()) {
+                        existingBrand.setArchived(false);
+                        brandRepository.save(existingBrand);
+                    }
+                } else {
+                    Brand newBrand = new Brand();
+                    newBrand.setName(cleanName);
+                    newBrand = brandRepository.save(newBrand);
+                    bId = newBrand.getId();
+                }
+            }
+
             Long mId = body != null && body.existingModelId() != null ? body.existingModelId() : existingModelId;
             String mCode = body != null && body.newModelCode() != null ? body.newModelCode() : newModelCode;
-            Long cId = body != null && body.existingColorId() != null ? body.existingColorId() : existingColorId;
-            String cName = body != null && body.newColorName() != null ? body.newColorName() : newColorName;
-            String cCode = body != null && body.newColorCode() != null ? body.newColorCode() : newColorCode;
-            int lens = body != null && body.sizeLens() != null ? body.sizeLens() : (sizeLens != null ? sizeLens : 0);
-            int bridge = body != null && body.sizeBridge() != null ? body.sizeBridge() : (sizeBridge != null ? sizeBridge : 0);
-            int temple = body != null && body.sizeTemple() != null ? body.sizeTemple() : (sizeTemple != null ? sizeTemple : 0);
+            Long matId = body != null && body.newModelMaterialId() != null ? body.newModelMaterialId() : newModelMaterialId;
+
+            // <--- ИСПРАВЛЕНИЕ: извлекаем размеры из JSON-тела (body), а не из @RequestParam
+            int sizeLens = body != null && body.sizeLens() != null ? body.sizeLens() : (lens != null ? lens : 0);
+            int sizeBridge = body != null && body.sizeBridge() != null ? body.sizeBridge() : (bridge != null ? bridge : 0);
+            int sizeTemple = body != null && body.sizeTemple() != null ? body.sizeTemple() : (temple != null ? temple : 0);
 
             if (bId == null) {
-                throw new IllegalArgumentException("Выберите бренд");
+                throw new IllegalArgumentException("Выберите бренд или укажите название нового");
             }
             if ((mId == null || mId <= 0) && (mCode == null || mCode.isBlank())) {
                 throw new IllegalArgumentException("Выберите модель или укажите код новой модели");
             }
+
             List<ColorSelection> colorSelections = body != null && body.colors() != null && !body.colors().isEmpty()
-                    ? body.colors() : requestColorSelections(cId, cName, cCode, finishId, colorIds);
+                    ? body.colors() : requestColorSelections(existingColorId, newColorName, newColorCode, finishId, colorIds);
             List<VariantService.ColorChoice> choices = resolveColorChoices(colorSelections);
 
-            variantService.validateSize(lens, bridge, temple);
+            // <--- ПЕРЕДАЁМ исправленные переменные размеров
+            variantService.validateSize(sizeLens, sizeBridge, sizeTemple);
 
             FrameModel model = (mId != null && mId > 0)
                     ? variantService.requireModelOfBrand(mId, bId)
-                    : variantService.findOrCreateModel(bId, mCode, null, null, null);
-            VariantService.CreateResult result = variantService.findOrCreate(model, choices, lens, bridge, temple);
+                    : variantService.findOrCreateModel(bId, mCode, null, matId, null, isSunglasses);
+
+            // <--- ПЕРЕДАЁМ исправленные переменные размеров
+            VariantService.CreateResult result = variantService.findOrCreate(model, choices, sizeLens, sizeBridge, sizeTemple);
             Variant variant = result.variant();
 
-            String sizeLabel = lens + "-" + bridge + "-" + temple;
+            String sizeLabel = sizeLens + "-" + sizeBridge + "-" + sizeTemple;
             String label = model.getBrand().getName() + " " + model.getCode() + " "
                     + variant.getColorsLabel() + " " + sizeLabel;
             String badge = switch (result.outcome()) {
@@ -239,9 +270,9 @@ public class StockController {
             resp.put("modelCode", model.getCode());
             resp.put("modelId", model.getId());
             resp.put("colorName", variant.getColorsLabel());
-            resp.put("sizeLens", lens);
-            resp.put("sizeBridge", bridge);
-            resp.put("sizeTemple", temple);
+            resp.put("sizeLens", sizeLens);
+            resp.put("sizeBridge", sizeBridge);
+            resp.put("sizeTemple", sizeTemple);
             resp.put("sizeLabel", sizeLabel);
             resp.put("outcome", result.outcome().name());
             resp.put("badge", badge);
@@ -404,5 +435,89 @@ public class StockController {
         }
         modelMap.addAttribute("discrepancies", rows);
         return "stock/reconciliation";
+    }
+
+    // === ПЕРЕМЕЩЕНИЕ (TRANSFER) ===
+
+    @GetMapping("/transfer")
+    public String showTransferPage(ModelMap modelMap) {
+        modelMap.addAttribute("warehouses", warehouseRepository.findAllByOrderByName());
+        modelMap.addAttribute("breadcrumbs", List.of(
+                Breadcrumb.of("/", "Главная"), Breadcrumb.current("Перемещение товара")));
+        // === КЛЮЧЕВАЯ СТРОКА: объект формы для th:object/th:field ===
+        if (!modelMap.containsAttribute("transferForm")) {
+            modelMap.addAttribute("transferForm", new TransferRequest());
+        }
+        return "stock/transfer";
+    }
+
+    @GetMapping("/api/transfer/cell-content")
+    @ResponseBody
+    @org.springframework.transaction.annotation.Transactional(readOnly = true) // чтобы brand не упал по lazy
+    public List<Map<String, Object>> getCellContent(@RequestParam Long locationId) {
+        List<Stock> stocks = stockRepository.findPositiveByLocationIdWithVariant(locationId);
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Stock s : stocks) {
+            Variant v = s.getVariant();
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("variantId", v.getId());
+            map.put("barcode", v.getBarcode());
+            map.put("modelCode", v.getFrameModel().getCode());
+            map.put("modelName", v.getFrameModel().getBrand().getName() + " " + v.getFrameModel().getCode());
+            map.put("colorsLabel", v.getColorsLabel());
+            map.put("size", v.getSizeLens() + "-" + v.getSizeBridge() + "-" + v.getSizeTemple());
+            map.put("qty", s.getQty());
+            map.put("modelId", v.getFrameModel().getId());
+            result.add(map);
+        }
+        return result;
+    }
+
+    @PostMapping("/transfer")
+    public String processTransfer(@ModelAttribute TransferRequest form, Authentication authentication, RedirectAttributes redirectAttributes) {
+        try {
+            AppUser user = appUserRepository.findByUsername(authentication.getName())
+                    .orElseThrow(() -> new IllegalArgumentException("Пользователь не найден"));
+            Location from = locationRepository.findById(form.getSourceLocationId())
+                    .orElseThrow(() -> new IllegalArgumentException("Исходная ячейка не найдена"));
+            Location to = locationRepository.findById(form.getTargetLocationId())
+                    .orElseThrow(() -> new IllegalArgumentException("Целевая ячейка не найдена"));
+
+            Operation op;
+            if ("SWAP".equals(form.getMode())) {
+                op = stockService.swapCells(from, to, user, form.getComment());
+                redirectAttributes.addFlashAttribute("success",
+                        String.format("✅ Ячейки %s и %s успешно поменяны местами", from.getCode(), to.getCode()));
+            } else if ("WHOLE".equals(form.getMode())) {
+                op = stockService.transferWholeCell(from, to, user, form.getComment());
+                redirectAttributes.addFlashAttribute("success",
+                        String.format("✅ Всё содержимое ячейки %s перемещено в %s", from.getCode(), to.getCode()));
+
+            } else {
+                // Используем новый метод с JOIN FETCH, чтобы избежать LazyInitializationException
+                Variant variant = variantRepository.findByIdWithFrameModel(form.getVariantId())
+                        .orElseThrow(() -> new IllegalArgumentException("Вариант не найден"));
+
+                // Получаем код модели сразу, пока объект управляется Hibernate
+                String modelCode = variant.getFrameModel().getCode();
+
+                // Выполняем перемещение
+                stockService.transferVariant(variant, from, to, form.getQty(), user, form.getComment());
+
+                // Формируем сообщение уже из сохраненной переменной
+                redirectAttributes.addFlashAttribute("success",
+                        String.format("✅ Перемещено %d шт. %s из %s в %s",
+                                form.getQty(), modelCode, from.getCode(), to.getCode()));
+            }
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            log.warn("Перемещение отклонено: {}", e.getMessage());
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+            redirectAttributes.addFlashAttribute("transferForm", form);
+        } catch (RuntimeException e) {
+            log.error("Ошибка при перемещении", e);
+            redirectAttributes.addFlashAttribute("error", "Не удалось выполнить перемещение. Попробуйте ещё раз.");
+            redirectAttributes.addFlashAttribute("transferForm", form);
+        }
+        return "redirect:/stock/transfer";
     }
 }

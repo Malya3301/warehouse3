@@ -453,7 +453,7 @@ class QuickVariantApiTest {
         otherVariant.setBarcode("1" + (System.currentTimeMillis() % 1_000_000));
         otherVariant = variantRepository.save(otherVariant);
         AppUser user = appUserRepository.findByUsername("warehouse_user").orElseThrow();
-        stockService.receiveStock(otherVariant, cell, 1, user, "test occupancy").operation();
+        stockService.receiveStock(otherVariant, cell, 1, user, "test occupancy");
 
         mockMvc.perform(post("/stock/receive").with(csrf())
                         .param("brandId", brand.getId().toString())

@@ -75,11 +75,10 @@ public class WarehouseController {
             AppUser currentUser = appUserRepository.findByUsername(userDetails.getUsername())
                     .orElseThrow(() -> new RuntimeException("Пользователь не найден"));
 
-            StockService.OperationWithWarning cleared = stockService.clearCell(location, currentUser, "Очистка ячейки " + location.getCode());
+            stockService.clearCell(location, currentUser, "Очистка ячейки " + location.getCode());
 
             log.info("Ячейка {} очищена пользователем {}", location.getCode(), currentUser.getUsername());
             redirectAttributes.addFlashAttribute("success", "Ячейка " + location.getCode() + " успешно очищена");
-            if (cleared.warning() != null) redirectAttributes.addFlashAttribute("warning", cleared.warning());
 
         } catch (Exception e) {
             log.error("Ошибка при очистке ячейки", e);

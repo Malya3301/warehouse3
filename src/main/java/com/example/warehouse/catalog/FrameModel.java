@@ -32,6 +32,10 @@ public class FrameModel {
     private Shape shape;
 
     private String photoPath;
+
+    @Column(name = "is_sunglasses", nullable = false)
+    private boolean sunglasses = false;
+
     @Column(name = "is_archived", nullable = false)
     private boolean archived = false;
 }

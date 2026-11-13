@@ -69,26 +69,31 @@ class SecurityAccessTest {
     }
 
     @Test
+    @WithMockUser(username = "manager", roles = "MANAGER")
+    void inventoryEndpointsAreGoneForAllRoles() throws Exception {
+        // Подсистема удалена: ссылок нет, а прямые адреса больше не работают.
+        mockMvc.perform(get("/inventory")).andExpect(status().isNotFound());
+        mockMvc.perform(post("/inventory/1/post").with(csrf())).andExpect(status().isNotFound());
+        mockMvc.perform(get("/inventory/new")).andExpect(status().isNotFound());
+        mockMvc.perform(post("/inventory").with(csrf()).param("areaType", "CELL").param("areaId", "1"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     @WithMockUser(username = "warehouse", roles = "WAREHOUSE")
-    void warehouseCanOpenInventoryButCannotApproveOrPost() throws Exception {
-        mockMvc.perform(get("/inventory")).andExpect(status().isOk());
-        mockMvc.perform(post("/inventory/1/post").with(csrf())).andExpect(status().isForbidden());
-        mockMvc.perform(post("/inventory/1/return-to-counting").with(csrf())).andExpect(status().isForbidden());
+    void warehouseInventoryEndpointIsGone() throws Exception {
+        mockMvc.perform(get("/inventory")).andExpect(status().isNotFound());
     }
 
     @Test
     @WithMockUser(username = "rep", roles = "REPRESENTATIVE")
-    void representativeCannotOpenInventoryOrUseInventoryEndpoints() throws Exception {
-        mockMvc.perform(get("/inventory")).andExpect(status().isForbidden());
-        mockMvc.perform(post("/inventory/1/scan").with(csrf()).param("locationId", "1").param("code", "1000000"))
-                .andExpect(status().isForbidden());
+    void representativeInventoryEndpointIsGone() throws Exception {
+        mockMvc.perform(get("/inventory")).andExpect(status().isNotFound());
     }
 
     @Test
-    @WithMockUser(username = "manager", roles = "MANAGER")
-    void inventoryWriteEndpointsRequireCsrf() throws Exception {
-        mockMvc.perform(post("/inventory").param("areaType", "CELL").param("areaId", "1"))
-                .andExpect(status().isForbidden());
+    void anonymousInventoryEndpointIsRedirectedToLogin() throws Exception {
+        mockMvc.perform(get("/inventory")).andExpect(status().is3xxRedirection());
     }
 
     @Test

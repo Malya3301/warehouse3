@@ -4,6 +4,7 @@ import com.example.warehouse.catalog.*;
 import com.example.warehouse.catalog.repository.*;
 import com.example.warehouse.web.dto.ReceiveForm;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,6 +16,7 @@ import java.util.Set;
 /** Handles every write for one receive submission in a single transaction. */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class ReceiveService {
     public static final int MAX_LINE_QTY = 10_000;
 
@@ -25,20 +27,53 @@ public class ReceiveService {
     private final AppUserRepository appUserRepository;
     private final VariantService variantService;
     private final StockService stockService;
+    private final MaterialRepository materialRepository; // <--- ДОБАВИТЬ ЭТО
 
     @Transactional
     public ReceiveResult receive(ReceiveForm form, String username) {
-        Long brandId = requiredId(form.getBrandId(), "Выберите бренд.");
-        Brand brand = brandRepository.findById(brandId)
-                .filter(value -> !value.isArchived())
-                .orElseThrow(() -> new IllegalArgumentException("Бренд не найден или архивирован. Обновите страницу и выберите бренд снова."));
+        Brand brand;
+
+        // 1. Логика создания или поиска нового бренда
+        if (hasText(form.getNewBrandName())) {
+            String brandName = form.getNewBrandName().trim();
+            // Используем findByNameIgnoreCase (или findByName, в зависимости от того, как называется метод в вашем BrandRepository)
+            brand = brandRepository.findByNameIgnoreCase(brandName).orElseGet(() -> {
+                Brand newBrand = new Brand();
+                newBrand.setName(brandName);
+                // newBrand.setArchived(false); // если у вас есть такое поле и оно не true по умолчанию
+                return brandRepository.save(newBrand);
+            });
+
+            // Если бренд был в архиве, мы его "воскрешаем", так как он снова поступает на склад
+            if (brand.isArchived()) {
+                brand.setArchived(false);
+                brand = brandRepository.save(brand);
+            }
+        }
+        // 2. Стандартная логика выбора существующего бренда
+        else {
+            Long brandId = requiredId(form.getBrandId(), "Выберите бренд.");
+            brand = brandRepository.findById(brandId)
+                    .filter(value -> !value.isArchived())
+                    .orElseThrow(() -> new IllegalArgumentException("Бренд не найден или архивирован. Обновите страницу и выберите бренд снова."));
+        }
 
         FrameModel model;
         if (hasText(form.getExistingModelId())) {
-            model = variantService.requireModelOfBrand(requiredId(form.getExistingModelId(), "Выберите модель."), brandId);
+            model = variantService.requireModelOfBrand(requiredId(form.getExistingModelId(), "Выберите модель."), brand.getId());
             if (model.isArchived()) throw new IllegalArgumentException("Модель находится в архиве. Выберите другую модель.");
         } else {
-            model = variantService.findOrCreateModel(brandId, form.getNewModelCode(), null, null, null);
+            Long materialId = null;
+            if (hasText(form.getNewModelMaterialId())) {
+                try {
+                    materialId = Long.valueOf(form.getNewModelMaterialId());
+                } catch (NumberFormatException e) {
+                    throw new IllegalArgumentException("Выбран некорректный материал.");
+                }
+            }
+            Boolean isSunglasses = form.getNewModelSunglasses() != null && form.getNewModelSunglasses();
+
+            model = variantService.findOrCreateModel(brand.getId(), form.getNewModelCode(), null, materialId, null, isSunglasses);
             if (model.isArchived()) throw new IllegalArgumentException("Модель находится в архиве. Выберите другую модель.");
         }
 
@@ -63,7 +98,6 @@ public class ReceiveService {
         int rows = 0;
         String lastColorsLabel = null;
         String lastBarcode = null;
-        java.util.List<String> inventoryWarnings = new ArrayList<>();
         for (int i = 0; i < quantities.size(); i++) {
             int line = i + 1;
             boolean noSize = "true".equalsIgnoreCase(at(form.getNoSize(), i));
@@ -90,12 +124,12 @@ public class ReceiveService {
             lastColorsLabel = variant.getColorsLabel();
             lastBarcode = variant.getBarcode();
             // StockService participates in this transaction, so later failures undo this and earlier rows.
-            inventoryWarnings.add(stockService.receiveStock(variant, location, qty, user, form.getComment()).warning());
+            stockService.receiveStock(variant, location, qty, user, form.getComment());
             total += qty;
             rows++;
         }
         return new ReceiveResult(model.getCode(), lastColorsLabel, lastBarcode,
-                location.getCode(), total, rows, inventoryWarnings.stream().filter(java.util.Objects::nonNull).toList());
+                location.getCode(), total, rows);
     }
 
     private List<VariantService.ColorChoice> resolveColors(ReceiveForm form) {
@@ -172,6 +206,5 @@ public class ReceiveService {
     }
 
     public record ReceiveResult(String modelCode, String colorsLabel, String barcode,
-                                String locationCode, int quantity, int rows,
-                                List<String> inventoryWarnings) { }
+                                String locationCode, int quantity, int rows) { }
 }

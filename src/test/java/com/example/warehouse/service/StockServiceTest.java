@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -147,7 +148,7 @@ class StockServiceTest {
 
     @Test
     void testReceiveStockSuccess() {
-        stockService.receiveStock(variantModelA, cell1, 10, testUser, "Первичный приход").operation();
+        stockService.receiveStock(variantModelA, cell1, 10, testUser, "Первичный приход");
 
         Stock stock = stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).orElseThrow();
         assertEquals(10, stock.getQty());
@@ -159,17 +160,17 @@ class StockServiceTest {
 
     @Test
     void testDisallowSecondModelInSameCell() {
-        stockService.receiveStock(variantModelA, cell1, 5, testUser, "Приём модели А").operation();
+        stockService.receiveStock(variantModelA, cell1, 5, testUser, "Приём модели А");
 
         // Попытка принять модель B в ту же ячейку должна выбросить IllegalStateException
         IllegalStateException ex = assertThrows(IllegalStateException.class, () -> {
-            stockService.receiveStock(variantModelB, cell1, 3, testUser, "Приём модели B").operation();
+            stockService.receiveStock(variantModelB, cell1, 3, testUser, "Приём модели B");
         });
         assertTrue(ex.getMessage().contains("уже находится другая модель"));
 
         // В то же время второй вариант ТОЙ ЖЕ модели А должен успешно приниматься в ячейку
         assertDoesNotThrow(() -> {
-            stockService.receiveStock(variantModelA2, cell1, 4, testUser, "Приём второго варианта модели А").operation();
+            stockService.receiveStock(variantModelA2, cell1, 4, testUser, "Приём второго варианта модели А");
         });
 
         Stock stockA1 = stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).orElseThrow();
@@ -180,7 +181,7 @@ class StockServiceTest {
 
     @Test
     void testNegativeStockRejection() {
-        stockService.receiveStock(variantModelA, cell1, 5, testUser, "Приём").operation();
+        stockService.receiveStock(variantModelA, cell1, 5, testUser, "Приём");
 
         // Списание больше чем есть должно выбросить исключение и не создать отрицательный остаток
         assertThrows(IllegalStateException.class, () -> {
@@ -193,10 +194,10 @@ class StockServiceTest {
 
     @Test
     void testReverseOperation() {
-        Operation receiptOp = stockService.receiveStock(variantModelA, cell1, 8, testUser, "Приём для отмены").operation();
+        Operation receiptOp = stockService.receiveStock(variantModelA, cell1, 8, testUser, "Приём для отмены");
         assertEquals(8, stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).get().getQty());
 
-        Operation reverseOp = stockService.reverseOperation(receiptOp.getId(), testUser, "Отмена приёма").operation();
+        Operation reverseOp = stockService.reverseOperation(receiptOp.getId(), testUser, "Отмена приёма");
         assertNotNull(reverseOp);
         assertEquals("REVERSE", reverseOp.getType());
         assertEquals(receiptOp.getId(), reverseOp.getReverses().getId());
@@ -206,16 +207,16 @@ class StockServiceTest {
 
         // Повторная отмена должна быть запрещена
         assertThrows(IllegalStateException.class, () -> {
-            stockService.reverseOperation(receiptOp.getId(), testUser, "Повторная отмена").operation();
+            stockService.reverseOperation(receiptOp.getId(), testUser, "Повторная отмена");
         });
     }
 
     @Test
     void testClearCellCreatesOperationAndZeroesStock() {
-        stockService.receiveStock(variantModelA, cell1, 7, testUser, "Приём").operation();
-        stockService.receiveStock(variantModelA2, cell1, 3, testUser, "Приём 2").operation();
+        stockService.receiveStock(variantModelA, cell1, 7, testUser, "Приём");
+        stockService.receiveStock(variantModelA2, cell1, 3, testUser, "Приём 2");
 
-        Operation clearOp = stockService.clearCell(cell1, testUser, "Полная очистка ячейки").operation();
+        Operation clearOp = stockService.clearCell(cell1, testUser, "Полная очистка ячейки");
         assertEquals("CLEAR_CELL", clearOp.getType());
 
         assertEquals(0, stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).get().getQty());
@@ -228,13 +229,13 @@ class StockServiceTest {
 
     @Test
     void testShipmentSuccess() {
-        stockService.receiveStock(variantModelA, cell1, 10, testUser, "Приём").operation();
-        stockService.receiveStock(variantModelB, cell2, 6, testUser, "Приём").operation();
+        stockService.receiveStock(variantModelA, cell1, 10, testUser, "Приём");
+        stockService.receiveStock(variantModelB, cell2, 6, testUser, "Приём");
 
         Operation shipment = stockService.shipStock(List.of(
                 new StockService.ShipmentLine(variantModelA, cell1, 4),
                 new StockService.ShipmentLine(variantModelB, cell2, 2)),
-                testUser, "Магазин «Оптика»", "Отгрузка по счёту").operation();
+                testUser, "Магазин «Оптика»", "Отгрузка по счёту");
 
         assertEquals("SHIPMENT", shipment.getType());
         assertEquals("Магазин «Оптика»", shipment.getRecipient());
@@ -248,7 +249,7 @@ class StockServiceTest {
 
     @Test
     void testShipmentRejectedWhenQtyExceedsStock() {
-        stockService.receiveStock(variantModelA, cell1, 3, testUser, "Приём").operation();
+        stockService.receiveStock(variantModelA, cell1, 3, testUser, "Приём");
 
         IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
                 stockService.shipStock(List.of(new StockService.ShipmentLine(variantModelA, cell1, 5)),
@@ -261,8 +262,8 @@ class StockServiceTest {
 
     @Test
     void testShipmentAllOrNothingOnBadLine() {
-        stockService.receiveStock(variantModelA, cell1, 10, testUser, "Приём").operation();
-        stockService.receiveStock(variantModelB, cell2, 2, testUser, "Приём").operation();
+        stockService.receiveStock(variantModelA, cell1, 10, testUser, "Приём");
+        stockService.receiveStock(variantModelB, cell2, 2, testUser, "Приём");
 
         long shipmentsBefore = operationRepository.findAll().stream()
                 .filter(o -> "SHIPMENT".equals(o.getType())).count();
@@ -284,13 +285,13 @@ class StockServiceTest {
 
     @Test
     void testCancelShipmentRestoresStock() {
-        stockService.receiveStock(variantModelA, cell1, 10, testUser, "Приём").operation();
+        stockService.receiveStock(variantModelA, cell1, 10, testUser, "Приём");
         Operation shipment = stockService.shipStock(List.of(
                 new StockService.ShipmentLine(variantModelA, cell1, 7)),
-                testUser, "Магазин", null).operation();
+                testUser, "Магазин", null);
         assertEquals(3, stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).get().getQty());
 
-        Operation reversal = stockService.reverseOperation(shipment.getId(), testUser, "Отмена выгрузки").operation();
+        Operation reversal = stockService.reverseOperation(shipment.getId(), testUser, "Отмена выгрузки");
         assertEquals("REVERSE", reversal.getType());
         assertEquals(shipment.getId(), reversal.getReverses().getId());
         assertEquals(10, stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).get().getQty());
@@ -313,14 +314,14 @@ class StockServiceTest {
 
     @Test
     void testShipmentSameVariantFromTwoCells() {
-        stockService.receiveStock(variantModelA, cell1, 4, testUser, "Приём").operation();
-        stockService.receiveStock(variantModelA, cell2, 3, testUser, "Приём").operation();
+        stockService.receiveStock(variantModelA, cell1, 4, testUser, "Приём");
+        stockService.receiveStock(variantModelA, cell2, 3, testUser, "Приём");
 
         // Одна выгрузка: две строки одного варианта из разных ячеек
         Operation shipment = stockService.shipStock(List.of(
                 new StockService.ShipmentLine(variantModelA, cell1, 4),
                 new StockService.ShipmentLine(variantModelA, cell2, 2)),
-                testUser, "Магазин", "Отгрузка из двух ячеек").operation();
+                testUser, "Магазин", "Отгрузка из двух ячеек");
 
         assertEquals("SHIPMENT", shipment.getType());
         assertEquals(0, stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).get().getQty());
@@ -333,7 +334,7 @@ class StockServiceTest {
 
     @Test
     void testShipmentDuplicatePairsAreMergedAndCheckedTogether() {
-        stockService.receiveStock(variantModelA, cell1, 5, testUser, "Приём").operation();
+        stockService.receiveStock(variantModelA, cell1, 5, testUser, "Приём");
 
         // Дубли пары «вариант + ячейка» суммируются: 3 + 3 = 6 > 5 — отклоняется целиком
         IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
@@ -348,7 +349,7 @@ class StockServiceTest {
         Operation shipment = stockService.shipStock(List.of(
                 new StockService.ShipmentLine(variantModelA, cell1, 3),
                 new StockService.ShipmentLine(variantModelA, cell1, 2)),
-                testUser, null, null).operation();
+                testUser, null, null);
         assertEquals(0, stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).get().getQty());
         assertEquals(1, movementRepository.findByOperationId(shipment.getId()).size());
         assertEquals(-5, movementRepository.findByOperationId(shipment.getId()).get(0).getDelta());
@@ -356,8 +357,8 @@ class StockServiceTest {
 
     @Test
     void testShipmentTwoCellsOverageInOneRollsBackEverything() {
-        stockService.receiveStock(variantModelA, cell1, 10, testUser, "Приём").operation();
-        stockService.receiveStock(variantModelA, cell2, 2, testUser, "Приём").operation();
+        stockService.receiveStock(variantModelA, cell1, 10, testUser, "Приём");
+        stockService.receiveStock(variantModelA, cell2, 2, testUser, "Приём");
 
         // Вторая ячейка не вытягивает 3 шт. — откатывается вся выгрузка, включая первую строку
         assertThrows(IllegalStateException.class, () ->
@@ -372,10 +373,10 @@ class StockServiceTest {
 
     @Test
     void testShipmentLastUnitTwiceNoNegativeStock() {
-        stockService.receiveStock(variantModelA, cell1, 1, testUser, "Приём").operation();
+        stockService.receiveStock(variantModelA, cell1, 1, testUser, "Приём");
 
         // Первый запрос забирает последнюю штуку, второй такой же — отклоняется, остаток не уходит в минус
-        stockService.shipStock(List.of(new StockService.ShipmentLine(variantModelA, cell1, 1)), testUser, null, null).operation();
+        stockService.shipStock(List.of(new StockService.ShipmentLine(variantModelA, cell1, 1)), testUser, null, null);
         assertThrows(IllegalStateException.class, () ->
                 stockService.shipStock(List.of(new StockService.ShipmentLine(variantModelA, cell1, 1)),
                         testUser, null, null));
@@ -386,18 +387,46 @@ class StockServiceTest {
     }
 
     @Test
+    void legacyInventoryOperationIsVisibleAndReconciliationStaysConsistent() {
+        stockService.receiveStock(variantModelA, cell1, 5, testUser, "Приём");
+
+        Operation legacy = new Operation();
+        legacy.setType("INVENTORY");
+        legacy.setCreatedAt(Instant.now());
+        legacy.setUser(testUser);
+        legacy.setLocationTo(cell1);
+        legacy.setComment("Инвентаризация (устаревшая операция)");
+        legacy = operationRepository.saveAndFlush(legacy);
+
+        Movement movement = new Movement();
+        movement.setOperation(legacy);
+        movement.setVariant(variantModelA);
+        movement.setLocation(cell1);
+        movement.setDelta(-1);
+        movementRepository.saveAndFlush(movement);
+        int updated = stockRepository.updateQtyAtomically(variantModelA.getId(), cell1.getId(), -1);
+        assertEquals(1, updated);
+
+        assertEquals("INVENTORY", operationRepository.findById(legacy.getId()).orElseThrow().getType());
+        assertTrue(movementRepository.findByOperationId(legacy.getId()).stream()
+                .anyMatch(m -> m.getDelta() == -1));
+        assertTrue(stockService.checkDiscrepancies().isEmpty(),
+                "Старая операция INVENTORY должна по-прежнему участвовать в сверке остатков");
+    }
+
+    @Test
     void testCancelShipmentFromTwoCellsRestoresBoth() {
-        stockService.receiveStock(variantModelA, cell1, 5, testUser, "Приём").operation();
-        stockService.receiveStock(variantModelA, cell2, 5, testUser, "Приём").operation();
+        stockService.receiveStock(variantModelA, cell1, 5, testUser, "Приём");
+        stockService.receiveStock(variantModelA, cell2, 5, testUser, "Приём");
 
         Operation shipment = stockService.shipStock(List.of(
                 new StockService.ShipmentLine(variantModelA, cell1, 3),
                 new StockService.ShipmentLine(variantModelA, cell2, 2)),
-                testUser, "Магазин", null).operation();
+                testUser, "Магазин", null);
         assertEquals(2, stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).get().getQty());
         assertEquals(3, stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell2.getId()).get().getQty());
 
-        Operation reversal = stockService.reverseOperation(shipment.getId(), testUser, "Отмена").operation();
+        Operation reversal = stockService.reverseOperation(shipment.getId(), testUser, "Отмена");
         assertEquals("REVERSE", reversal.getType());
         assertEquals(5, stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).get().getQty());
         assertEquals(5, stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell2.getId()).get().getQty());

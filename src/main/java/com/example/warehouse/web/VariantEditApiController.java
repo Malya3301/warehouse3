@@ -70,8 +70,7 @@ public class VariantEditApiController {
                     "ok", true,
                     "rows", rows,
                     "duplicate", duplicateRow(preview.duplicate()),
-                    "cellConflicts", preview.cellConflicts(),
-                    "inventoryWarnings", preview.inventoryWarnings()));
+                    "cellConflicts", preview.cellConflicts()));
         } catch (IllegalArgumentException | IllegalStateException e) {
             return badRequest(e.getMessage());
         }
@@ -88,8 +87,7 @@ public class VariantEditApiController {
                     "ok", true,
                     "message", "Изменения сохранены. Штрихкод остался прежним: " + result.variant().getBarcode(),
                     "printUrl", "/variants/" + result.variant().getId() + "/print",
-                    "barcode", result.variant().getBarcode(),
-                    "inventoryWarnings", result.inventoryWarnings()));
+                    "barcode", result.variant().getBarcode()));
         } catch (IllegalArgumentException | IllegalStateException e) {
             return badRequest(e.getMessage());
         }
@@ -133,7 +131,13 @@ public class VariantEditApiController {
             throw new IllegalArgumentException("Выберите модель или укажите код новой модели");
         }
         if (request.brandId() == null) throw new IllegalArgumentException("Выберите бренд");
-        FrameModel model = variantService.findOrCreateModel(request.brandId(), request.newModelCode(), null, null, null);
+
+        // <--- 1. ИЗВЛЕКАЕМ ФЛАГ СОЛНЦЕЗАЩИТНЫХ (по умолчанию false)
+        Boolean isSunglasses = request.newModelSunglasses() != null ? request.newModelSunglasses() : false;
+
+        // <--- 2. ПЕРЕДАЕМ 6 АРГУМЕНТОВ (brandId, code, genderId, materialId, shapeId, sunglasses)
+        FrameModel model = variantService.findOrCreateModel(request.brandId(), request.newModelCode(), null, null, null, isSunglasses);
+
         if (model.isArchived()) throw new IllegalArgumentException("Модель находится в архиве. Выберите другую модель.");
         return model;
     }
@@ -182,6 +186,5 @@ public class VariantEditApiController {
 
     public record ColorInput(Long colorId, Long finishId) {}
 
-    public record EditRequest(Long brandId, Long modelId, String newModelCode, List<ColorInput> colors,
-                              int sizeLens, int sizeBridge, int sizeTemple, boolean noSize, String reason) {}
-}
+    public record EditRequest(Long brandId, Long modelId, String newModelCode, Boolean newModelSunglasses, List<ColorInput> colors,
+                              int sizeLens, int sizeBridge, int sizeTemple, boolean noSize, String reason) {}}

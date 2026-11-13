@@ -142,6 +142,16 @@ public class StockOverviewService {
             ) d ON d.variant_id = v.id
             """.formatted(ACTIVE_ORDER_STATUSES);
 
+    private static final String MAIN_STOCK_SUBQUERY = """
+            (SELECT COALESCE(SUM(s_main.qty), 0)
+             FROM stock s_main
+             JOIN locations l_main ON s_main.location_id = l_main.id
+             JOIN warehouses w_main ON l_main.warehouse_id = w_main.id
+             WHERE s_main.variant_id = v.id
+               AND l_main.type <> 'SUITCASE'
+               AND w_main.type <> 'SHOWCASE')
+            """;
+
     // ─────────────────────────── вид «по ячейкам» ───────────────────────────
 
     private static final String CELL_SELECT = """
@@ -162,9 +172,10 @@ public class StockOverviewService {
                    v.id AS variant_id, v.barcode,
                    v.size_lens, v.size_bridge, v.size_temple,
                    s.qty,
-                   COALESCE(d.demand, 0) AS demand
+                   COALESCE(d.demand, 0) AS demand,
+                   """ + MAIN_STOCK_SUBQUERY + """ 
+            AS main_stock_qty
             """ + BASE_FROM;
-
     @Transactional(readOnly = true)
     public PageResult<StockRow> byCells(Filters filters, int page, int size) {
         int p = normalizePage(page);
@@ -210,8 +221,10 @@ public class StockOverviewService {
                 rs.getString("barcode"),
                 rs.getInt("size_lens") + "-" + rs.getInt("size_bridge") + "-" + rs.getInt("size_temple"),
                 rs.getInt("qty"),
-                rs.getInt("demand")
+                rs.getInt("demand"),
+                rs.getInt("main_stock_qty")// <--- ДОБАВИТЬ
         );
+
     }
 
     // ─────────────────────────── вид «по моделям» ───────────────────────────
@@ -247,8 +260,10 @@ public class StockOverviewService {
                        SUM(s.qty) AS qty,
                        MAX(COALESCE(d.demand, 0)) AS demand,
                        COUNT(DISTINCT l.id) AS cell_count,
-                       STRING_AGG(DISTINCT l.code, ', ' ORDER BY l.code) AS cells
-                """ + BASE_FROM + where + """
+                   STRING_AGG(DISTINCT l.code, ', ' ORDER BY l.code) AS cells,
+                   """ + MAIN_STOCK_SUBQUERY + """ 
+            AS main_stock_qty
+            """ + BASE_FROM + where + """
                  GROUP BY b.name, fm.code, c.name, c.code, v.id, v.barcode,
                           v.size_lens, v.size_bridge, v.size_temple
                  ORDER BY b.name, fm.code, c.name, v.size_lens
@@ -268,7 +283,8 @@ public class StockOverviewService {
                 rs.getInt("qty"),
                 rs.getInt("demand"),
                 rs.getInt("cell_count"),
-                rs.getString("cells")
+                rs.getString("cells"),
+                rs.getInt("main_stock_qty") // <--- ДОБАВИТЬ
         ));
         return new PageResult<>(rows, p, s, totalElements);
     }

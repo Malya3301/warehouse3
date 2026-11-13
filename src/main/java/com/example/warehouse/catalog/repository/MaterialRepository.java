@@ -6,4 +6,7 @@ import java.util.List;
 
 public interface MaterialRepository extends JpaRepository<Material, Long> {
     List<Material> findByArchivedFalseOrderByName();
+
+        List<Material> findByArchivedFalseOrderByNameAsc();
+
 }

@@ -948,6 +948,11 @@
                         <label class="form-label" for="modelShape">Форма</label>
                         <select id="modelShape" class="form-select"></select>
                     </div>
+                    <!-- НОВОЕ ПОЛЕ: СОЛНЦЕЗАЩИТНЫЕ -->
+                    <div class="mb-3 form-check mt-3">
+                        <input type="checkbox" class="form-check-input" id="modelSunglasses" name="sunglasses" value="true">
+                        <label class="form-check-label fw-bold text-warning" for="modelSunglasses">☀️ Солнцезащитные</label>
+                    </div>
                 </div>
             </div>
             <div class="modal-footer">
@@ -1077,6 +1082,8 @@
         modelEl('modelGender').value = item && item.genderId != null ? String(item.genderId) : '';
         modelEl('modelMaterial').value = item && item.materialId != null ? String(item.materialId) : '';
         modelEl('modelShape').value = item && item.shapeId != null ? String(item.shapeId) : '';
+        modelEl('modelSunglasses').checked = item && item.sunglasses === true;
+
         modelModal().show();
         setTimeout(function () { modelEl('modelCode').focus(); }, 300);
     }
@@ -1097,6 +1104,10 @@
         if (modelEl('modelMaterial').value) { params.set('materialId', modelEl('modelMaterial').value); }
         if (modelEl('modelShape').value) { params.set('shapeId', modelEl('modelShape').value); }
         if (id) { params.set('modelId', id); }
+        if (modelEl('modelSunglasses').checked) {
+            params.set('sunglasses', 'true');
+        }
+
         var csrf = modelEl('modelCsrf');
         if (csrf) { params.set(csrf.name, csrf.value); }
 

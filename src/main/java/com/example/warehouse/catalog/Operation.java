@@ -15,7 +15,7 @@ public class Operation {
     private Long id;
 
     @Column(nullable = false, length = 30)
-    private String type; // RECEIPT, SHIPMENT, MOVE, ADJUSTMENT, INVENTORY, STORE_SAMPLE, REVERSE
+    private String type; // RECEIPT, SHIPMENT, MOVE, ADJUSTMENT, STORE_SAMPLE, REVERSE; INVENTORY может быть только в старых данных
 
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
@@ -48,8 +48,4 @@ public class Operation {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "reverses_id")
     private Operation reverses;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "inventory_id")
-    private Inventory inventory;
 }

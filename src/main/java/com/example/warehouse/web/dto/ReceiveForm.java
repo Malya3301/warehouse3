@@ -11,6 +11,7 @@ import java.util.List;
 @Setter
 public class ReceiveForm {
     private String brandId;
+    private String newBrandName;
     private String existingModelId;
     private String newModelCode;
     private String locationId;
@@ -18,6 +19,9 @@ public class ReceiveForm {
     private String rackCode;
     private String shelfNumber;
     private String comment;
+    private Boolean newModelSunglasses; // Геттер и сеттер добавятся автоматически через @Getter @Setter
+    // В класс ReceiveForm добавь:
+    private String newModelMaterialId;
     private List<String> colorIds = new ArrayList<>();
     private List<String> finishIds = new ArrayList<>();
     private List<String> colorPositions = new ArrayList<>();

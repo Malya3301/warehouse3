@@ -6,16 +6,85 @@
     <title>Обзор склада</title>
     <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
     <style>
+        /* ===== Общая тема ===== */
+        :root {
+            --brand: #5E2366; --brand-dark: #471A4E; --brand-soft: #F3EAF5; --brand-line: #D9C7DD;
+            --ink: #241B27; --muted: #6C6270; --page: #F5F3F6;
+            --bs-primary: #5E2366; --bs-primary-rgb: 94, 35, 102;
+            --bs-link-color: #5E2366; --bs-link-hover-color: #471A4E;
+            --bs-body-color: #241B27; --bs-border-radius: .25rem;
+        }
+        body { background: var(--page) !important; color: var(--ink); font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+        h1 { font-size: 1.6rem; font-weight: 600; color: var(--brand); }
+        .text-muted { color: var(--muted) !important; }
+
+        .navbar { background: var(--brand) !important; }
+        .navbar .nav-link, .navbar .navbar-brand { color: #fff !important; }
+        .navbar .nav-link:hover { color: #E9D8EC !important; }
+
+        .btn { border-radius: .25rem; font-weight: 500; }
+        .btn-primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+        .btn-primary:hover, .btn-primary:focus, .btn-primary:active { background: var(--brand-dark) !important; border-color: var(--brand-dark) !important; color: #fff; }
+        .btn-outline-primary { color: var(--brand); border-color: var(--brand); }
+        .btn-outline-primary:hover, .btn-outline-primary:focus { background: var(--brand); border-color: var(--brand); color: #fff; }
+        .btn-outline-secondary { color: #4B4150; border-color: #B9AEBD; }
+        .btn-outline-secondary:hover { background: var(--brand-soft); color: var(--brand); border-color: var(--brand); }
+        .btn:focus-visible, .form-control:focus, .form-select:focus, .page-link:focus {
+            box-shadow: 0 0 0 .2rem rgba(94, 35, 102, .25); border-color: var(--brand); outline: 0;
+        }
+        .form-control, .form-select { border-color: #C9BECD; border-radius: .25rem; }
+        .form-label { font-weight: 600; color: var(--ink); }
+
+        .card { border: 1px solid #E3DAE6; border-radius: .3rem; background: #fff; }
+        .card.shadow-sm { box-shadow: 0 1px 2px rgba(36, 27, 39, .06) !important; }
+        .alert { border-radius: .25rem; }
+        .alert-info { background: var(--brand-soft); border: 1px solid var(--brand-line); border-left: 4px solid var(--brand); color: var(--ink); }
+        .breadcrumb a { color: var(--brand); text-decoration: none; }
+        .breadcrumb a:hover { text-decoration: underline; }
+
+        /* ===== Вкладки ===== */
+        .nav-tabs { border-bottom: 1px solid var(--brand-line); }
+        .nav-tabs .nav-link { font-weight: 500; color: var(--muted); border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: .6rem 1rem; }
+        .nav-tabs .nav-link:hover { color: var(--brand); border-bottom-color: var(--brand-line); background: transparent; }
+        .nav-tabs .nav-link.active { color: var(--brand); font-weight: 600; background: transparent; border-bottom-color: var(--brand); }
+
+        /* Бейджи-счётчики и код ячейки */
+        .badge.bg-secondary { background: var(--brand-soft) !important; color: var(--brand) !important; border: 1px solid var(--brand-line); font-weight: 600; }
+        a.badge.bg-secondary:hover { background: var(--brand) !important; color: #fff !important; border-color: var(--brand); }
+        .badge.bg-light.border { background: #fff !important; border-color: #D9D0DD !important; color: var(--ink) !important; font-weight: 500; }
+        .badge.bg-warning { background: #FFE9A8 !important; color: #5C4300 !important; }
+        .badge.bg-danger, .badge-deficit { background: #A52A3A !important; }
+
+        /* Фильтры */
+        .filters-card { background: #fff; border-top: 3px solid var(--brand); }
+        .filters-card .form-label { font-size: .8rem; color: var(--muted); font-weight: 600; }
+
+        /* Итоги */
+        .totals-card { border-left: 4px solid var(--brand); }
+        .totals-card .fs-4 { color: var(--brand); }
+
+        /* ===== Таблицы ===== */
+        .table { --bs-table-hover-bg: var(--brand-soft); --bs-table-hover-color: var(--ink); }
+        .table thead.table-light, .table > thead > tr > th {
+            background: var(--brand-soft) !important; color: var(--brand); font-weight: 600; font-size: .85rem;
+            border-bottom: 2px solid var(--brand-line);
+        }
+        .table > tbody > tr > td { border-color: #EEE8F0; }
         .row-link { cursor: pointer; }
-        .row-link:hover { background-color: #eef5ff; }
-        .totals-card { border-left: 4px solid #0d6efd; }
-        .filters-card { background: #fff; }
-        .nav-tabs .nav-link { font-weight: 500; }
-        .badge-deficit { background-color: #dc3545; }
+        .row-link:hover { background-color: var(--brand-soft); }
+        .row-link:hover > td { box-shadow: none; }
+
+        /* Пагинация */
+        .pagination { --bs-pagination-color: var(--brand); --bs-pagination-hover-color: var(--brand-dark); --bs-pagination-hover-bg: var(--brand-soft);
+            --bs-pagination-active-bg: var(--brand); --bs-pagination-active-border-color: var(--brand); --bs-pagination-border-color: #D9D0DD;
+            --bs-pagination-focus-color: var(--brand-dark); --bs-pagination-focus-bg: var(--brand-soft); --bs-pagination-disabled-color: #9A8F9E; }
+
         @media (max-width: 768px) {
-            .table-responsive { font-size: 0.9rem; }
+            .table-responsive { font-size: .9rem; }
+            h1 { font-size: 1.35rem; }
         }
     </style>
+
 </head>
 <body class="bg-light">
 <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
@@ -195,46 +264,49 @@
             <table class="table table-hover table-sm align-middle mb-0">
                 <thead class="table-light">
                 <tr>
-                    <th>Склад</th>
-                    <th>Стеллаж</th>
-                    <th>Полка</th>
-                    <th>Ячейка</th>
-                    <th>Бренд</th>
-                    <th>Модель</th>
-                    <th>Цвет</th>
-                    <th>Размер</th>
-                    <th class="text-end">Остаток</th>
-                    <th>Остаток / потребность</th>
+                    <th style="width: 35%;">📦 Товар</th>
+                    <th style="width: 25%;">📍 Местоположение</th>
+                    <th class="text-center" style="width: 15%;">🔢 Остаток</th>
+                    <th style="width: 25%;">⚠️ Статус / Потребность</th>
                 </tr>
                 </thead>
                 <tbody>
                 <tr th:each="r : ${cellRows}" class="row-link"
                     th:onclick="|window.location='@{/variants/{id}(id=${r.variantId()})}'|">
-                    <td th:text="${r.warehouseName()}">Склад 1</td>
-                    <td th:text="${r.rackCode() ?: '—'}">A</td>
-                    <td th:text="${r.shelfNumber() ?: '—'}">1</td>
+                    <!-- Товар -->
                     <td>
+                        <div class="fw-bold text-dark" th:text="${r.brandName()} + ' · ' + ${r.modelCode()}">Бренд Модель</div>
+                        <div class="text-muted small" th:text="${r.colorName()} + ' · ' + ${r.sizeLabel()}">Цвет · Размер</div>
+                        <div class="font-monospace small text-secondary" th:text="${r.barcode()}">1000000</div>
+                    </td>
+
+                    <!-- Местоположение -->
+                    <td>
+                        <div class="small text-muted" th:text="${r.warehouseName()}">Склад 1</div>
                         <a th:href="@{/locations/{id}(id=${r.locationId()})}"
                            th:text="${r.locationCode()}"
-                           class="badge bg-secondary text-decoration-none"
+                           class="badge bg-secondary text-decoration-none mt-1"
                            onclick="event.stopPropagation();">A-1-1</a>
                     </td>
-                    <td th:text="${r.brandName()}">aaa</td>
-                    <td th:text="${r.modelCode()}">020</td>
-                    <td th:text="${r.colorName()}">Чёрный</td>
-                    <td th:text="${r.sizeLabel()}">52-18-145</td>
-                    <td class="text-end fw-bold" th:text="${r.qty()}">10</td>
+
+                    <!-- Остаток -->
+                    <td class="text-center">
+                        <span class="fs-5 fw-bold" th:text="${r.qty()}">10</span>
+                    </td>
+
+                    <!-- Статус -->
                     <td>
-                        <span th:text="${r.stockSummary()}" class="small text-muted">—</span>
-                        <span th:if="${r.deficit()}" class="badge badge-deficit ms-1">дефицит</span>
+                        <div class="small text-muted mb-1" th:text="${r.stockSummary()}">На складе: 10 · Нужно: 0</div>
+                        <div class="d-flex gap-1 flex-wrap">
+                            <span th:if="${r.deficit()}" class="badge bg-warning text-dark">Дефицит</span>
+                            <span th:if="${r.isShowcaseDeficit()}" class="badge bg-danger">⚠️ Убрать с витрины</span>
+                        </div>
                     </td>
                 </tr>
                 <tr th:if="${#lists.isEmpty(cellRows)}">
-                    <td colspan="10" class="text-center text-muted py-4">
+                    <td colspan="4" class="text-center text-muted py-5">
+                        <div class="fs-4 mb-2">🔍</div>
                         По текущему фильтру ничего не найдено.
-                        <span th:if="${activeTab == 'stock'}">На складе пока нет остатков — примите товар.</span>
-                        <span th:if="${activeTab == 'suitcases'}">В чемоданах представителей пусто.</span>
-                        <span th:if="${activeTab == 'showcase'}">На витрине пусто.</span>
                     </td>
                 </tr>
                 </tbody>
@@ -248,37 +320,52 @@
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
                 <tr>
-                    <th>Бренд</th>
-                    <th>Модель</th>
-                    <th>Цвет</th>
-                    <th>Размер</th>
-                    <th class="text-end">Общий остаток</th>
-                    <th class="text-end">Ячеек</th>
-                    <th>Ячейки</th>
-                    <th>Остаток / потребность</th>
+                    <th style="width: 35%;">📦 Товар</th>
+                    <th class="text-center" style="width: 15%;">🔢 Всего</th>
+                    <th style="width: 20%;">📍 Ячейки</th>
+                    <th style="width: 30%;">⚠️ Статус / Потребность</th>
                 </tr>
                 </thead>
                 <tbody>
                 <tr th:each="r : ${modelRows}" class="row-link"
                     th:onclick="|window.location='@{/variants/{id}(id=${r.variantId()})}'|">
-                    <td th:text="${r.brandName()}">aaa</td>
+                    <!-- Товар -->
                     <td>
-                        <a th:href="@{/variants/{id}(id=${r.variantId()})}"
-                           th:text="${r.modelCode()}" class="text-decoration-none fw-semibold"
-                           onclick="event.stopPropagation();">020</a>
+                        <div class="fw-bold text-dark" th:text="${r.brandName()} + ' · ' + ${r.modelCode()}">Бренд Модель</div>
+                        <div class="text-muted small" th:text="${r.colorName()} + ' · ' + ${r.sizeLabel()}">Цвет · Размер</div>
+                        <div class="font-monospace small text-secondary" th:text="${r.barcode()}">1000000</div>
                     </td>
-                    <td th:text="${r.colorCode()} + ' — ' + ${r.colorName()}">C1 — Чёрный</td>
-                    <td th:text="${r.sizeLabel()}">52-18-145</td>
-                    <td class="text-end fw-bold" th:text="${r.qty()}">10</td>
-                    <td class="text-end text-muted" th:text="${r.cellCount()}">1</td>
-                    <td><span class="small" th:text="${r.cells()}">A-1-1</span></td>
+
+                    <!-- Всего -->
+                    <td class="text-center">
+                        <span class="fs-5 fw-bold" th:text="${r.qty()}">10</span>
+                        <div class="small text-muted" th:text="'в ' + ${r.cellCount()} + ' яч.'"></div>
+                    </td>
+
+                    <!-- Ячейки -->
                     <td>
-                        <span th:text="${r.stockSummary()}" class="small text-muted">—</span>
-                        <span th:if="${r.deficit()}" class="badge badge-deficit ms-1">дефицит</span>
+                        <div class="d-flex flex-wrap gap-1">
+                            <span th:each="cell : ${#strings.arraySplit(r.cells(), ', ')}"
+                                  class="badge bg-light text-dark border" th:text="${cell}">A-1-1</span>
+                        </div>
+                    </td>
+
+                    <!-- Статус -->
+                    <!-- Статус -->
+                    <td>
+                        <div class="small text-muted mb-1" th:text="${r.stockSummary()}">В этой локации: 1 · На осн. складе: 14 · Нужно: 0</div>
+                        <div class="d-flex gap-1 flex-wrap">
+                            <span th:if="${r.deficit()}" class="badge bg-warning text-dark">Дефицит</span>
+                            <!-- Показываем красным ТОЛЬКО если это витрина/чемодан, товар там есть, а на складе 0 -->
+                            <span th:if="${r.isShowcaseDeficit()}" class="badge bg-danger">⚠️ Убрать с витрины</span>
+                        </div>
                     </td>
                 </tr>
                 <tr th:if="${#lists.isEmpty(modelRows)}">
-                    <td colspan="8" class="text-center text-muted py-4">По текущему фильтру ничего не найдено.</td>
+                    <td colspan="4" class="text-center text-muted py-5">
+                        <div class="fs-4 mb-2">🔍</div>
+                        По текущему фильтру ничего не найдено.
+                    </td>
                 </tr>
                 </tbody>
             </table>
@@ -310,5 +397,40 @@
 </div>
 
 <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+<script>
+    // Динамическая подгрузка стеллажей при смене склада
+    document.addEventListener('DOMContentLoaded', () => {
+        const warehouseSelect = document.querySelector('select[name="warehouseId"]');
+        const rackSelect = document.querySelector('select[name="rackCode"]');
+
+        if (warehouseSelect && rackSelect) {
+            warehouseSelect.addEventListener('change', function() {
+                const warehouseId = this.value;
+
+                // Сбрасываем и блокируем стеллажи
+                rackSelect.innerHTML = '<option value="">Загрузка...</option>';
+                rackSelect.disabled = true;
+
+                if (!warehouseId) {
+                    rackSelect.innerHTML = '<option value="">Все стеллажи</option>';
+                    return;
+                }
+
+                // Запрашиваем стеллажи с сервера
+                fetch('/stock/racks?warehouseId=' + encodeURIComponent(warehouseId))
+                    .then(response => response.json())
+                    .then(racks => {
+                        rackSelect.innerHTML = '<option value="">Все стеллажи</option>' +
+                            racks.map(r => `<option value="${r}">${r}</option>`).join('');
+                        rackSelect.disabled = false;
+                    })
+                    .catch(err => {
+                        console.error('Ошибка загрузки стеллажей:', err);
+                        rackSelect.innerHTML = '<option value="">Ошибка загрузки</option>';
+                    });
+            });
+        }
+    });
+</script>
 </body>
 </html>

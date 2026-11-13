@@ -34,7 +34,6 @@ class VariantEditServiceTest {
     @Autowired StockRepository stockRepository;
     @Autowired OperationRepository operationRepository;
     @Autowired MovementRepository movementRepository;
-    @Autowired InventoryService inventoryService;
 
     AppUser admin;
     AppUser manager;
@@ -154,21 +153,6 @@ class VariantEditServiceTest {
         assertEquals(barcode, variant.getBarcode());
         assertTrue(exception.getMessage().contains("Такой вариант уже есть"));
         assertTrue(exception.getMessage().contains(duplicate.getBarcode()));
-    }
-
-    @Test
-    void activeInventoryWarningIsReturnedForCellWithStock() {
-        stockService.receiveStock(variant, cell, 2, admin, "opening");
-        Inventory inventory = inventoryService.create("CELL", cell.getId(), null, null, true, null, warehouseUser.getUsername());
-        inventoryService.start(inventory.getId(), warehouseUser.getUsername());
-
-        VariantEditService.Preview preview = editService.preview(variant, request(model, secondColor, defaultFinish, 52, 18, 140), manager);
-        assertEquals(1, preview.inventoryWarnings().size());
-        assertTrue(preview.inventoryWarnings().get(0).contains("инвентаризации №" + inventory.getNumber()));
-
-        VariantEditService.UpdateResult result = editService.apply(variant, request(model, secondColor, defaultFinish, 52, 18, 140), manager, null);
-        assertEquals(1, result.inventoryWarnings().size());
-        assertTrue(result.inventoryWarnings().get(0).contains("инвентаризации №" + inventory.getNumber()));
     }
 
     @Test

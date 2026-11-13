@@ -52,11 +52,6 @@ public class SecurityConfig {
                         // за ADMIN/MANAGER — правило выше его уже покрывает.
                         .requestMatchers("/api/stores").hasAnyRole("ADMIN", "MANAGER", "WAREHOUSE")
 
-                        // Инвентаризация: создание и подсчёт доступны складским ролям.
-                        .requestMatchers("/inventory/*/post", "/inventory/*/return-to-counting")
-                        .hasAnyRole("ADMIN", "MANAGER")
-                        .requestMatchers("/inventory/**").hasAnyRole("ADMIN", "MANAGER", "WAREHOUSE")
-
                         // Работа со складом: кладовщик, руководитель, администратор
                         .requestMatchers("/warehouses/**", "/stock/**", "/locations/**", "/shipments/**")
                         .hasAnyRole("ADMIN", "MANAGER", "WAREHOUSE")

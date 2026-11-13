@@ -6,12 +6,14 @@ import com.example.warehouse.web.dto.Breadcrumb;
 import com.example.warehouse.service.VariantService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.ModelMap; // <--- ЭТО ГАРАНТИРУЕТ ОТСУТСТВИЕ КОНФЛИКТА ИМЁН!
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.util.List;
+import java.util.Map;
 
 @Controller
 @RequestMapping("/dictionaries")
@@ -278,7 +280,9 @@ public class DictionaryController {
     @PostMapping("/brands/{brandId}/models")
     public String addModel(@PathVariable Long brandId, @RequestParam String code,
                            @RequestParam(required = false) Long genderId, @RequestParam(required = false) Long materialId,
-                           @RequestParam(required = false) Long shapeId, RedirectAttributes redirectAttributes) {
+                           @RequestParam(required = false) Long shapeId,
+                           @RequestParam(required = false) Boolean sunglasses, // <--- ДОБАВИТЬ
+                           RedirectAttributes redirectAttributes) {
 
         Brand brand = brandRepository.findById(brandId).orElseThrow();
         String normalizedCode = code.trim().toUpperCase();
@@ -292,6 +296,7 @@ public class DictionaryController {
         if (genderId != null) m.setGender(genderRepository.findById(genderId).orElse(null));
         if (materialId != null) m.setMaterial(materialRepository.findById(materialId).orElse(null));
         if (shapeId != null) m.setShape(shapeRepository.findById(shapeId).orElse(null));
+        if (sunglasses != null) m.setSunglasses(sunglasses); // <--- ДОБАВИТЬ
 
         frameModelRepository.save(m);
         log.info("Создана новая модель: {} для бренда {}", m.getCode(), brand.getName());
@@ -379,5 +384,21 @@ public class DictionaryController {
         log.info("Создан новый вариант: штрихкод {} для модели {}", v.getBarcode(), fm.getCode());
         redirectAttributes.addFlashAttribute("success", "Вариант создан со штрихкодом: " + v.getBarcode());
         return "redirect:/dictionaries/models/" + modelId + "/variants";
+    }
+
+    @PostMapping("/dictionaries/api/models")
+    @ResponseBody
+    public ResponseEntity<?> saveModelApi(@RequestParam Long brandId, @RequestParam String code,
+                                          @RequestParam(required = false) Long genderId,
+                                          @RequestParam(required = false) Long materialId,
+                                          @RequestParam(required = false) Long shapeId,
+                                          @RequestParam(required = false) Boolean sunglasses,
+                                          @RequestParam(required = false) Long modelId) {
+        try {
+            FrameModel saved = variantService.saveModel(brandId, modelId, code, genderId, materialId, shapeId, sunglasses);
+            return ResponseEntity.ok(Map.of("ok", true, "message", "Модель сохранена"));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("ok", false, "message", e.getMessage()));
+        }
     }
 }

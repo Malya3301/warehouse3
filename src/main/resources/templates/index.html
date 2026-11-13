@@ -6,133 +6,90 @@
     <title>Складской учёт</title>
     <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
     <style>
-        /*
-          Главная, mobile-first.
-          Контент идёт на всю ширину с небольшим отступом, на широких экранах
-          центрируется и ограничивается по максимальной ширине.
-        */
-        .home {
-            max-width: 900px;
-            margin: 0 auto;
-            padding: 4px 10px 8px;
+        /* ===== Общая тема ===== */
+        :root {
+            --brand: #5E2366; --brand-dark: #471A4E; --brand-soft: #F3EAF5; --brand-line: #D9C7DD;
+            --ink: #241B27; --muted: #6C6270; --page: #F5F3F6;
+            --bs-primary: #5E2366; --bs-primary-rgb: 94, 35, 102;
+            --bs-link-color: #5E2366; --bs-link-hover-color: #471A4E;
+            --bs-body-color: #241B27; --bs-border-radius: .25rem;
         }
+        body { background: var(--page) !important; color: var(--ink); font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+        .navbar { background: var(--brand) !important; }
+        .navbar .nav-link, .navbar .navbar-brand { color: #fff !important; }
+        .navbar .nav-link:hover { color: #E9D8EC !important; }
+        .alert { border-radius: .3rem; }
+        .alert-info { background: var(--brand-soft); border: 1px solid var(--brand-line); border-left: 4px solid var(--brand); color: var(--ink); }
+        .alert-info .alert-link { color: var(--brand); }
+
+        /* ===== Главная (mobile-first) ===== */
+        .home { max-width: 960px; margin: 0 auto; padding: 14px 12px 24px; }
 
         .home h1 {
-            font-size: 1.35rem;
-            margin: 0 0 12px;
+            font-size: 1.4rem; font-weight: 600; color: var(--brand);
+            margin: 0 0 16px; padding-bottom: 12px; border-bottom: 1px solid var(--brand-line);
         }
+        .home h2 { font-size: .95rem; font-weight: 600; color: var(--muted); margin: 16px 0 6px; }
 
-        .home h2 {
-            font-size: 0.95rem;
-            font-weight: 600;
-            color: #4a5560;
-            margin: 16px 0 6px;
-        }
-
-        /*
-          Сетка плиток. minmax(0, 1fr) не даёт содержимому распирать колонку —
-          это главная защита от горизонтальной прокрутки на узком экране.
-        */
-        .tiles {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 10px;
-        }
-
-        .tiles--secondary {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 8px;
-        }
+        .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+        .tiles--secondary { gap: 8px; }
 
         @media (min-width: 768px) {
-            .home h1 { font-size: 1.6rem; }
-            .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-            .tiles--secondary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .home { padding-top: 28px; }
+            .home h1 { font-size: 1.7rem; }
+            .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+            .tiles--secondary { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
         }
 
-        /* Основная плитка: светлый фон и тёмный текст — хороший контраст при ярком свете. */
+        /* Основные действия: насыщенные плитки цвета бренда */
         .tile {
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            gap: 2px;
-            min-height: 88px;
-            padding: 10px 12px;
-            border: 1px solid #b9cde8;
-            border-left: 5px solid #0a58ca;
-            border-radius: 12px;
-            background: #eaf2fe;
-            color: #14243b;
+            display: flex; flex-direction: column; justify-content: center; gap: 3px;
+            min-height: 96px; padding: 12px 14px;
+            background: var(--brand); color: #fff;
+            border: 1px solid var(--brand); border-radius: .35rem;
             text-decoration: none;
+            box-shadow: 0 1px 2px rgba(36, 27, 39, .12);
+            transition: background .15s, box-shadow .15s, border-color .15s;
         }
+        .tile:hover, .tile:active { background: var(--brand-dark); border-color: var(--brand-dark); color: #fff; box-shadow: 0 3px 10px rgba(71, 26, 78, .3); }
+        .tile:focus-visible { outline: 3px solid #C79BD0; outline-offset: 2px; }
 
-        .tile:hover,
-        .tile:active {
-            background: #dbe8fd;
-            color: #14243b;
-        }
+        .tile__icon { font-size: 1.6rem; line-height: 1.1; margin-bottom: 2px; }
+        .tile__title { font-size: 1.0625rem; font-weight: 600; line-height: 1.2; }
+        .tile__hint { font-size: .8125rem; line-height: 1.25; color: #E6D3EA; }
 
-        .tile__icon {
-            font-size: 1.5rem;
-            line-height: 1.1;
-        }
-
-        .tile__title {
-            font-size: 1.0625rem; /* 17px — не мельче 16px */
-            font-weight: 700;
-            line-height: 1.2;
-        }
-
-        .tile__hint {
-            font-size: 0.8125rem;
-            line-height: 1.25;
-            color: #46586e;
-        }
-
-        /* Плитка второго уровня: та же логика, но компактнее и нейтральнее по цвету. */
+        /* Второй уровень: белые плитки с тонкой рамкой */
         .tile--secondary {
-            min-height: 64px;
-            padding: 8px 10px;
-            border: 1px solid #ced4da;
-            border-left-width: 1px;
-            border-radius: 10px;
-            background: #fff;
+            min-height: 68px; padding: 9px 12px;
+            background: #fff; color: var(--ink);
+            border: 1px solid #DDD3E0; border-left: 4px solid var(--brand);
+            box-shadow: none;
         }
+        .tile--secondary:hover, .tile--secondary:active { background: var(--brand-soft); border-color: var(--brand-line); border-left-color: var(--brand); color: var(--ink); box-shadow: 0 1px 4px rgba(94, 35, 102, .15); }
+        .tile--secondary:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+        .tile--secondary .tile__icon { font-size: 1.2rem; }
+        .tile--secondary .tile__title { font-size: 1rem; color: var(--brand); }
+        .tile--secondary .tile__hint { color: var(--muted); }
 
-        .tile--secondary .tile__icon { font-size: 1.25rem; }
-        .tile--secondary .tile__title { font-size: 1rem; }
-        .tile--secondary .tile__hint { color: #6c757d; }
-
-        /* Плитка того, что ещё не готово: видно, но нажать нельзя. */
-        .tile--soon {
-            border-style: dashed;
-            border-color: #ced4da;
-            border-left-color: #ced4da;
-            background: #f1f3f5;
-            color: #5c636a;
+        /* Раздел ещё не готов: видно, но нельзя нажать */
+        .tile--soon, .tile--soon:hover {
+            background: #F1EEF2; color: #6C6270;
+            border: 1px dashed #BDB2C2; border-left: 4px dashed #BDB2C2;
+            box-shadow: none; cursor: default;
         }
+        .tile--soon .tile__title { color: #6C6270; }
+        .tile--soon .tile__hint { color: #7E7483; }
 
-        .tile--soon .tile__hint { color: #6c757d; }
-
-        /* Служебные ссылки внизу — самые незаметные. */
+        /* Служебные ссылки */
         .home-service {
-            margin-top: 20px;
-            padding-top: 10px;
-            border-top: 1px solid #dee2e6;
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 6px 14px;
-            font-size: 0.9375rem;
+            margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--brand-line);
+            display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: .9375rem;
         }
-
-        .home-service .link-muted {
-            color: #5c636a;
-            text-decoration: none;
-        }
-
-        .home-service .link-muted:hover { text-decoration: underline; }
+        .home-service .link-muted { color: var(--muted); text-decoration: none; }
+        .home-service .link-muted:hover { color: var(--brand); text-decoration: underline; }
+        .home-service .btn-link:focus-visible, .home-service a:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 2px; }
     </style>
+
 </head>
 <body class="bg-light">
 <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
@@ -159,15 +116,11 @@
             <span class="tile__hint">Отгрузить по штрихкоду</span>
         </a>
 
-        <!--
-          Перемещение: сервис уже умеет MOVE (StockService.moveStock), экрана пока нет.
-          Когда экран появится — заменить span на ссылку, остальное останется тем же.
-        -->
-        <span th:if="${canWorkWithStock}" class="tile tile--soon" aria-disabled="true">
+        <a th:if="${canWorkWithStock}" th:href="@{/stock/transfer}" class="tile">
             <span class="tile__icon">🔄</span>
             <span class="tile__title">Перемещение</span>
-            <span class="tile__hint">Скоро появится</span>
-        </span>
+            <span class="tile__hint">Перемещение оправ</span>
+        </a>
 
         <a th:if="${canWorkWithStock}" th:href="@{/stock/overview}" class="tile">
             <span class="tile__icon">📦</span>
@@ -190,12 +143,7 @@
             <span class="tile__hint">Бренды и модели</span>
         </a>
 
-        <!-- Заказы магазинов: раздела пока нет, остаток по заказам не считается. -->
-        <span th:if="${canEditCatalog}" class="tile tile--secondary tile--soon" aria-disabled="true">
-            <span class="tile__icon">🛒</span>
-            <span class="tile__title">Заказы магазинов</span>
-            <span class="tile__hint">Скоро появится</span>
-        </span>
+
     </div>
 
     <!--

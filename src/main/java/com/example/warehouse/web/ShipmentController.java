@@ -120,10 +120,8 @@ public class ShipmentController {
             if (storeId != null) {
                 store = storeService.requireActive(storeId);
             }
-            StockService.OperationWithWarning shipped = stockService.shipStock(lines, currentUser(), store,
+            Operation operation = stockService.shipStock(lines, currentUser(), store,
                     form.getRecipient(), form.getComment());
-            if (shipped.warning() != null) redirectAttributes.addFlashAttribute("warning", shipped.warning());
-            Operation operation = shipped.operation();
             log.info("Выгрузка #{} проведена: {} строк, кому='{}'", operation.getId(), lines.size(), form.getRecipient());
             return "redirect:/shipments/" + operation.getId() + "/done";
 
@@ -157,9 +155,8 @@ public class ShipmentController {
             if (!"SHIPMENT".equals(shipment.getType())) {
                 throw new IllegalArgumentException("Это не выгрузка");
             }
-            StockService.OperationWithWarning reversed = stockService.reverseOperation(id, currentUser(), "Отмена выгрузки #" + id);
+            stockService.reverseOperation(id, currentUser(), "Отмена выгрузки #" + id);
             redirectAttributes.addFlashAttribute("success", "Выгрузка #" + id + " отменена, остатки возвращены на склад");
-            if (reversed.warning() != null) redirectAttributes.addFlashAttribute("warning", reversed.warning());
         } catch (RuntimeException e) {
             log.warn("Отмена выгрузки #{} не выполнена: {}", id, e.getMessage());
             redirectAttributes.addFlashAttribute("error", "Не удалось отменить: " + e.getMessage());

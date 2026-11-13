@@ -229,9 +229,8 @@ public class LocationController {
     public String archive(@PathVariable Long id, RedirectAttributes redirect) {
         try {
             Location location = locationRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Ячейка не найдена"));
-            StockService.OperationWithWarning archived = stockService.archiveCell(location);
+            stockService.archiveCell(location);
             redirect.addFlashAttribute("success", "Ячейка перенесена в архив");
-            if (archived.warning() != null) redirect.addFlashAttribute("warning", archived.warning());
             return "redirect:/warehouses/" + location.getWarehouse().getId();
         } catch (RuntimeException e) {
             redirect.addFlashAttribute("error", e.getMessage() == null ? "Не удалось архивировать ячейку" : e.getMessage());

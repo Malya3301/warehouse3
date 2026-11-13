@@ -14,7 +14,8 @@ public record ModelStockRow(
         int qty,
         int demandQty,
         int cellCount,
-        String cells
+        String cells,
+        int mainStockQty
 ) {
     public int freeQty() {
         return qty - demandQty;
@@ -22,6 +23,13 @@ public record ModelStockRow(
 
     public boolean deficit() {
         return freeQty() < 0;
+    }
+
+    public boolean isShowcaseDeficit() {
+        // Для вида "по моделям" мы не знаем тип конкретной локации в строке,
+        // но если общий остаток на обычных складах равен 0, значит,
+        // все доступные штуки размазаны по образцам (витринам/чемоданам).
+        return this.mainStockQty == 0 && this.qty > 0;
     }
 
     public String stockSummary() {

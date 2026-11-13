@@ -104,8 +104,6 @@ public class CatalogApiController {
         row.put("brandId", model.getBrand().getId());
         row.put("brandName", model.getBrand().getName());
         row.put("archived", model.isArchived());
-        // Идентификаторы нужны окну «Изменить модель»: без них сохранение обнулило бы
-        // пол/материал/форму, выбранные ранее.
         row.put("genderId", model.getGender() != null ? model.getGender().getId() : null);
         row.put("materialId", model.getMaterial() != null ? model.getMaterial().getId() : null);
         row.put("shapeId", model.getShape() != null ? model.getShape().getId() : null);
@@ -113,9 +111,14 @@ public class CatalogApiController {
         row.put("material", model.getMaterial() != null ? model.getMaterial().getName() : null);
         row.put("shape", model.getShape() != null ? model.getShape().getName() : null);
         row.put("variantsCount", variantRepository.countByFrameModel_IdAndArchivedFalse(model.getId()));
+
+        // <--- ДОБАВИТЬ ЭТУ СТРОКУ:
+        row.put("sunglasses", model.isSunglasses());
+
         return row;
     }
 
+    /** Добавление или изменение модели бренда (окно в разделе «Модели»). */
     /** Добавление или изменение модели бренда (окно в разделе «Модели»). */
     @PostMapping("/dictionaries/api/models")
     public ResponseEntity<?> saveModel(@RequestParam Long brandId,
@@ -123,9 +126,11 @@ public class CatalogApiController {
                                        @RequestParam String code,
                                        @RequestParam(required = false) Long genderId,
                                        @RequestParam(required = false) Long materialId,
-                                       @RequestParam(required = false) Long shapeId) {
+                                       @RequestParam(required = false) Long shapeId,
+                                       @RequestParam(required = false) Boolean sunglasses) { // <--- 1. ДОБАВИТЬ ПАРАМЕТР
         try {
-            FrameModel model = variantService.saveModel(brandId, modelId, code, genderId, materialId, shapeId);
+            // <--- 2. ПЕРЕДАТЬ ЕГО В СЕРВИС (7 аргументов)
+            FrameModel model = variantService.saveModel(brandId, modelId, code, genderId, materialId, shapeId, sunglasses);
             return ResponseEntity.ok(Map.of("ok", true, "message", "Модель сохранена", "model", modelRow(model)));
         } catch (IllegalArgumentException e) {
             log.warn("Модель не сохранена: {}", e.getMessage());
@@ -193,6 +198,7 @@ public class CatalogApiController {
                                             @RequestParam(required = false) Long newModelGenderId,
                                             @RequestParam(required = false) Long newModelMaterialId,
                                             @RequestParam(required = false) Long newModelShapeId,
+                                            @RequestParam(required = false) Boolean newModelSunglasses, // <--- 1. ДОБАВИТЬ ПАРАМЕТР
                                             @RequestParam(required = false) Long colorId,
                                             @RequestParam(required = false) String newColorName,
                                             @RequestParam(required = false) String newColorCode,
@@ -204,11 +210,13 @@ public class CatalogApiController {
 
             FrameModel model = (modelId != null && modelId > 0)
                     ? requireModelOfBrand(modelId, brandId)
+                    // <--- 2. ПЕРЕДАТЬ 6 АРГУМЕНТОВ В findOrCreateModel
                     : variantService.findOrCreateModel(brandId, newModelCode,
-                            newModelGenderId, newModelMaterialId, newModelShapeId);
+                    newModelGenderId, newModelMaterialId, newModelShapeId, newModelSunglasses);
 
             Color color = variantService.findOrCreateColor(colorId, newColorName, newColorCode);
 
+            // ... дальше код без изменений (List<QuickVariantDto> created = new ArrayList<>(); ...)
             List<QuickVariantDto> created = new ArrayList<>();
             for (VariantService.CreateResult result : variantService.findOrCreateAll(model, color, sizes)) {
                 created.add(QuickVariantDto.of(result.variant(), result.outcome()));

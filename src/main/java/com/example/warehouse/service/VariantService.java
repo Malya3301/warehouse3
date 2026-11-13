@@ -171,7 +171,7 @@ public class VariantService {
      */
     @Transactional
     public FrameModel findOrCreateModel(Long brandId, String rawCode,
-                                        Long genderId, Long materialId, Long shapeId) {
+                                        Long genderId, Long materialId, Long shapeId, Boolean sunglasses) {
         if (brandId == null) {
             throw new IllegalArgumentException("Выберите бренд");
         }
@@ -182,6 +182,8 @@ public class VariantService {
 
         FrameModel existing = frameModelRepository.findByBrandIdAndCode(brandId, code).orElse(null);
         if (existing != null) {
+            log.warn("DEBUG VariantService: Модель уже существует (id={}), возвращаем её без обновления материала!", existing.getId());
+
             return existing;
         }
 
@@ -194,10 +196,15 @@ public class VariantService {
             model.setGender(genderRepository.findById(genderId).orElse(null));
         }
         if (materialId != null) {
-            model.setMaterial(materialRepository.findById(materialId).orElse(null));
+            Material mat = materialRepository.findById(materialId).orElse(null);
+            log.info("DEBUG VariantService: Материал найден в БД? {}", mat != null);
+            model.setMaterial(mat);
         }
         if (shapeId != null) {
             model.setShape(shapeRepository.findById(shapeId).orElse(null));
+        }
+        if (sunglasses != null) {
+            model.setSunglasses(sunglasses); // <--- ДОБАВИТЬ ЭТО
         }
         model = frameModelRepository.save(model);
         log.info("Создана модель {} для бренда {}", model.getCode(), brand.getName());
@@ -227,7 +234,7 @@ public class VariantService {
      */
     @Transactional
     public FrameModel saveModel(Long brandId, Long modelId, String rawCode,
-                                Long genderId, Long materialId, Long shapeId) {
+                                Long genderId, Long materialId, Long shapeId, Boolean sunglasses) {
         if (brandId == null) {
             throw new IllegalArgumentException("Выберите бренд");
         }
@@ -262,7 +269,11 @@ public class VariantService {
         model.setCode(code);
         model.setGender(genderId != null ? genderRepository.findById(genderId).orElse(null) : null);
         model.setMaterial(materialId != null ? materialRepository.findById(materialId).orElse(null) : null);
+
         model.setShape(shapeId != null ? shapeRepository.findById(shapeId).orElse(null) : null);
+        if (sunglasses != null) {
+            model.setSunglasses(sunglasses); // <--- ДОБАВИТЬ ЭТО
+        }
         FrameModel saved = frameModelRepository.save(model);
         log.info("Модель {} сохранена (бренд {})", saved.getCode(), saved.getBrand().getName());
         return saved;

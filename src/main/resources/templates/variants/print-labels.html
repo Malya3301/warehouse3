@@ -22,9 +22,14 @@
 <div class="sheet">
     <div th:each="i : ${#numbers.sequence(1, count != null ? count : qty)}" class="label"
          th:classappend="${isSmall} ? 'size-30x20' : 'size-40x30'">
-        <div class="label-title"><span class="label-brand" th:text="${brand.name}"></span> <span class="label-code" th:text="${model.code}"></span></div>
+        <div class="label-title"><span class="label-brand" th:text="${brand.name}"></span>
+            <span class="label-sep">  •  </span>
+            <span class="label-code" th:text="${model.code}"></span></div>
         <div class="label-size" th:if="${sizeLabel != null and !sizeLabel.isBlank()}" th:text="${sizeLabel}"></div>
-        <div class="label-colors" th:text="${isSmall ? variant.colorsLabelShort : variant.colorsLabel}"></div>
+        <div class="label-colors">
+            <span th:text="${isSmall ? variant.colorsLabelShort : variant.colorsLabel}"></span>
+            <span th:if="${model != null and model.sunglasses}" style="white-space: nowrap;">, Cолнцезащитные</span>
+        </div>
         <img class="label-barcode"
              th:src="@{/barcode/{code}.png(code=${variant.barcode}, w=${barcodeModuleWidth}, h=${isSmall ? 45 : 70})}"
              th:style="'width:' + ${barcodeWidthMm} + 'mm;height:auto'"

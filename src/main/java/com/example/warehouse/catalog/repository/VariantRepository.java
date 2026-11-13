@@ -32,4 +32,14 @@ public interface VariantRepository extends JpaRepository<Variant, Long> {
     @Query(value = "SELECT nextval('seq_barcode_variant')", nativeQuery = true)
     Long getNextVariantBarcodeSeq();
 
+    @Query("SELECT v FROM Variant v JOIN FETCH v.frameModel WHERE v.id = :id")
+    Optional<Variant> findByIdWithFrameModel(@Param("id") Long id);
+
+    List<Variant> findByColor(com.example.warehouse.catalog.Color color);
+
+    // ДОБАВИТЬ ЭТОТ МЕТОД для проверки дубликатов при миграции:
+    boolean existsByFrameModelAndColorsKeyAndSizeLensAndSizeBridgeAndSizeTemple(
+            FrameModel frameModel, String colorsKey, int sizeLens, int sizeBridge, int sizeTemple);
+
+
 }

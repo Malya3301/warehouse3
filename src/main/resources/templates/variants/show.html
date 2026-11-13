@@ -913,7 +913,6 @@
         veEl('veStale').classList.add('d-none');
         var rows = data.rows || [];
         var conflicts = data.cellConflicts || [];
-        var warnings = data.inventoryWarnings || [];
         var duplicate = data.duplicate && data.duplicate.id ? data.duplicate : null;
 
         var html = '';
@@ -943,13 +942,6 @@
         }
         veEl('veBlockers').innerHTML = blockers;
 
-        var warn = '';
-        if (warnings.length) {
-            warn += '<div class="alert alert-warning mb-0"><strong>Обратите внимание:</strong><ul class="mb-0 mt-1">';
-            warnings.forEach(function (text) { warn += '<li>' + veEscape(text) + '</li>'; });
-            warn += '</ul></div>';
-        }
-        veEl('veWarnings').innerHTML = warn;
 
         VE.previewOk = !duplicate && conflicts.length === 0;
         veEl('veSaveBtn').disabled = !VE.previewOk;
@@ -975,15 +967,10 @@
                 VE.busy = false;
                 button.textContent = 'Сохранить';
                 veEl('veForm').classList.add('d-none');
-                var notes = '';
-                (data.inventoryWarnings || []).forEach(function (text) {
-                    notes += '<li>' + veEscape(text) + '</li>';
-                });
                 var box = document.createElement('div');
                 box.className = 'alert alert-success';
                 box.innerHTML = '<div class="fw-bold">Изменения сохранены</div>'
                     + '<div class="mt-1">' + veEscape(data.message || '') + '</div>'
-                    + (notes ? '<ul class="mb-0 mt-2">' + notes + '</ul>' : '')
                     + '<div class="small mt-2">Сейчас страница обновится.</div>';
                 veEl('veForm').parentNode.insertBefore(box, veEl('veForm'));
                 box.scrollIntoView({ block: 'nearest' });

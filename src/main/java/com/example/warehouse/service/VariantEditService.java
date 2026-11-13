@@ -23,18 +23,15 @@ public class VariantEditService {
     private final VariantColorRepository variantColorRepository;
     private final StockRepository stockRepository;
     private final VariantChangeRepository changeRepository;
-    private final InventoryCellRepository inventoryCellRepository;
 
     public record UpdateRequest(FrameModel model, List<VariantService.ColorChoice> colors,
                                 int sizeLens, int sizeBridge, int sizeTemple, String reason) {}
 
     public record PreviewRow(String field, String oldValue, String newValue) {}
 
-    public record Preview(List<PreviewRow> rows, Variant duplicate, List<String> cellConflicts,
-                          List<String> inventoryWarnings) {}
+    public record Preview(List<PreviewRow> rows, Variant duplicate, List<String> cellConflicts) {}
 
-    public record UpdateResult(Variant variant, Variant duplicate, List<String> cellConflicts,
-                               List<String> inventoryWarnings) {}
+    public record UpdateResult(Variant variant, Variant duplicate, List<String> cellConflicts) {}
 
     @Transactional
     public Preview preview(Variant variant, UpdateRequest request, AppUser user) {
@@ -52,8 +49,7 @@ public class VariantEditService {
         if (isSizeChanged(variant, request)) {
             rows.add(new PreviewRow("Размер", sizeLabel(variant), sizeLabel(request)));
         }
-        return new Preview(rows, findDuplicate(variant, request), findCellConflicts(variant, request),
-                inventoryWarnings(variant));
+        return new Preview(rows, findDuplicate(variant, request), findCellConflicts(variant, request));
     }
 
     @Transactional
@@ -85,7 +81,7 @@ public class VariantEditService {
         if (!barcode.equals(variant.getBarcode())) {
             throw new IllegalStateException("Штрихкод изменился — операция остановлена");
         }
-        return new UpdateResult(variant, null, List.of(), preview.inventoryWarnings());
+        return new UpdateResult(variant, null, List.of());
     }
 
     private void requireManager(AppUser user) {
@@ -134,23 +130,6 @@ public class VariantEditService {
                             + neighbour.getVariant().getColorsLabel());
                 }
             }
-        }
-        return result;
-    }
-
-    /** Мягкое предупреждение: ячейки с остатком варианта участвуют в активной инвентаризации. */
-    private List<String> inventoryWarnings(Variant variant) {
-        List<Long> locationIds = stockRepository.findByVariantId(variant.getId()).stream()
-                .filter(stock -> stock.getQty() > 0)
-                .filter(stock -> "SHELF".equals(stock.getLocation().getType()))
-                .map(stock -> stock.getLocation().getId())
-                .distinct().sorted().toList();
-        if (locationIds.isEmpty()) return List.of();
-        List<String> result = new ArrayList<>();
-        for (InventoryCell cell : inventoryCellRepository.findActiveForLocations(locationIds)) {
-            Inventory inventory = cell.getInventory();
-            result.add("Ячейка " + cell.getLocation().getCode() + " сейчас в инвентаризации №" + inventory.getNumber()
-                    + ". Правка не меняет остаток, но ячейку нужно будет пересчитать.");
         }
         return result;
     }
