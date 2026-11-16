@@ -42,4 +42,30 @@ public interface VariantRepository extends JpaRepository<Variant, Long> {
             FrameModel frameModel, String colorsKey, int sizeLens, int sizeBridge, int sizeTemple);
 
 
+    /** Следующий штрихкод аксессуара из последовательности 4xxxxxxx. */
+    @Query(value = "SELECT nextval('accessory_barcode_seq')", nativeQuery = true)
+    Long getNextAccessoryBarcodeSeq();
+
+    /** Поиск существующего аксессуара: бренд + тип + составной цвет. */
+    Optional<Variant> findByBrand_IdAndAccessoryType_IdAndColorsKey(
+            Long brandId, Long accessoryTypeId, String colorsKey);
+
+    boolean existsByAccessoryTypeId(Long accessoryTypeId);
+    boolean existsByAccessoryMaterialId(Long accessoryMaterialId);
+
+    /**
+     * Проверяет, используется ли цвет в устаревшей колонке color_id таблицы variants.
+     */
+    boolean existsByColorId(Long colorId);
+
+    List<Variant> findByAccessoryTrueAndArchivedFalse();
+
+    @Query("SELECT v FROM Variant v " +
+            "LEFT JOIN FETCH v.frameModel fm " +
+            "LEFT JOIN FETCH fm.brand " +
+            "LEFT JOIN FETCH v.brand b " +
+            "LEFT JOIN FETCH v.accessoryType " +
+            "WHERE v.id = :id")
+    Optional<Variant> findByIdWithDetails(@Param("id") Long id);
+
 }

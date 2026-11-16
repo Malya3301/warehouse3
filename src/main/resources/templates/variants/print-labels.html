@@ -22,19 +22,28 @@
 <div class="sheet">
     <div th:each="i : ${#numbers.sequence(1, count != null ? count : qty)}" class="label"
          th:classappend="${isSmall} ? 'size-30x20' : 'size-40x30'">
-        <div class="label-title"><span class="label-brand" th:text="${brand.name}"></span>
+
+        <!-- Заголовок: бренд · код модели ИЛИ бренд · тип аксессуара -->
+        <div class="label-title">
+            <span class="label-brand" th:text="${isAccessory ? brandName : brand.name}"></span>
             <span class="label-sep">  •  </span>
-            <span class="label-code" th:text="${model.code}"></span></div>
-        <div class="label-size" th:if="${sizeLabel != null and !sizeLabel.isBlank()}" th:text="${sizeLabel}"></div>
+            <span class="label-code" th:text="${isAccessory ? modelCode : model.code}"></span>
+        </div>
+
+        <!-- Размер: только для оправ -->
+        <div class="label-size" th:if="${!isAccessory and sizeLabel != null and !sizeLabel.isBlank()}" th:text="${sizeLabel}"></div>
+
+        <!-- Цвета + солнцезащитные (только для оправ) -->
         <div class="label-colors">
             <span th:text="${isSmall ? variant.colorsLabelShort : variant.colorsLabel}"></span>
-            <span th:if="${model != null and model.sunglasses}" style="white-space: nowrap;">, Cолнцезащитные</span>
+            <span th:if="${!isAccessory and model != null and model.sunglasses}" style="white-space: nowrap;">, Солнцезащитные</span>
         </div>
+
         <img class="label-barcode"
              th:src="@{/barcode/{code}.png(code=${variant.barcode}, w=${barcodeModuleWidth}, h=${isSmall ? 45 : 70})}"
              th:style="'width:' + ${barcodeWidthMm} + 'mm;height:auto'"
              th:alt="${variant.barcode}" loading="eager">
-        <div class="label-num" th:text="${variant.barcode}">1000001</div>
+        <div class="label-num" th:text="${variant.barcode}">4000001</div>
     </div>
 </div>
 

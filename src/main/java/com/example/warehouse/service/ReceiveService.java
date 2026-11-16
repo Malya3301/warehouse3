@@ -27,36 +27,91 @@ public class ReceiveService {
     private final AppUserRepository appUserRepository;
     private final VariantService variantService;
     private final StockService stockService;
+    private final AccessoryTypeRepository accessoryTypeRepository;
+    private final AccessoryMaterialRepository accessoryMaterialRepository;
     private final MaterialRepository materialRepository; // <--- ДОБАВИТЬ ЭТО
 
-    @Transactional
-    public ReceiveResult receive(ReceiveForm form, String username) {
-        Brand brand;
-
-        // 1. Логика создания или поиска нового бренда
+    private Brand resolveBrand(ReceiveForm form) {
         if (hasText(form.getNewBrandName())) {
             String brandName = form.getNewBrandName().trim();
-            // Используем findByNameIgnoreCase (или findByName, в зависимости от того, как называется метод в вашем BrandRepository)
-            brand = brandRepository.findByNameIgnoreCase(brandName).orElseGet(() -> {
-                Brand newBrand = new Brand();
-                newBrand.setName(brandName);
-                // newBrand.setArchived(false); // если у вас есть такое поле и оно не true по умолчанию
-                return brandRepository.save(newBrand);
+            Brand brand = brandRepository.findByNameIgnoreCase(brandName).orElseGet(() -> {
+                Brand created = new Brand();
+                created.setName(brandName);
+                return brandRepository.save(created);
             });
-
-            // Если бренд был в архиве, мы его "воскрешаем", так как он снова поступает на склад
             if (brand.isArchived()) {
                 brand.setArchived(false);
                 brand = brandRepository.save(brand);
             }
+            return brand;
         }
-        // 2. Стандартная логика выбора существующего бренда
-        else {
-            Long brandId = requiredId(form.getBrandId(), "Выберите бренд.");
-            brand = brandRepository.findById(brandId)
-                    .filter(value -> !value.isArchived())
-                    .orElseThrow(() -> new IllegalArgumentException("Бренд не найден или архивирован. Обновите страницу и выберите бренд снова."));
+        Long brandId = requiredId(form.getBrandId(), "Выберите бренд.");
+        return brandRepository.findById(brandId)
+                .filter(value -> !value.isArchived())
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Бренд не найден или архивирован. Обновите страницу и выберите бренд снова."));
+    }
+
+    private ReceiveResult receiveAccessory(ReceiveForm form, String username) {
+        Brand brand = resolveBrand(form);
+
+        AccessoryType type = accessoryTypeRepository
+                .findById(requiredId(form.getAccessoryTypeId(), "Выберите тип аксессуара."))
+                .filter(value -> !value.isArchived())
+                .orElseThrow(() -> new IllegalArgumentException("Тип аксессуара не найден или архивирован."));
+
+        AccessoryMaterial material = hasText(form.getAccessoryMaterialId())
+                ? accessoryMaterialRepository
+                .findById(requiredId(form.getAccessoryMaterialId(), "Некорректный материал аксессуара."))
+                .filter(value -> !value.isArchived())
+                .orElseThrow(() -> new IllegalArgumentException("Материал аксессуара не найден или архивирован."))
+                : null;
+
+        List<VariantService.ColorChoice> colors = resolveColors(form);
+
+        Location location = locationRepository
+                .findById(requiredId(form.getLocationId(), "Выберите ячейку."))
+                .filter(value -> !value.isArchived() && "SHELF".equals(value.getType()))
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Ячейка не найдена или недоступна. Выберите ячейку снова."));
+
+        AppUser user = appUserRepository.findByUsername(username)
+                .filter(AppUser::isActive)
+                .orElseThrow(() -> new IllegalArgumentException("Учётная запись недоступна. Обратитесь к администратору."));
+
+        List<String> quantities = form.getLineQty();
+        if (quantities == null || quantities.isEmpty()) {
+            throw new IllegalArgumentException("Укажите количество.");
         }
+        int total = 0;
+        for (int i = 0; i < quantities.size(); i++) {
+            int qty = requiredInt(at(quantities, i), "Строка " + (i + 1) + ": укажите количество целым числом.");
+            if (qty < 1 || qty > MAX_LINE_QTY) {
+                throw new IllegalArgumentException("Количество должно быть целым от 1 до " + MAX_LINE_QTY + ".");
+            }
+            total += qty;
+        }
+
+        Variant variant = variantService.findOrCreateAccessory(brand, type, material, colors).variant();
+
+        // === ИСПРАВЛЕНИЕ: считываем ленивые данные ДО вызова stockService,
+        // который очищает persistence context (clearAutomatically=true) ===
+        String colorsLabel = variant.getColorsLabel();
+        String barcode = variant.getBarcode();
+
+        stockService.receiveStock(variant, location, total, user, form.getComment());
+
+        return new ReceiveResult(type.getName(), colorsLabel, barcode,
+                location.getCode(), total, 1);
+    }
+
+    @Transactional
+    public ReceiveResult receive(ReceiveForm form, String username) {
+        if (form.isAccessory()) {
+            return receiveAccessory(form, username);
+        }
+        Brand brand = resolveBrand(form);
+
 
         FrameModel model;
         if (hasText(form.getExistingModelId())) {

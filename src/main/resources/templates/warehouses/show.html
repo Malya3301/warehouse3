@@ -157,7 +157,9 @@
                             <!-- Если ячейка занята, показываем модель и количество -->
                             <div th:if="${cell.totalQty > 0}">
                                 <!-- Берем код модели из первой записи stock в этой ячейке -->
-                                <div class="model-code" th:text="${cell.stocks[0].variant.frameModel.code}">020</div>
+                                <!-- Если это аксессуар, показываем его тип, иначе показываем код модели оправы -->
+                                <span th:if="${cell.stocks[0].variant.accessory}" th:text="${cell.stocks[0].variant.accessoryType.name}">Тип аксессуара</span>
+                                <span th:unless="${cell.stocks[0].variant.accessory}" th:text="${cell.stocks[0].variant.frameModel.code}">Код модели</span>
                                 <div class="qty-badge text-success fw-bold" th:text="${cell.totalQty} + ' шт.'">10 шт.</div>
 
                                 <!-- Кнопка очистки: только для тех, кому разрешено менять остатки -->

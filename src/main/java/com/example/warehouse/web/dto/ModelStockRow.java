@@ -15,7 +15,8 @@ public record ModelStockRow(
         int demandQty,
         int cellCount,
         String cells,
-        int mainStockQty
+        int mainStockQty,
+        boolean isAccessory
 ) {
     public int freeQty() {
         return qty - demandQty;

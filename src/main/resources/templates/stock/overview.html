@@ -189,6 +189,18 @@
                     <button type="submit" class="btn btn-primary">Найти</button>
                 </div>
 
+                <!-- === НОВОЕ: ЧЕКБОКС ТОЛЬКО АКСЕССУАРЫ === -->
+                <div class="col-12 col-md-2 d-flex align-items-center">
+                    <div class="form-check mt-md-4">
+                        <input class="form-check-input" type="checkbox" name="accessoryOnly" value="true"
+                               id="accessoryOnlyCheck"
+                               th:checked="${filters.accessoryOnly() != null and filters.accessoryOnly()}">
+                        <label class="form-check-label fw-bold" for="accessoryOnlyCheck">
+                            🎁 Только аксессуары
+                        </label>
+                    </div>
+                </div>
+
                 <div class="col-12 col-md-2" th:if="${not #lists.isEmpty(brandModels)}">
                     <label class="form-label small mb-1">Модель</label>
                     <select name="modelId" class="form-select">
@@ -208,12 +220,12 @@
                     <div class="btn-group w-100" role="group">
                         <a class="btn"
                            th:classappend="${activeView == 'cells'} ? ' btn-primary' : ' btn-outline-primary'"
-                           th:href="@{/stock/overview(tab=${activeTab}, view='cells', warehouseId=${filters.warehouseId()}, rackCode=${filters.rackCode()}, brandId=${filters.brandId()}, modelId=${filters.modelId()}, colorId=${filters.colorId()}, q=${filters.query()})}">
+                           th:href="@{/stock/overview(tab=${activeTab}, view='cells', warehouseId=${filters.warehouseId()}, rackCode=${filters.rackCode()}, brandId=${filters.brandId()}, modelId=${filters.modelId()}, colorId=${filters.colorId()}, accessoryOnly=${filters.accessoryOnly()}, q=${filters.query()})}">
                             По ячейкам
                         </a>
                         <a class="btn"
                            th:classappend="${activeView == 'models'} ? ' btn-primary' : ' btn-outline-primary'"
-                           th:href="@{/stock/overview(tab=${activeTab}, view='models', warehouseId=${filters.warehouseId()}, rackCode=${filters.rackCode()}, brandId=${filters.brandId()}, modelId=${filters.modelId()}, colorId=${filters.colorId()}, q=${filters.query()})}">
+                           th:href="@{/stock/overview(tab=${activeTab}, view='models', warehouseId=${filters.warehouseId()}, rackCode=${filters.rackCode()}, brandId=${filters.brandId()}, modelId=${filters.modelId()}, colorId=${filters.colorId()}, accessoryOnly=${filters.accessoryOnly()}, q=${filters.query()})}">
                             По моделям
                         </a>
                     </div>
@@ -275,8 +287,18 @@
                     th:onclick="|window.location='@{/variants/{id}(id=${r.variantId()})}'|">
                     <!-- Товар -->
                     <td>
-                        <div class="fw-bold text-dark" th:text="${r.brandName()} + ' · ' + ${r.modelCode()}">Бренд Модель</div>
-                        <div class="text-muted small" th:text="${r.colorName()} + ' · ' + ${r.sizeLabel()}">Цвет · Размер</div>
+                        <div class="fw-bold text-dark">
+                            <span th:text="${r.brandName()} + ' · ' + ${r.modelCode()}">Бренд Модель</span>
+                            <span th:if="${r.isAccessory()}"
+                                  class="badge bg-info text-white ms-2"
+                                  style="font-size: 0.7rem; vertical-align: middle;">🎁</span>
+                        </div>
+                        <div class="text-muted small">
+                            <span th:text="${r.colorName()}">Цвет</span>
+                            <span th:if="${!r.isAccessory() and r.sizeLabel() != null and !r.sizeLabel().isEmpty()}">
+                · <span th:text="${r.sizeLabel()}">52-18-140</span>
+            </span>
+                        </div>
                         <div class="font-monospace small text-secondary" th:text="${r.barcode()}">1000000</div>
                     </td>
 
@@ -331,8 +353,18 @@
                     th:onclick="|window.location='@{/variants/{id}(id=${r.variantId()})}'|">
                     <!-- Товар -->
                     <td>
-                        <div class="fw-bold text-dark" th:text="${r.brandName()} + ' · ' + ${r.modelCode()}">Бренд Модель</div>
-                        <div class="text-muted small" th:text="${r.colorName()} + ' · ' + ${r.sizeLabel()}">Цвет · Размер</div>
+                        <div class="fw-bold text-dark">
+                            <span th:text="${r.brandName()} + ' · ' + ${r.modelCode()}">Бренд Модель</span>
+                            <span th:if="${r.isAccessory()}"
+                                  class="badge bg-info text-white ms-2"
+                                  style="font-size: 0.7rem; vertical-align: middle;">🎁</span>
+                        </div>
+                        <div class="text-muted small">
+                            <span th:text="${r.colorName()}">Цвет</span>
+                            <span th:if="${!r.isAccessory() and r.sizeLabel() != null and !r.sizeLabel().isEmpty()}">
+                · <span th:text="${r.sizeLabel()}">52-18-140</span>
+            </span>
+                        </div>
                         <div class="font-monospace small text-secondary" th:text="${r.barcode()}">1000000</div>
                     </td>
 
@@ -345,18 +377,16 @@
                     <!-- Ячейки -->
                     <td>
                         <div class="d-flex flex-wrap gap-1">
-                            <span th:each="cell : ${#strings.arraySplit(r.cells(), ', ')}"
-                                  class="badge bg-light text-dark border" th:text="${cell}">A-1-1</span>
+            <span th:each="cell : ${#strings.arraySplit(r.cells(), ', ')}"
+                  class="badge bg-light text-dark border" th:text="${cell}">A-1-1</span>
                         </div>
                     </td>
 
-                    <!-- Статус -->
                     <!-- Статус -->
                     <td>
                         <div class="small text-muted mb-1" th:text="${r.stockSummary()}">В этой локации: 1 · На осн. складе: 14 · Нужно: 0</div>
                         <div class="d-flex gap-1 flex-wrap">
                             <span th:if="${r.deficit()}" class="badge bg-warning text-dark">Дефицит</span>
-                            <!-- Показываем красным ТОЛЬКО если это витрина/чемодан, товар там есть, а на складе 0 -->
                             <span th:if="${r.isShowcaseDeficit()}" class="badge bg-danger">⚠️ Убрать с витрины</span>
                         </div>
                     </td>
@@ -377,7 +407,7 @@
         <ul class="pagination justify-content-center flex-wrap">
             <li class="page-item" th:classappend="${!pageMeta.hasPrev()} ? ' disabled' : ''">
                 <a class="page-link"
-                   th:href="@{/stock/overview(tab=${activeTab}, view=${activeView}, warehouseId=${filters.warehouseId()}, rackCode=${filters.rackCode()}, brandId=${filters.brandId()}, modelId=${filters.modelId()}, colorId=${filters.colorId()}, q=${filters.query()}, page=${pageMeta.page() - 1}, size=${pageMeta.size()})}">
+                   th:href="@{/stock/overview(tab=${activeTab}, view=${activeView}, warehouseId=${filters.warehouseId()}, rackCode=${filters.rackCode()}, brandId=${filters.brandId()}, modelId=${filters.modelId()}, colorId=${filters.colorId()}, accessoryOnly=${filters.accessoryOnly()}, q=${filters.query()}, page=${pageMeta.page() - 1}, size=${pageMeta.size()})}">
                     ← Назад
                 </a>
             </li>
@@ -388,7 +418,7 @@
             </li>
             <li class="page-item" th:classappend="${!pageMeta.hasNext()} ? ' disabled' : ''">
                 <a class="page-link"
-                   th:href="@{/stock/overview(tab=${activeTab}, view=${activeView}, warehouseId=${filters.warehouseId()}, rackCode=${filters.rackCode()}, brandId=${filters.brandId()}, modelId=${filters.modelId()}, colorId=${filters.colorId()}, q=${filters.query()}, page=${pageMeta.page() + 1}, size=${pageMeta.size()})}">
+                   th:href="@{/stock/overview(tab=${activeTab}, view=${activeView}, warehouseId=${filters.warehouseId()}, rackCode=${filters.rackCode()}, brandId=${filters.brandId()}, modelId=${filters.modelId()}, colorId=${filters.colorId()}, accessoryOnly=${filters.accessoryOnly()}, q=${filters.query()}, page=${pageMeta.page() + 1}, size=${pageMeta.size()})}">
                     Вперёд →
                 </a>
             </li>
@@ -398,6 +428,10 @@
 
 <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
 <script>
+    document.getElementById('accessoryOnlyCheck')?.addEventListener('change', function() {
+        this.form.submit();
+    });
+
     // Динамическая подгрузка стеллажей при смене склада
     document.addEventListener('DOMContentLoaded', () => {
         const warehouseSelect = document.querySelector('select[name="warehouseId"]');

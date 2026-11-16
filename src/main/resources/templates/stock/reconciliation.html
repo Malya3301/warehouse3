@@ -50,7 +50,12 @@
                         <span class="badge bg-secondary" th:text="${row.location != null ? row.location.code : 'Не указана'}">A-1-1</span>
                     </td>
                     <td>
-                        <strong th:text="${row.variant != null ? row.variant.frameModel.brand.name + ' ' + row.variant.frameModel.code : 'Неизвестный вариант'}">Brand Model</strong>
+                        <strong th:text="${row.variant == null
+                                ? 'Неизвестный вариант'
+                                : (row.variant.accessory
+                                    ? ((row.variant.brand != null ? row.variant.brand.name : '—') + ' · '
+                                       + (row.variant.accessoryType != null ? row.variant.accessoryType.name : 'Аксессуар'))
+                                    : (row.variant.frameModel.brand.name + ' ' + row.variant.frameModel.code))}">Brand Model</strong>
                         <span class="text-muted" th:text="${row.variant != null ? ' (' + row.variant.colorsLabel + ')' : ''}"></span>
                     </td>
                     <td>

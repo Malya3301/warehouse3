@@ -16,6 +16,11 @@ public interface FrameModelRepository extends JpaRepository<FrameModel, Long> {
 
     Optional<FrameModel> findByBrandIdAndCode(Long brandId, String code);
 
+    boolean existsByBrandId(Long brandId);
+    boolean existsByMaterialId(Long materialId);
+    boolean existsByShapeId(Long shapeId);
+    boolean existsByGenderId(Long genderId);
+
     /** Число активных моделей бренда — для карточки бренда в списке. */
     long countByBrand_IdAndArchivedFalse(Long brandId);
 }

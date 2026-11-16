@@ -799,11 +799,48 @@
                     html += '<button type="button" class="btn btn-sm btn-outline-danger" onclick="refArchive(' +
                             item.id + ')">В архив</button>';
                 }
+                html += '<button type="button" class="btn btn-sm btn-danger text-white" ' +
+                    'onclick="refDelete(' + item.id + ')" title="Удалить навсегда (если не используется)">🗑️</button>';
                 html += '</div>';
             }
             html += '</div>';
         });
         list.innerHTML = html;
+    }
+
+    function refDelete(id) {
+        if (!confirm('ВНИМАНИЕ: Вы собираетесь удалить эту запись НАВСЕГДА.\nЭто действие нельзя отменить.\n\nПродолжить?')) {
+            return;
+        }
+
+        var csrfMeta = document.querySelector('meta[name="_csrf"]');
+        var headerMeta = document.querySelector('meta[name="_csrf_header"]');
+        var headers = { 'Accept': 'application/json' };
+        if (csrfMeta && headerMeta) {
+            headers[headerMeta.content] = csrfMeta.content;
+        }
+
+        fetch('/dictionaries/api/refs/' + encodeURIComponent(window.REF_TYPE) + '/' + id, {
+            method: 'DELETE',
+            headers: headers
+        })
+            .then(function (response) {
+                return response.json().then(function (data) {
+                    return { ok: response.ok, status: response.status, data: data };
+                });
+            })
+            .then(function (result) {
+                if (result.ok && result.data.ok) {
+                    // Успешно удалено, перезагружаем список
+                    loadRefs();
+                } else {
+                    // Сервер вернул ошибку (например, "Нельзя удалить: используется")
+                    alert(result.data.message || 'Не удалось удалить запись.');
+                }
+            })
+            .catch(function (err) {
+                alert('Ошибка сети: ' + err.message);
+            });
     }
 
     function refEditFrom(id) {

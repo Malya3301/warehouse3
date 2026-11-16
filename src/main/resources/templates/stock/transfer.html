@@ -135,8 +135,8 @@
                         <div class="d-flex align-items-start gap-2">
                             <span class="fs-4">⚠️</span>
                             <div>
-                                <strong>Модели в ячейках разные!</strong><br>
-                                Правило склада: 1 ячейка = 1 модель. Обычное перемещение невозможно.<br>
+                                <strong id="swapWarningTitle">Модели в ячейках разные!</strong><br>
+                                <span id="swapWarningRule">Правило склада: 1 ячейка = 1 модель.</span> Обычное перемещение невозможно.<br>
                                 Нажмите кнопку ниже, чтобы <strong>поменять содержимое ячеек местами</strong>
                                 (работнику нужно будет физически переложить товар).
                             </div>
@@ -163,10 +163,18 @@
 
 <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
 <script>
+    let sourceIsAccessory = null;
+    let targetIsAccessory = null;
     let sourceModelId = null;
     let targetModelId = null;
     let selectedVariantId = null;
     let selectedQty = 0;
+
+    function cellOptionLabel(c) {
+        if (c.status === 'EMPTY' || !c.totalQty) return c.code + ' (пусто)';
+        const what = c.modelName === 'Аксессуар' ? '🎁 Аксессуары' : '📦 ' + c.modelName;
+        return c.code + ' — ' + what + ' (' + c.totalQty + ' шт.)';
+    }
 
     // === КАСКАД ИСХОДНОЙ ЯЧЕЙКИ ===
     function loadSourceRacks() {
@@ -205,8 +213,14 @@
             .then(r => r.json()).then(cells => {
             sel.disabled = false;
             sel.innerHTML = '<option value="">Выберите ячейку</option>' +
-                cells.map(c => `<option value="${c.id}" data-code="${c.code}">${c.code}</option>`).join('');
+                cells.map(c => `<option value="${c.id}" data-code="${c.code}">${cellOptionLabel(c)}</option>`).join('');
         });
+    }
+
+    function cellOptionLabel(c) {
+        if (c.status === 'EMPTY' || !c.totalQty) return c.code + ' (пусто)';
+        const what = c.modelName === 'Аксессуар' ? '🎁 Аксессуары' : '📦 ' + c.modelName;
+        return c.code + ' — ' + what + ' (' + c.totalQty + ' шт.)';
     }
     function resetSourceDownstream(from) {
         if (from !== 'shelf') {
@@ -220,6 +234,7 @@
         document.getElementById('sourceContentBlock').classList.add('d-none');
         document.getElementById('sourceSelectedBadge').classList.add('d-none');
         sourceModelId = null;
+        sourceIsAccessory = null;
         selectedVariantId = null;
         selectedQty = 0;
         document.getElementById('sourceLocationId').value = '';
@@ -254,7 +269,7 @@
             .then(r => r.json()).then(cells => {
             sel.disabled = false;
             sel.innerHTML = '<option value="">Выберите ячейку</option>' +
-                cells.map(c => `<option value="${c.id}" data-code="${c.code}">${c.code}</option>`).join('');
+                cells.map(c => `<option value="${c.id}" data-code="${c.code}">${cellOptionLabel(c)}</option>`).join('');
         });
     }
     function resetTargetDownstream(from) {
@@ -269,6 +284,7 @@
         document.getElementById('targetContentBlock').classList.add('d-none');
         document.getElementById('targetSelectedBadge').classList.add('d-none');
         targetModelId = null;
+        targetIsAccessory = null;
         document.getElementById('targetLocationId').value = '';
         checkSwapCondition();
     }
@@ -301,6 +317,7 @@
                 tbody.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-3">Ячейка пуста</td></tr>';
             } else {
                 sourceModelId = data[0].modelId;
+                sourceIsAccessory = data[0].accessory;
                 data.forEach(item => {
                     const tr = document.createElement('tr');
                     tr.innerHTML = `
@@ -417,8 +434,10 @@
                 textDiv.innerHTML = '<span class="text-success fw-bold">✅ Ячейка пуста — готова к приёму</span>';
             } else {
                 targetModelId = data[0].modelId;
-                textDiv.innerHTML = `<span class="text-warning fw-bold">⚠️ Занята моделью: ${data[0].modelName}</span>`;
-            }
+                targetIsAccessory = data[0].accessory;
+                textDiv.innerHTML = data[0].accessory
+                    ? `<span class="text-warning fw-bold">⚠️ Занята аксессуарами: ${data[0].modelName}</span>`
+                    : `<span class="text-warning fw-bold">⚠️ Занята моделью: ${data[0].modelName}</span>`;}
             document.getElementById('targetContentBlock').classList.remove('d-none');
             checkTargetShowcase(); // <--- ДОБАВИТЬ ЗДЕСЬ
             checkSwapCondition();
@@ -428,7 +447,16 @@
     function checkSwapCondition() {
         const warning = document.getElementById('swapWarning');
         const mode = document.getElementById('modeInput').value;
-        if (sourceModelId && targetModelId && sourceModelId !== targetModelId) {
+        const kindsDiffer = sourceIsAccessory !== null && targetIsAccessory !== null
+            && sourceIsAccessory !== targetIsAccessory;
+        const modelsDiffer = sourceIsAccessory === false && targetIsAccessory === false
+            && sourceModelId && targetModelId && sourceModelId !== targetModelId;
+        if (kindsDiffer || modelsDiffer) {
+            document.getElementById('swapWarningTitle').textContent =
+                kindsDiffer ? 'В ячейках лежат аксессуары и оправы!' : 'Модели в ячейках разные!';
+            document.getElementById('swapWarningRule').textContent =
+                kindsDiffer ? 'Правило склада: аксессуары и оправы не хранятся вместе.'
+                    : 'Правило склада: 1 ячейка = 1 модель.';
             warning.classList.remove('d-none');
             document.getElementById('modeInput').value = 'SWAP';
         } else {

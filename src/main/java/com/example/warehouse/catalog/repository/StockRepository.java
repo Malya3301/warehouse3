@@ -41,18 +41,24 @@ public interface StockRepository extends JpaRepository<Stock, Long> {
     @Query("SELECT s FROM Stock s WHERE s.location.id = :locationId AND s.qty > 0")
     List<Stock> findPositiveByLocationId(@Param("locationId") Long locationId);
 
-    @Query("SELECT DISTINCT s FROM Stock s JOIN FETCH s.variant v JOIN FETCH v.frameModel JOIN FETCH v.color " +
+    @Query("SELECT DISTINCT s.variant.id FROM Stock s WHERE s.variant.id IN :variantIds AND s.qty > 0")
+    List<Long> findVariantIdsWithPositiveStock(@Param("variantIds") List<Long> variantIds);
+
+    @Query("SELECT DISTINCT s FROM Stock s JOIN FETCH s.variant v " +
+            "LEFT JOIN FETCH v.frameModel fm LEFT JOIN FETCH fm.brand " +
+            "LEFT JOIN FETCH v.color " +
+            "LEFT JOIN FETCH v.brand LEFT JOIN FETCH v.accessoryType LEFT JOIN FETCH v.accessoryMaterial " +
             "LEFT JOIN FETCH v.variantColors vc LEFT JOIN FETCH vc.color LEFT JOIN FETCH vc.finish " +
             "WHERE s.location.id IN :locationIds AND s.qty > 0")
     List<Stock> findPositiveForLocations(@Param("locationIds") List<Long> locationIds);
 
-    @Query("SELECT DISTINCT s FROM Stock s JOIN FETCH s.variant v JOIN FETCH v.frameModel JOIN FETCH v.color " +
+    @Query("SELECT DISTINCT s FROM Stock s JOIN FETCH s.variant v " +
+            "LEFT JOIN FETCH v.frameModel fm LEFT JOIN FETCH fm.brand " +
+            "LEFT JOIN FETCH v.color " +
+            "LEFT JOIN FETCH v.brand LEFT JOIN FETCH v.accessoryType LEFT JOIN FETCH v.accessoryMaterial " +
             "LEFT JOIN FETCH v.variantColors vc LEFT JOIN FETCH vc.color LEFT JOIN FETCH vc.finish " +
             "WHERE s.location.id = :locationId AND s.qty > 0")
     List<Stock> findPositiveByLocationIdWithVariant(@Param("locationId") Long locationId);
-
-    @Query("SELECT DISTINCT s.variant.id FROM Stock s WHERE s.variant.id IN :variantIds AND s.qty > 0")
-    List<Long> findVariantIdsWithPositiveStock(@Param("variantIds") List<Long> variantIds);
 
     @Modifying(clearAutomatically = true)
     @Query("UPDATE Stock s SET s.qty = s.qty + :delta WHERE s.variant.id = :variantId AND s.location.id = :locationId AND (s.qty + :delta) >= 0")

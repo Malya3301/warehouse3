@@ -1,14 +1,6 @@
 package com.example.warehouse.service;
 
-import com.example.warehouse.catalog.Brand;
-import com.example.warehouse.catalog.Color;
-import com.example.warehouse.catalog.ColorFinish;
-import com.example.warehouse.catalog.FrameModel;
-import com.example.warehouse.catalog.Gender;
-import com.example.warehouse.catalog.Material;
-import com.example.warehouse.catalog.Shape;
-import com.example.warehouse.catalog.Variant;
-import com.example.warehouse.catalog.VariantColor;
+import com.example.warehouse.catalog.*;
 import com.example.warehouse.catalog.repository.BrandRepository;
 import com.example.warehouse.catalog.repository.ColorRepository;
 import com.example.warehouse.catalog.repository.ColorFinishRepository;
@@ -60,6 +52,57 @@ public class VariantService {
     private final GenderRepository genderRepository;
     private final MaterialRepository materialRepository;
     private final ShapeRepository shapeRepository;
+
+    /**
+     * Аксессуар: бренд + тип + составной цвет (без размеров и отделки в подписи).
+     * Штрихкод берётся из отдельной последовательности 4xxxxxxx.
+     * Дубль «бренд + тип + цвета» не создаётся: находится существующий,
+     * архивный — возвращается из архива (то же правило, что у оправ).
+     */
+    @Transactional
+    public CreateResult findOrCreateAccessory(Brand brand, AccessoryType type, AccessoryMaterial material,
+                                              List<ColorChoice> choices) {
+        if (brand == null) throw new IllegalArgumentException("Выберите бренд");
+        if (type == null) throw new IllegalArgumentException("Выберите тип аксессуара");
+        String key = canonicalColorsKey(choices);
+
+        Variant existing = variantRepository
+                .findByBrand_IdAndAccessoryType_IdAndColorsKey(brand.getId(), type.getId(), key)
+                .orElse(null);
+        if (existing != null) {
+            if (existing.isArchived()) {
+                existing.setArchived(false);
+                variantRepository.save(existing);
+                log.info("Аксессуар {} возвращён из архива", existing.getBarcode());
+                return new CreateResult(existing, Outcome.RESTORED);
+            }
+            return new CreateResult(existing, Outcome.EXISTS);
+        }
+
+        Variant variant = new Variant();
+        variant.setAccessory(true);
+        variant.setBrand(brand);
+        variant.setAccessoryType(type);
+        variant.setAccessoryMaterial(material);
+        variant.setColor(choices.get(0).color());
+        variant.setColorsKey(key);
+        // У аксессуаров размера нет: храним нули, как «мульти-размер» у оправ
+        variant.setSizeLens(0);
+        variant.setSizeBridge(0);
+        variant.setSizeTemple(0);
+        for (ColorChoice choice : choices) {
+            VariantColor vc = new VariantColor();
+            vc.setColor(choice.color());
+            vc.setFinish(choice.finish());
+            vc.setPosition(choice.position());
+            variant.addVariantColor(vc);
+        }
+        variant.setBarcode(String.valueOf(variantRepository.getNextAccessoryBarcodeSeq()));
+        variant = variantRepository.save(variant);
+        log.info("Создан аксессуар: штрихкод {} ({} {}, цвета: {})",
+                variant.getBarcode(), brand.getName(), type.getName(), variant.getColorsLabel());
+        return new CreateResult(variant, Outcome.CREATED);
+    }
 
     /** Что делать, если вариант уже есть в базе. */
     public enum Outcome {

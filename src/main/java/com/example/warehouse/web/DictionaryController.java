@@ -20,7 +20,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 @Slf4j
 public class DictionaryController {
-
+    private final AccessoryTypeRepository accessoryTypeRepository;
+    private final AccessoryMaterialRepository accessoryMaterialRepository;
     private final ColorRepository colorRepository;
     private final MaterialRepository materialRepository;
     private final ShapeRepository shapeRepository;
@@ -73,6 +74,18 @@ public class DictionaryController {
                 modelMap.addAttribute("breadcrumbs", List.of(Breadcrumb.of("/", "Главная"),
                         Breadcrumb.of("/dictionaries", "Справочники"), Breadcrumb.current("Типы цветов")));
                 return "dictionaries/color-finishes";
+            }
+            case "accessory-types" -> {
+                modelMap.addAttribute("items", accessoryTypeRepository.findByArchivedFalseOrderByName());
+                modelMap.addAttribute("title", "Типы аксессуаров");
+                modelMap.addAttribute("type", "accessory-types");
+                modelMap.addAttribute("hasCode", false);
+            }
+            case "accessory-materials" -> {
+                modelMap.addAttribute("items", accessoryMaterialRepository.findByArchivedFalseOrderByName());
+                modelMap.addAttribute("title", "Материалы аксессуаров");
+                modelMap.addAttribute("type", "accessory-materials");
+                modelMap.addAttribute("hasCode", false);
             }
             case "materials" -> {
                 modelMap.addAttribute("items", materialRepository.findByArchivedFalseOrderByName());
@@ -197,6 +210,8 @@ public class DictionaryController {
             case "materials" -> { Material m = new Material(); m.setName(name); materialRepository.save(m); }
             case "shapes" -> { Shape s = new Shape(); s.setName(name); shapeRepository.save(s); }
             case "genders" -> { Gender g = new Gender(); g.setName(name); genderRepository.save(g); }
+            case "accessory-types" -> { AccessoryType t = new AccessoryType(); t.setName(name); accessoryTypeRepository.save(t); }
+            case "accessory-materials" -> { AccessoryMaterial am = new AccessoryMaterial(); am.setName(name); accessoryMaterialRepository.save(am); }
             case "brands" -> { Brand b = new Brand(); b.setName(name); brandRepository.save(b); log.info("Создан новый бренд: {}", b.getName()); }
             default -> { return "redirect:/dictionaries"; }
         }
@@ -213,6 +228,8 @@ public class DictionaryController {
             });
             case "materials" -> materialRepository.findById(id).ifPresent(m -> { m.setArchived(true); materialRepository.save(m); });
             case "shapes" -> shapeRepository.findById(id).ifPresent(s -> { s.setArchived(true); shapeRepository.save(s); });
+            case "accessory-types" -> accessoryTypeRepository.findById(id).ifPresent(t -> { t.setArchived(true); accessoryTypeRepository.save(t); });
+            case "accessory-materials" -> accessoryMaterialRepository.findById(id).ifPresent(am -> { am.setArchived(true); accessoryMaterialRepository.save(am); });
             case "genders" -> genderRepository.findById(id).ifPresent(g -> { g.setArchived(true); genderRepository.save(g); });
             case "brands" -> brandRepository.findById(id).ifPresent(b -> { b.setArchived(true); brandRepository.save(b); });
         }
@@ -245,6 +262,42 @@ public class DictionaryController {
         variantRepository.save(variant);
         redirectAttributes.addFlashAttribute("success", "Вариант " + variant.getBarcode() + " перенесён в архив");
         return "redirect:/dictionaries/models/" + variant.getFrameModel().getId() + "/variants";
+    }
+
+    @PostMapping("/colors/{id}/delete")
+    public String deleteColor(@PathVariable Long id, RedirectAttributes flash) {
+        try {
+            // Проверяем и новую таблицу связей, и устаревшую колонку в variants
+            if (variantColorRepository.existsByColorId(id) || variantRepository.existsByColorId(id)) {
+                flash.addFlashAttribute("error",
+                        "Нельзя удалить: этот цвет привязан к одному или нескольким вариантам. " +
+                                "Даже если остаток на складе равен 0 или вариант в архиве, цвет нельзя удалить, " +
+                                "чтобы сохранить историю и целостность данных. Сначала измените цвет в карточке варианта.");
+            } else {
+                colorRepository.deleteById(id);
+                flash.addFlashAttribute("success", "Цвет полностью удален.");
+            }
+        } catch (Exception e) {
+            flash.addFlashAttribute("error", "Ошибка при удалении: " + e.getMessage());
+        }
+        return "redirect:/dictionaries/colors";
+    }
+
+    @PostMapping("/color-finishes/{id}/delete")
+    public String deleteColorFinish(@PathVariable Long id, RedirectAttributes flash) {
+        try {
+            if (variantColorRepository.existsByFinishId(id)) {
+                flash.addFlashAttribute("error",
+                        "Нельзя удалить: этот тип цвета используется в вариантах. " +
+                                "Чтобы удалить его, сначала измените тип отделки в карточках соответствующих вариантов.");
+            } else {
+                colorFinishRepository.deleteById(id);
+                flash.addFlashAttribute("success", "Тип цвета полностью удален.");
+            }
+        } catch (Exception e) {
+            flash.addFlashAttribute("error", "Ошибка при удалении: " + e.getMessage());
+        }
+        return "redirect:/dictionaries/color-finishes";
     }
 
     // === МОДЕЛИ ===

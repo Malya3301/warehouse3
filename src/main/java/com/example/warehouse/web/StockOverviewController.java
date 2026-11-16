@@ -48,6 +48,7 @@ public class StockOverviewController {
                            @RequestParam(required = false) Long modelId,
                            @RequestParam(required = false) Long colorId,
                            @RequestParam(required = false) String q,
+                           @RequestParam(required = false) Boolean accessoryOnly,  // <--- НОВОЕ
                            @RequestParam(defaultValue = "stock") String tab,
                            @RequestParam(defaultValue = "cells") String view,
                            @RequestParam(defaultValue = "0") int page,
@@ -64,7 +65,11 @@ public class StockOverviewController {
                 (rackCode == null || rackCode.isBlank()) ? null : rackCode,
                 brandId, modelId, colorId,
                 (q == null || q.isBlank()) ? null : q,
-                activeTab);
+                activeTab,
+                accessoryOnly  // <--- НОВОЕ: передаём в Filters
+        );
+
+        // ... дальше код без изменений ...
 
         PageResult<StockRow> cells = null;
         PageResult<ModelStockRow> models = null;

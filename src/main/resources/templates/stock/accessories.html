@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎁 Аксессуары</title>
+    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+    <style>
+        :root {
+            --brand: #5E2366;
+            --brand-dark: #471A4E;
+            --brand-soft: #F3EAF5;
+            --brand-line: #D9C7DD;
+            --ink: #241B27;
+            --muted: #6C6270;
+        }
+        body { background: #F5F3F6 !important; color: var(--ink); }
+        h1 { font-size: 1.6rem; font-weight: 600; color: var(--brand); }
+        .navbar { background: var(--brand) !important; }
+        .navbar .nav-link, .navbar .navbar-brand { color: #fff !important; }
+        .card { border: 1px solid #E3DAE6; border-radius: .3rem; background: #fff; }
+        .table thead.table-light { background: var(--brand-soft) !important; color: var(--brand); }
+        .badge.bg-secondary { background: var(--brand-soft) !important; color: var(--brand) !important; border: 1px solid var(--brand-line); }
+    </style>
+</head>
+<body class="bg-light">
+<nav th:replace="~{fragments/layout :: navbar('')}"></nav>
+<div class="container-fluid py-4">
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1>🎁 Аксессуары на складе</h1>
+        <a th:href="@{/}" class="btn btn-outline-secondary">← На главную</a>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th>Бренд</th>
+                    <th>Тип</th>
+                    <th>Цвета</th>
+                    <th class="text-center">Всего</th>
+                    <th>Штрихкод</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="v : ${accessories}" th:onclick="|window.location='@{/variants/{id}(id=${v.id})}'|" style="cursor: pointer;">
+                    <td class="fw-bold" th:text="${v.brand != null ? v.brand.name : '—'}">RayBan</td>
+                    <td th:text="${v.accessoryType != null ? v.accessoryType.name : 'Аксессуар'}">Платок</td>
+                    <td class="text-muted small" th:text="${v.colorsLabel}">красный, чёрный</td>
+                    <td class="text-center fs-5 fw-bold">
+                        <span th:text="${v.totalStockQty != null ? v.totalStockQty : 0}">10</span> шт.
+                    </td>
+                    <td class="font-monospace small text-secondary" th:text="${v.barcode}">4000001</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(accessories)}">
+                    <td colspan="5" class="text-center text-muted py-5">
+                        <div class="fs-4 mb-2">🎁</div>
+                        Аксессуаров пока нет. <a th:href="@{/stock/receive}">Принять первый</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+</body>
+</html>

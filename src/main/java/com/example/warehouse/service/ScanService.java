@@ -45,45 +45,53 @@ public class ScanService {
         }
 
         char prefix = code.charAt(0);
-        if (prefix == '1') {
+        if (prefix == '1' || prefix == '4') {   // 1 = оправа, 4 = аксессуар
             return byVariant(code);
         }
         if (prefix == '2') {
             return byLocation(code);
         }
         if (prefix == '3') {
-            // Штрихкоды чемоданов не печатаются и не обрабатываются: понятный ответ вместо ошибки.
             return ScanResult.notFound("Неизвестный код",
-                    "Отсканируйте этикетку ячейки (начинается с 2) или оправы (начинается с 1).");
+                    "Отсканируйте этикетку ячейки (начинается с 2), оправы (с 1) или аксессуара (с 4).");
         }
         return ScanResult.notFound("Код не найден",
-                "Код должен начинаться с 1 (оправа) или 2 (ячейка).");
+                "Код должен начинаться с 1 (оправа), 2 (ячейка) или 4 (аксессуар).");
     }
 
     private ScanResult byVariant(String code) {
         Variant variant = variantRepository.findByBarcode(code).orElse(null);
         if (variant == null) {
-            return ScanResult.notFound("Оправа с кодом " + code + " не найдена.");
+            return ScanResult.notFound("Вариант с кодом " + code + " не найден.");
         }
 
-        FrameModel model = variant.getFrameModel();
-        String title = model.getBrand().getName() + " " + model.getCode();
-        String subtitle = variant.getColorsLabel() + " · " + sizeLabel(variant);
+        String title;
+        String subtitle;
+        String typeName = variant.isAccessory() ? "Аксессуар" : "Оправа";
+
+        if (variant.isAccessory()) {
+            String brandName = variant.getBrand() != null ? variant.getBrand().getName() : "—";
+            String accTypeName = variant.getAccessoryType() != null ? variant.getAccessoryType().getName() : "Аксессуар";
+            title = brandName + " · " + accTypeName;
+            subtitle = variant.getColorsLabel();
+        } else {
+            FrameModel model = variant.getFrameModel();
+            title = model.getBrand().getName() + " " + model.getCode();
+            subtitle = variant.getColorsLabel() + " · " + sizeLabel(variant);
+        }
 
         List<ScanResult.ScanCellRef> cells = new ArrayList<>();
         int totalQty = 0;
         int suitcaseQty = 0;
 
         for (Stock stock : stockRepository.findByVariantId(variant.getId())) {
-            if (stock.getQty() <= 0) {
-                continue;
-            }
+            if (stock.getQty() <= 0) continue;
             Location location = stock.getLocation();
             String locationType = location.getType() == null ? "" : location.getType();
             String warehouseName = location.getWarehouse() != null ? location.getWarehouse().getName() : "";
             cells.add(new ScanResult.ScanCellRef(
                     location.getId(), location.getCode(), warehouseName, locationType,
-                    stock.getQty(), "/locations/" + location.getId()));
+                    stock.getQty(), "/variants/" + variant.getId()));
 
             if ("SUITCASE".equals(locationType) || "SHOWCASE".equals(locationType)) {
                 suitcaseQty += stock.getQty();
@@ -92,11 +100,10 @@ public class ScanService {
             }
         }
 
-        // Сначала ячейки склада, потом образцы; внутри — по названию, чтобы порядок был предсказуем.
         cells.sort(Comparator.comparing(ScanResult.ScanCellRef::suitcase)
                 .thenComparing(ScanResult.ScanCellRef::code, Comparator.nullsLast(String::compareTo)));
 
-        return new ScanResult(true, "VARIANT", "Оправа найдена", code, title, subtitle,
+        return new ScanResult(true, "VARIANT", typeName + " найден(а)", code, title, subtitle,
                 "/variants/" + variant.getId(), totalQty, suitcaseQty, cells, List.of());
     }
 
@@ -109,10 +116,25 @@ public class ScanService {
         List<ScanResult.ScanItemRef> items = new ArrayList<>();
         for (Stock stock : stockRepository.findPositiveByLocationId(location.getId())) {
             Variant variant = stock.getVariant();
-            FrameModel model = variant.getFrameModel();
-            String title = model.getBrand().getName() + " " + model.getCode() + " · " + variant.getColorsLabel();
+            Long modelId;
+            String modelCode;
+            String title;
+
+            if (variant.isAccessory()) {
+                modelId = null;
+                String brandName = variant.getBrand() != null ? variant.getBrand().getName() : "—";
+                String typeName = variant.getAccessoryType() != null ? variant.getAccessoryType().getName() : "Аксессуар";
+                modelCode = typeName;
+                title = brandName + " · " + typeName + " · " + variant.getColorsLabel();
+            } else {
+                FrameModel model = variant.getFrameModel();
+                modelId = model.getId();
+                modelCode = model.getCode();
+                title = model.getBrand().getName() + " " + model.getCode() + " · " + variant.getColorsLabel();
+            }
+
             items.add(new ScanResult.ScanItemRef(
-                    variant.getId(), model.getId(), model.getCode(), variant.getBarcode(),
+                    variant.getId(), modelId, modelCode, variant.getBarcode(),
                     title, sizeLabel(variant), stock.getQty(), "/variants/" + variant.getId()));
         }
         items.sort(Comparator.comparing(ScanResult.ScanItemRef::title, Comparator.nullsLast(String::compareTo)));
@@ -124,11 +146,11 @@ public class ScanService {
 
         String subtitle = warehouseName;
         if (items.size() == 1) {
-            subtitle = subtitle + " · модель " + items.get(0).title();
+            subtitle = subtitle + " · " + items.get(0).title();
         } else if (items.isEmpty()) {
             subtitle = subtitle + " · пусто";
         } else {
-            subtitle = subtitle + " · моделей: " + items.size();
+            subtitle = subtitle + " · позиций: " + items.size();
         }
 
         return new ScanResult(true, "CELL", typeLabel + " найдена", code,

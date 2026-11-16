@@ -15,43 +15,23 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * Обзор склада: одна страница со всеми ячейками (шаг 4).
- *
- * Особенности:
- *  - всё читается ОДНИМ запросом на страницу (никаких N+1): join'ы по каталогу и
- *    подзапрос потребности по заказам выполняются на стороне БД;
- *  - пагинация на стороне БД (LIMIT/OFFSET);
- *  - фильтры: склад, стеллаж, бренд, модель, цвет + текстовый поиск;
- *  - вкладки: склад / чемоданы / витрина. Чемоданы и витрина не входят в доступный остаток.
- */
 @Service
 @RequiredArgsConstructor
 public class StockOverviewService {
 
     public static final int DEFAULT_PAGE_SIZE = 50;
     private static final List<Integer> ALLOWED_PAGE_SIZES = List.of(25, 50, 100, 200);
-
-    /**
-     * Статусы заказов, формирующие потребность. Держим в одном месте,
-     * чтобы «Нужно по заказам» совпадало на всех экранах.
-     */
     private static final String ACTIVE_ORDER_STATUSES = "'DRAFT','CONFIRMED'";
 
     private final NamedParameterJdbcTemplate jdbc;
 
-    /** Фильтры обзора склада. null = «без фильтра». */
     public record Filters(
-            Long warehouseId,
-            String rackCode,
-            Long brandId,
-            Long modelId,
-            Long colorId,
-            String query,
-            String tab
+            Long warehouseId, String rackCode, Long brandId, Long modelId,
+            Long colorId, String query, String tab,
+            Boolean accessoryOnly  // <--- НОВОЕ: null = все, true = только аксессуары, false = только оправы
     ) {
         public static Filters empty() {
-            return new Filters(null, null, null, null, null, null, "stock");
+            return new Filters(null, null, null, null, null, null, "stock", null);
         }
     }
 
@@ -64,9 +44,7 @@ public class StockOverviewService {
     }
 
     public static String normalizeTab(String tab) {
-        if (tab == null) {
-            return "stock";
-        }
+        if (tab == null) return "stock";
         return switch (tab.toLowerCase(Locale.ROOT)) {
             case "suitcases" -> "suitcases";
             case "showcase" -> "showcase";
@@ -74,9 +52,6 @@ public class StockOverviewService {
         };
     }
 
-    // ─────────────────────────────── вкладки ───────────────────────────────
-
-    /** Условие вкладки. Чемоданы/витрина не входят в доступный остаток склада. */
     private static String tabCondition(String tab) {
         return switch (normalizeTab(tab)) {
             case "suitcases" -> " AND l.type = 'SUITCASE' ";
@@ -84,8 +59,6 @@ public class StockOverviewService {
             default -> " AND l.type <> 'SUITCASE' AND w.type <> 'SHOWCASE' ";
         };
     }
-
-    // ─────────────────────────────── фильтры ───────────────────────────────
 
     private void appendFilters(StringBuilder sql, MapSqlParameterSource params, Filters f) {
         if (f.warehouseId() != null) {
@@ -100,8 +73,13 @@ public class StockOverviewService {
             sql.append(" AND b.id = :brandId ");
             params.addValue("brandId", f.brandId());
         }
+        if (f.accessoryOnly() != null) {
+            sql.append(" AND v.is_accessory = :accessoryOnly ");
+            params.addValue("accessoryOnly", f.accessoryOnly());
+        }
         if (f.modelId() != null) {
-            sql.append(" AND fm.id = :modelId ");
+            // Фильтр по модели оправы ИЛИ по типу аксессуара (если пользователь ищет аксессуары)
+            sql.append(" AND (fm.id = :modelId OR v.accessory_type_id = :modelId) ");
             params.addValue("modelId", f.modelId());
         }
         if (f.colorId() != null) {
@@ -112,6 +90,7 @@ public class StockOverviewService {
             sql.append("""
                      AND (b.name ILIKE :like
                           OR fm.code ILIKE :like
+                          OR at.name ILIKE :like
                           OR c.name ILIKE :like
                           OR c.code ILIKE :like
                           OR EXISTS (SELECT 1 FROM variant_colors vcf JOIN colors color_filter ON color_filter.id = vcf.color_id
@@ -124,15 +103,20 @@ public class StockOverviewService {
         }
     }
 
-    /** Общий FROM/JOIN для обоих видов: остатки + каталог + потребность по заказам. */
+    // === БАЗОВЫЙ FROM: поддерживает и оправы, и аксессуары ===
+    // Для аксессуаров: fm = NULL, at заполнен, brand_id берётся из variants.brand_id
+    // Для оправ: fm заполнен, at = NULL, brand_id берётся через fm.brand_id
+    // Единый бренд 'b' выбирается через COALESCE.
     private static final String BASE_FROM = """
             FROM stock s
-            JOIN locations   l  ON l.id  = s.location_id
-            JOIN warehouses  w  ON w.id  = l.warehouse_id
-            JOIN variants    v  ON v.id  = s.variant_id
-            JOIN frame_models fm ON fm.id = v.model_id
-            JOIN brands      b  ON b.id  = fm.brand_id
-            LEFT JOIN colors c  ON c.id  = v.color_id
+            JOIN locations   l   ON l.id  = s.location_id
+            JOIN warehouses  w   ON w.id  = l.warehouse_id
+            JOIN variants    v   ON v.id  = s.variant_id
+            LEFT JOIN frame_models fm ON fm.id = v.model_id
+            LEFT JOIN brands b_fm ON b_fm.id = fm.brand_id
+            LEFT JOIN accessory_types at ON at.id = v.accessory_type_id
+            JOIN brands b ON b.id = COALESCE(v.brand_id, b_fm.id)
+            LEFT JOIN colors c ON c.id = v.color_id
             LEFT JOIN (
                 SELECT i.variant_id, SUM(i.qty) AS demand
                 FROM store_order_items i
@@ -159,8 +143,12 @@ public class StockOverviewService {
                    l.id AS location_id, l.code AS location_code, l.rack_code,
                    l.shelf_number, l.cell_number, l.type AS location_type,
                    b.id AS brand_id, b.name AS brand_name,
-                   fm.id AS model_id, fm.code AS model_code,
-                   c.id AS color_id, (SELECT string_agg(vc_color.name || CASE
+                   fm.id AS model_id,
+                   CASE WHEN v.is_accessory THEN COALESCE(at.name, 'Аксессуар') ELSE fm.code END AS model_code,
+                   at.id AS accessory_type_id,
+                   at.name AS accessory_type_name,
+                   c.id AS color_id,
+                   (SELECT string_agg(vc_color.name || CASE
                        WHEN vc_color.color_group = 'TRANSPARENT' OR vc_finish.is_default THEN ''
                        ELSE ' ' || lower(vc_finish.name) END, ', ' ORDER BY vc.position)
                        FROM variant_colors vc JOIN colors vc_color ON vc_color.id = vc.color_id
@@ -169,13 +157,14 @@ public class StockOverviewService {
                    (SELECT string_agg(vc_color.code, ', ' ORDER BY vc.position)
                     FROM variant_colors vc JOIN colors vc_color ON vc_color.id = vc.color_id
                     WHERE vc.variant_id = v.id) AS color_code,
-                   v.id AS variant_id, v.barcode,
+                   v.id AS variant_id, v.barcode, v.is_accessory,
                    v.size_lens, v.size_bridge, v.size_temple,
                    s.qty,
                    COALESCE(d.demand, 0) AS demand,
                    """ + MAIN_STOCK_SUBQUERY + """ 
             AS main_stock_qty
             """ + BASE_FROM;
+
     @Transactional(readOnly = true)
     public PageResult<StockRow> byCells(Filters filters, int page, int size) {
         int p = normalizePage(page);
@@ -202,6 +191,13 @@ public class StockOverviewService {
     }
 
     private static StockRow mapStockRow(ResultSet rs, int rowNum) throws SQLException {
+        boolean isAccessory = rs.getBoolean("is_accessory");
+        String sizeLabel = isAccessory ? "" :
+                (rs.getInt("size_lens") + "-" + rs.getInt("size_bridge") + "-" + rs.getInt("size_temple"));
+        Long modelId = (Long) rs.getObject("model_id");
+        Long accessoryTypeId = (Long) rs.getObject("accessory_type_id");
+        String accessoryTypeName = rs.getString("accessory_type_name");
+
         return new StockRow(
                 rs.getString("warehouse_name"),
                 rs.getLong("location_id"),
@@ -212,19 +208,21 @@ public class StockOverviewService {
                 rs.getString("location_type"),
                 rs.getLong("brand_id"),
                 rs.getString("brand_name"),
-                rs.getLong("model_id"),
+                modelId,
                 rs.getString("model_code"),
+                accessoryTypeId,
+                accessoryTypeName,
                 (Long) rs.getObject("color_id"),
                 rs.getString("color_name"),
                 rs.getString("color_code"),
                 rs.getLong("variant_id"),
                 rs.getString("barcode"),
-                rs.getInt("size_lens") + "-" + rs.getInt("size_bridge") + "-" + rs.getInt("size_temple"),
+                sizeLabel,
                 rs.getInt("qty"),
                 rs.getInt("demand"),
-                rs.getInt("main_stock_qty")// <--- ДОБАВИТЬ
+                rs.getInt("main_stock_qty"),
+                isAccessory
         );
-
     }
 
     // ─────────────────────────── вид «по моделям» ───────────────────────────
@@ -239,13 +237,13 @@ public class StockOverviewService {
         appendFilters(where, params, filters);
         where.append(tabCondition(filters.tab()));
 
-        // Одна строка = вариант (модель + цвет + размер), как требует AGENTS.md.
         String countSql = "SELECT COUNT(DISTINCT v.id) " + BASE_FROM + where;
         Long total = jdbc.queryForObject(countSql, params, Long.class);
         long totalElements = total == null ? 0 : total;
 
         String sql = """
-                SELECT b.name AS brand_name, fm.code AS model_code,
+                SELECT b.name AS brand_name,
+                       CASE WHEN v.is_accessory THEN COALESCE(at.name, 'Аксессуар') ELSE fm.code END AS model_code,
                        (SELECT string_agg(vc_color.name || CASE
                            WHEN vc_color.color_group = 'TRANSPARENT' OR vc_finish.is_default THEN ''
                            ELSE ' ' || lower(vc_finish.name) END, ', ' ORDER BY vc.position)
@@ -255,43 +253,48 @@ public class StockOverviewService {
                        (SELECT string_agg(vc_color.code, ', ' ORDER BY vc.position)
                         FROM variant_colors vc JOIN colors vc_color ON vc_color.id = vc.color_id
                         WHERE vc.variant_id = v.id) AS color_code,
-                       v.id AS variant_id, v.barcode,
+                       v.id AS variant_id, v.barcode, v.is_accessory,
                        v.size_lens, v.size_bridge, v.size_temple,
                        SUM(s.qty) AS qty,
                        MAX(COALESCE(d.demand, 0)) AS demand,
                        COUNT(DISTINCT l.id) AS cell_count,
-                   STRING_AGG(DISTINCT l.code, ', ' ORDER BY l.code) AS cells,
-                   """ + MAIN_STOCK_SUBQUERY + """ 
-            AS main_stock_qty
-            """ + BASE_FROM + where + """
-                 GROUP BY b.name, fm.code, c.name, c.code, v.id, v.barcode,
-                          v.size_lens, v.size_bridge, v.size_temple
-                 ORDER BY b.name, fm.code, c.name, v.size_lens
-                 LIMIT :limit OFFSET :offset
-                """;
+                       STRING_AGG(DISTINCT l.code, ', ' ORDER BY l.code) AS cells,
+                       """ + MAIN_STOCK_SUBQUERY + """ 
+                AS main_stock_qty
+                """ + BASE_FROM + where + """
+                     GROUP BY b.name, fm.code, at.name, v.is_accessory, c.name, c.code, v.id, v.barcode,
+                              v.size_lens, v.size_bridge, v.size_temple
+                     ORDER BY b.name, fm.code, at.name, c.name, v.size_lens
+                     LIMIT :limit OFFSET :offset
+                    """;
         params.addValue("limit", s);
         params.addValue("offset", (long) p * s);
 
-        List<ModelStockRow> rows = jdbc.query(sql, params, (rs, rowNum) -> new ModelStockRow(
-                rs.getString("brand_name"),
-                rs.getString("model_code"),
-                rs.getString("color_name"),
-                rs.getString("color_code"),
-                rs.getInt("size_lens") + "-" + rs.getInt("size_bridge") + "-" + rs.getInt("size_temple"),
-                rs.getLong("variant_id"),
-                rs.getString("barcode"),
-                rs.getInt("qty"),
-                rs.getInt("demand"),
-                rs.getInt("cell_count"),
-                rs.getString("cells"),
-                rs.getInt("main_stock_qty") // <--- ДОБАВИТЬ
-        ));
+        List<ModelStockRow> rows = jdbc.query(sql, params, (rs, rowNum) -> {
+            boolean isAccessory = rs.getBoolean("is_accessory");
+            String sizeLabel = isAccessory ? "" :
+                    (rs.getInt("size_lens") + "-" + rs.getInt("size_bridge") + "-" + rs.getInt("size_temple"));
+            return new ModelStockRow(
+                    rs.getString("brand_name"),
+                    rs.getString("model_code"),
+                    rs.getString("color_name"),
+                    rs.getString("color_code"),
+                    sizeLabel,
+                    rs.getLong("variant_id"),
+                    rs.getString("barcode"),
+                    rs.getInt("qty"),
+                    rs.getInt("demand"),
+                    rs.getInt("cell_count"),
+                    rs.getString("cells"),
+                    rs.getInt("main_stock_qty"),
+                    isAccessory
+            );
+        });
         return new PageResult<>(rows, p, s, totalElements);
     }
 
     // ─────────────────────────────── итоги ───────────────────────────────
 
-    /** Итоги по текущему фильтру: количество, вариантов, моделей, ячеек. */
     @Transactional(readOnly = true)
     public StockTotals totals(Filters filters) {
         StringBuilder where = new StringBuilder(" WHERE s.qty > 0 ");
@@ -299,9 +302,10 @@ public class StockOverviewService {
         appendFilters(where, params, filters);
         where.append(tabCondition(filters.tab()));
 
+        // Аксессуары одного типа считаются как одна "модель" (по аналогии с оправами).
         String sql = "SELECT COALESCE(SUM(s.qty), 0) AS qty,"
                 + " COUNT(DISTINCT v.id) AS variants,"
-                + " COUNT(DISTINCT fm.id) AS models,"
+                + " COUNT(DISTINCT CASE WHEN v.is_accessory THEN 'ACC:' || v.accessory_type_id ELSE 'FM:' || fm.id END) AS models,"
                 + " COUNT(DISTINCT l.id) AS cells "
                 + BASE_FROM + where;
 
@@ -309,13 +313,8 @@ public class StockOverviewService {
                 rs.getLong("qty"), rs.getLong("variants"), rs.getLong("models"), rs.getLong("cells")));
     }
 
-    /** Итог по вкладке (без пользовательских фильтров) — для подписи на вкладке. */
-    public record TabTotals(long stock, long suitcases, long showcase) {
-    }
+    public record TabTotals(long stock, long suitcases, long showcase) {}
 
-    /**
-     * Итоги сразу по трём вкладкам ОДНИМ запросом (вместо трёх отдельных вызовов totals()).
-     */
     @Transactional(readOnly = true)
     public TabTotals tabTotals() {
         String sql = """

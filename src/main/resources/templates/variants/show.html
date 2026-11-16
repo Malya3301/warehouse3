@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title th:text="${brand.name} + ' ' + ${model.code} + ' — вариант'">Вариант</title>
+    <title th:text="${isAccessory ? (brandName + ' · ' + modelCode) : (brand.name + ' ' + model.code)} + ' — ' + variant.colorsLabel">Вариант</title>
     <meta name="_csrf" th:content="${_csrf.token}">
     <meta name="_csrf_header" th:content="${_csrf.headerName}">
     <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
@@ -12,29 +12,42 @@
 <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
 
 <div class="container py-4">
-<div th:replace="~{fragments/layout :: messages}"></div>
-<nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h1 class="mb-1">
-                <span th:text="${brand.name}">Бренд</span>
-                <span th:text="${model.code}">020</span>
+                <!-- Заголовок для оправ -->
+                <span th:if="${!isAccessory}">
+                    <span th:text="${brand.name}">Бренд</span>
+                    <span th:text="${model.code}">020</span>
+                </span>
+                <!-- Заголовок для аксессуаров -->
+                <span th:if="${isAccessory}">
+                    <span th:text="${brandName}">Бренд</span>
+                    <span> · </span>
+                    <span th:text="${modelCode}">Платок</span>
+                    <span class="badge bg-info ms-2 align-middle" style="font-size: 0.85rem;">🎁 Аксессуар</span>
+                </span>
                 <span class="text-muted" th:text="${variant.colorsLabel}">Чёрный</span>
                 <span th:if="${neverReceived}" class="badge bg-secondary ms-2 align-middle" style="font-size: 0.85rem;">Остатка нет, не принимался</span>
             </h1>
-            <!-- Ссылка ведёт в справочники: их видят только ADMIN и MANAGER -->
-            <a th:if="${canEditCatalog}"
+            <!-- Ссылка назад: для оправ — к модели, для аксессуаров — к списку аксессуаров -->
+            <a th:if="${canEditCatalog and !isAccessory}"
                th:href="@{/dictionaries/models/{id}/variants(id=${model.id})}" class="text-decoration-none">← К вариантам модели</a>
+            <a th:if="${isAccessory}"
+               th:href="@{/stock/accessories}" class="text-decoration-none">← К аксессуарам</a>
         </div>
         <div class="d-flex flex-wrap gap-2 align-items-center">
-            <button type="button" class="btn btn-primary" th:if="${canEditCatalog}"
+            <!-- Кнопка изменения пока только для оправ -->
+            <button type="button" class="btn btn-primary" th:if="${canEditCatalog and !isAccessory}"
                     id="variantEditBtn" onclick="veOpen()">✏️ Изменить</button>
             <a th:href="@{/}" class="btn btn-outline-secondary">На главную</a>
         </div>
     </div>
 
     <div th:if="${neverReceived}" class="alert alert-secondary py-2 mb-3">
-        ℹ️ <strong>Остатка нет, не принимался:</strong> оправа заведена в каталог (например, для предварительной печати этикеток), но на склад ещё не поступала.
+        ℹ️ <strong>Остатка нет, не принимался:</strong> товар заведён в каталог (например, для предварительной печати этикеток), но на склад ещё не поступал.
     </div>
 
     <div class="row g-4">
@@ -84,7 +97,8 @@
             <div class="card shadow-sm mb-4">
                 <div class="card-header fw-bold">Характеристики</div>
                 <div class="card-body">
-                    <dl class="row mb-0">
+                    <!-- Характеристики ОПРАВЫ -->
+                    <dl class="row mb-0" th:if="${!isAccessory}">
                         <dt class="col-4">Бренд</dt>
                         <dd class="col-8" th:text="${brand.name}">—</dd>
                         <dt class="col-4">Модель</dt>
@@ -92,13 +106,27 @@
                         <dt class="col-4">Цвет</dt>
                         <dd class="col-8" th:text="${variant.colorsLabel}">—</dd>
                         <dt class="col-4">Размер (линза-мост-дужка)</dt>
-                        <dd class="col-8" th:text="${sizeLabel}">—</dd>
+                        <dd class="col-8" th:text="${sizeLabel != null and !sizeLabel.isBlank() ? sizeLabel : '—'}">—</dd>
                         <dt class="col-4">Пол</dt>
                         <dd class="col-8" th:text="${model.gender != null ? model.gender.name : '—'}">—</dd>
                         <dt class="col-4">Материал</dt>
                         <dd class="col-8" th:text="${model.material != null ? model.material.name : '—'}">—</dd>
                         <dt class="col-4">Форма</dt>
                         <dd class="col-8" th:text="${model.shape != null ? model.shape.name : '—'}">—</dd>
+                        <dt class="col-4" th:if="${model.sunglasses}">Тип</dt>
+                        <dd class="col-8" th:if="${model.sunglasses}">☀️ Солнцезащитные</dd>
+                    </dl>
+
+                    <!-- Характеристики АКСЕССУАРА -->
+                    <dl class="row mb-0" th:if="${isAccessory}">
+                        <dt class="col-4">Бренд</dt>
+                        <dd class="col-8" th:text="${brandName}">—</dd>
+                        <dt class="col-4">Тип аксессуара</dt>
+                        <dd class="col-8" th:text="${modelCode}">—</dd>
+                        <dt class="col-4">Цвет</dt>
+                        <dd class="col-8" th:text="${variant.colorsLabel}">—</dd>
+                        <dt class="col-4" th:if="${variant.accessoryMaterial != null}">Материал</dt>
+                        <dd class="col-8" th:if="${variant.accessoryMaterial != null}" th:text="${variant.accessoryMaterial.name}">—</dd>
                     </dl>
                 </div>
             </div>
@@ -305,12 +333,10 @@
 </div>
 
 <!-- ============================================================
-     Окно «Изменить вариант» — только ADMIN и MANAGER.
-     Разметка без Thymeleaf-выражений, кроме id варианта и CSRF:
-     всё остальное приходит из /variants/{id}/edit-data и /dictionaries/api/refs.
-     Данные не теряются: при ошибке окно остаётся открытым, поля не сбрасываются.
+     Окно «Изменить вариант» — только ADMIN и MANAGER, и только для ОПРАВ.
+     Для аксессуаров окно скрыто, так как API пока поддерживает только оправы.
      ============================================================ -->
-<style>
+<style th:if="${!isAccessory}">
     /* На телефоне окно занимает весь экран: кнопки внизу не уезжают под клавиатуру,
        а содержимое прокручивается. На большом экране — обычное окно. */
     @media (max-width: 575.98px) {
@@ -326,7 +352,7 @@
     #variantEditModal .ve-color-row .form-label { font-size: .8125rem; }
 </style>
 
-<div th:if="${canEditCatalog}" class="modal fade" id="variantEditModal" tabindex="-1"
+<div th:if="${canEditCatalog and !isAccessory}" class="modal fade" id="variantEditModal" tabindex="-1"
      aria-labelledby="variantEditTitle" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
@@ -434,7 +460,7 @@
     </div>
 </div>
 
-<script th:if="${canEditCatalog}" th:inline="javascript">
+<script th:if="${canEditCatalog and !isAccessory}" th:inline="javascript">
     /*
       Окно «Изменить вариант».
       - GET /variants/{id}/edit-data — текущие значения;
@@ -498,7 +524,7 @@
                 if (!response.ok) {
                     var message = data && data.message ? data.message
                         : (response.status === 403 ? 'Недостаточно прав для правки варианта.'
-                        : 'Сервер ответил ошибкой (' + response.status + '). Попробуйте ещё раз.');
+                            : 'Сервер ответил ошибкой (' + response.status + '). Попробуйте ещё раз.');
                     throw new Error(message);
                 }
                 if (data == null) {
@@ -566,7 +592,7 @@
         veEl('veSaveBtn').disabled = true;
         veModal().show();
         Promise.all([veLoadRefs(), veRequest('/variants/' + VE.variantId + '/edit-data',
-                { headers: { 'Accept': 'application/json' } })])
+            { headers: { 'Accept': 'application/json' } })])
             .then(function (results) { return veFill(results[1]); })
             .catch(function (err) {
                 veEl('veLoading').classList.add('d-none');
@@ -673,7 +699,7 @@
 
     function veAppendArchivedModel(select, brandId, want) {
         return veRequest('/dictionaries/api/models?brandId=' + encodeURIComponent(brandId) + '&archived=1',
-                { headers: { 'Accept': 'application/json' } })
+            { headers: { 'Accept': 'application/json' } })
             .then(function (archived) {
                 var model = archived.filter(function (m) { return String(m.id) === want; })[0];
                 var option = document.createElement('option');

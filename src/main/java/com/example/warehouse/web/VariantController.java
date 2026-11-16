@@ -42,21 +42,15 @@ public class VariantController {
         Variant variant = variantRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Вариант не найден"));
 
-        FrameModel model = variant.getFrameModel();
-        Brand brand = model.getBrand();
-
         List<Stock> stocks = stockRepository.findByVariantId(id);
 
-        // Остаток по ячейкам: склад/стеллаж/полка/ячейка, кроме чемоданов и витрины
         List<VariantCellStock> cells = new ArrayList<>();
         List<VariantCellStock> suitcases = new ArrayList<>();
         int availableQty = 0;
         int suitcaseQty = 0;
 
         for (Stock s : stocks) {
-            if (s.getQty() == 0) {
-                continue;
-            }
+            if (s.getQty() == 0) continue;
             Location loc = s.getLocation();
             String warehouseName = loc.getWarehouse() != null ? loc.getWarehouse().getName() : "";
             String type = loc.getType() == null ? "" : loc.getType();
@@ -73,24 +67,50 @@ public class VariantController {
             }
         }
 
-        // Потребность по заказам магазинов (активные статусы: DRAFT, CONFIRMED)
         int demandQty = storeOrderItemRepository.sumQtyInActiveOrders(id);
         List<StoreOrderItem> activeOrders = storeOrderItemRepository.findActiveByVariantId(id);
-
-        // Последние движения
         List<Movement> movements = movementRepository.findByVariantIdOrderByOperationCreatedAtDesc(id);
         List<Movement> lastMovements = movements.size() > 20 ? movements.subList(0, 20) : movements;
         boolean neverReceived = (availableQty == 0 && suitcaseQty == 0 && movements.isEmpty());
 
+        // === Универсальные поля (работают и для оправ, и для аксессуаров) ===
+        boolean isAccessory = variant.isAccessory();
+        String brandName;
+        String modelCode;
+        List<Breadcrumb> breadcrumbs;
+
+        if (isAccessory) {
+            Brand brand = variant.getBrand();
+            brandName = brand != null ? brand.getName() : "—";
+            String typeName = variant.getAccessoryType() != null ? variant.getAccessoryType().getName() : "Аксессуар";
+            modelCode = typeName;
+
+            breadcrumbs = List.of(
+                    Breadcrumb.of("/", "Главная"),
+                    Breadcrumb.of("/stock/accessories", "🎁 Аксессуары"),
+                    Breadcrumb.current(brandName + " · " + typeName));
+        } else {
+            FrameModel model = variant.getFrameModel();
+            Brand brand = model.getBrand();
+            brandName = brand.getName();
+            modelCode = model.getCode();
+
+            breadcrumbs = List.of(
+                    Breadcrumb.of("/", "Главная"),
+                    Breadcrumb.of("/dictionaries/brands/" + brand.getId() + "/models", brand.getName()),
+                    Breadcrumb.of("/dictionaries/models/" + model.getId() + "/variants", "Модель " + model.getCode()),
+                    Breadcrumb.current(variant.getColorsLabel() + " " + sizeLabel(variant)));
+
+            modelMap.addAttribute("model", model);
+            modelMap.addAttribute("brand", brand);
+        }
+
+        modelMap.addAttribute("isAccessory", isAccessory);
+        modelMap.addAttribute("brandName", brandName);
+        modelMap.addAttribute("modelCode", modelCode);
         modelMap.addAttribute("neverReceived", neverReceived);
         modelMap.addAttribute("variant", variant);
-        modelMap.addAttribute("model", model);
-        modelMap.addAttribute("brand", brand);
-        modelMap.addAttribute("breadcrumbs", List.of(
-                Breadcrumb.of("/", "Главная"),
-                Breadcrumb.of("/dictionaries/brands/" + brand.getId() + "/models", brand.getName()),
-                Breadcrumb.of("/dictionaries/models/" + model.getId() + "/variants", "Модель " + model.getCode()),
-                Breadcrumb.current(variant.getColorsLabel() + " " + variant.getSizeLens() + "-" + variant.getSizeBridge() + "-" + variant.getSizeTemple())));
+        modelMap.addAttribute("breadcrumbs", breadcrumbs);
         modelMap.addAttribute("cells", cells);
         modelMap.addAttribute("suitcases", suitcases);
         modelMap.addAttribute("availableQty", availableQty);
@@ -121,15 +141,43 @@ public class VariantController {
         int requested = (count != null && count > 0) ? count : (qty != null && qty > 0 ? qty : 1);
         int copies = Math.min(Math.max(requested, 1), 500);
 
-        FrameModel model = variant.getFrameModel();
+        boolean isAccessory = variant.isAccessory();
+        String brandName;
+        String modelCode;
+        List<Breadcrumb> breadcrumbs;
+
+        if (isAccessory) {
+            Brand brand = variant.getBrand();
+            brandName = brand != null ? brand.getName() : "—";
+            String typeName = variant.getAccessoryType() != null ? variant.getAccessoryType().getName() : "Аксессуар";
+            modelCode = typeName;
+            breadcrumbs = List.of(
+                    Breadcrumb.of("/", "Главная"),
+                    Breadcrumb.of("/stock/accessories", "🎁 Аксессуары"),
+                    Breadcrumb.current("Печать этикеток"));
+        } else {
+            FrameModel model = variant.getFrameModel();
+            Brand brand = model.getBrand();
+            brandName = brand.getName();
+            modelCode = model.getCode();
+            modelMap.addAttribute("model", model);
+            modelMap.addAttribute("brand", brand);
+            breadcrumbs = List.of(
+                    Breadcrumb.of("/", "Главная"),
+                    Breadcrumb.of("/variants/" + variant.getId(), variant.getColorsLabel() + " " + sizeLabel(variant)),
+                    Breadcrumb.current("Печать этикеток"));
+        }
+
+        modelMap.addAttribute("isAccessory", isAccessory);
+        modelMap.addAttribute("brandName", brandName);
+        modelMap.addAttribute("modelCode", modelCode);
         modelMap.addAttribute("variant", variant);
-        modelMap.addAttribute("model", model);
-        modelMap.addAttribute("brand", model.getBrand());
         modelMap.addAttribute("labelSize", labelSize);
         modelMap.addAttribute("qty", copies);
         modelMap.addAttribute("count", copies);
         modelMap.addAttribute("label", buildLabel(variant));
         modelMap.addAttribute("sizeLabel", sizeLabel(variant));
+
         double printableWidthMm = "30x20".equals(labelSize) ? 28.0 : 37.0;
         int moduleWidth = "30x20".equals(labelSize) ? 2 : 3;
         int widthPx = barcodeService.pngWidthPixels(variant.getBarcode(), moduleWidth, 0);
@@ -139,10 +187,7 @@ public class VariantController {
         }
         modelMap.addAttribute("barcodeModuleWidth", moduleWidth);
         modelMap.addAttribute("barcodeWidthMm", widthPx / 8.0);
-        modelMap.addAttribute("breadcrumbs", List.of(
-                Breadcrumb.of("/", "Главная"),
-                Breadcrumb.of("/variants/" + variant.getId(), variant.getColorsLabel() + " " + variant.getSizeLens() + "-" + variant.getSizeBridge() + "-" + variant.getSizeTemple()),
-                Breadcrumb.current("Печать этикеток")));
+        modelMap.addAttribute("breadcrumbs", breadcrumbs);
         return "variants/print-labels";
     }
 
@@ -184,7 +229,13 @@ public class VariantController {
     }
 
     /** Подпись под штрихкодом: бренд, модель, цвет, размер. */
+    /** Подпись под штрихкодом: универсальная для оправ и аксессуаров. */
     private String buildLabel(Variant variant) {
+        if (variant.isAccessory()) {
+            String brandName = variant.getBrand() != null ? variant.getBrand().getName() : "—";
+            String typeName = variant.getAccessoryType() != null ? variant.getAccessoryType().getName() : "Аксессуар";
+            return brandName + " " + typeName + " " + variant.getColorsLabel();
+        }
         FrameModel model = variant.getFrameModel();
         String size = sizeLabel(variant);
         return model.getBrand().getName() + " " + model.getCode() + " " + variant.getColorsLabel()

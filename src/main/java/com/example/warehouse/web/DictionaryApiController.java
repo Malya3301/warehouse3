@@ -1,27 +1,12 @@
 package com.example.warehouse.web;
 
-import com.example.warehouse.catalog.Brand;
-import com.example.warehouse.catalog.Color;
-import com.example.warehouse.catalog.Gender;
-import com.example.warehouse.catalog.Material;
-import com.example.warehouse.catalog.Shape;
-import com.example.warehouse.catalog.repository.BrandRepository;
-import com.example.warehouse.catalog.repository.ColorRepository;
-import com.example.warehouse.catalog.repository.GenderRepository;
-import com.example.warehouse.catalog.repository.MaterialRepository;
-import com.example.warehouse.catalog.repository.ShapeRepository;
-import com.example.warehouse.catalog.repository.FrameModelRepository;
-import com.example.warehouse.catalog.repository.VariantColorRepository;
-import com.example.warehouse.catalog.repository.VariantRepository;
+import com.example.warehouse.catalog.*;
+import com.example.warehouse.catalog.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
-
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,9 +27,13 @@ import java.util.function.Supplier;
 @RequiredArgsConstructor
 @Slf4j
 public class DictionaryApiController {
-
+    private final AccessoryTypeRepository accessoryTypeRepository;
+    private final AccessoryMaterialRepository accessoryMaterialRepository;
     private final BrandRepository brandRepository;
     private final ColorRepository colorRepository;
+    private final OperationRepository operationRepository;
+    private final StoreRepository storeRepository;
+    private final ColorFinishRepository colorFinishRepository;
     private final MaterialRepository materialRepository;
     private final ShapeRepository shapeRepository;
     private final GenderRepository genderRepository;
@@ -53,8 +42,11 @@ public class DictionaryApiController {
     private final VariantRepository variantRepository;
 
     /** Типы, которые умеет этот контроллер. */
-    private static final List<String> TYPES = List.of("brands", "colors", "materials", "shapes", "genders");
-
+    /** Типы, которые умеет этот контроллер. */
+    private static final List<String> TYPES = List.of(
+            "brands", "colors", "materials", "shapes", "genders",
+            "accessory-types", "accessory-materials"
+    );
     /** Список записей: активные или архив, с поиском по названию/коду. */
     @GetMapping("/dictionaries/api/refs/{type}")
     public ResponseEntity<?> list(@PathVariable String type,
@@ -82,6 +74,85 @@ public class DictionaryApiController {
         body.put("items", items);
         body.put("hasCode", "colors".equals(type));
         return ResponseEntity.ok(body);
+    }
+
+    /**
+     * Полное удаление записи справочника.
+     * Разрешено ТОЛЬКО если запись нигде не используется.
+     */
+    @DeleteMapping("/dictionaries/api/refs/{type}/{id}")
+    public ResponseEntity<?> deleteRef(@PathVariable String type, @PathVariable Long id) {
+        if (!TYPES.contains(type)) {
+            return badRequest("Неизвестный справочник");
+        }
+
+        try {
+            switch (type) {
+                case "brands" -> {
+                    if (frameModelRepository.existsByBrandId(id)) {
+                        return badRequest("Нельзя удалить: у этого бренда есть модели.");
+                    }
+                    brandRepository.deleteById(id);
+                }
+                case "colors" -> {
+                    if (variantColorRepository.existsByColorId(id)) {
+                        return badRequest("Нельзя удалить: этот цвет используется в вариантах.");
+                    }
+                    colorRepository.deleteById(id);
+                }
+                case "color-finishes" -> {
+                    if (variantColorRepository.existsByFinishId(id)) {
+                        return badRequest("Нельзя удалить: этот тип цвета используется в вариантах.");
+                    }
+                    colorFinishRepository.deleteById(id);
+                }
+                case "materials" -> {
+                    if (frameModelRepository.existsByMaterialId(id)) {
+                        return badRequest("Нельзя удалить: этот материал используется в моделях.");
+                    }
+                    materialRepository.deleteById(id);
+                }
+                case "shapes" -> {
+                    if (frameModelRepository.existsByShapeId(id)) {
+                        return badRequest("Нельзя удалить: эта форма используется в моделях.");
+                    }
+                    shapeRepository.deleteById(id);
+                }
+                case "genders" -> {
+                    if (frameModelRepository.existsByGenderId(id)) {
+                        return badRequest("Нельзя удалить: этот пол используется в моделях.");
+                    }
+                    genderRepository.deleteById(id);
+                }
+                case "accessory-types" -> {
+                    if (variantRepository.existsByAccessoryTypeId(id)) {
+                        return badRequest("Нельзя удалить: этот тип используется в аксессуарах.");
+                    }
+                    accessoryTypeRepository.deleteById(id);
+                }
+                case "accessory-materials" -> {
+                    if (variantRepository.existsByAccessoryMaterialId(id)) {
+                        return badRequest("Нельзя удалить: этот материал используется в аксессуарах.");
+                    }
+                    accessoryMaterialRepository.deleteById(id);
+                }
+                case "stores" -> {
+                    if (operationRepository.existsByStoreId(id)) {
+                        return badRequest("Нельзя удалить: этот магазин указан в историях операций.");
+                    }
+                    // Предполагается, что у тебя есть StoreRepository, добавь его в конструктор, если нет
+                    // storeRepository.deleteById(id);
+                    return badRequest("Удаление магазинов пока не реализовано в API (добавьте StoreRepository).");
+                }
+                default -> {
+                    return badRequest("Удаление для этого типа справочника не настроено.");
+                }
+            }
+            return ResponseEntity.ok(Map.of("ok", true, "message", "Запись полностью удалена"));
+        } catch (Exception e) {
+            log.error("Ошибка при удалении справочника {}: {}", type, e.getMessage());
+            return ResponseEntity.internalServerError().body(Map.of("ok", false, "message", "Ошибка сервера при удалении"));
+        }
     }
 
     /** Добавление записи. Дубль названия — понятная ошибка, а не 500. */
@@ -130,6 +201,7 @@ public class DictionaryApiController {
         return setArchived(type, id, true);
     }
 
+
     /** Возврат из архива. */
     @PostMapping("/dictionaries/api/refs/{type}/{id}/restore")
     public ResponseEntity<?> restore(@PathVariable String type, @PathVariable Long id) {
@@ -159,6 +231,18 @@ public class DictionaryApiController {
                             .orElseThrow(() -> new IllegalArgumentException("Запись не найдена"));
                     entity.setArchived(archived);
                     return toRow(materialRepository.save(entity));
+                }
+                case "accessory-types" -> {
+                    AccessoryType entity = accessoryTypeRepository.findById(id)
+                            .orElseThrow(() -> new IllegalArgumentException("Запись не найдена"));
+                    entity.setArchived(archived);
+                    return toRow(accessoryTypeRepository.save(entity));
+                }
+                case "accessory-materials" -> {
+                    AccessoryMaterial entity = accessoryMaterialRepository.findById(id)
+                            .orElseThrow(() -> new IllegalArgumentException("Запись не найдена"));
+                    entity.setArchived(archived);
+                    return toRow(accessoryMaterialRepository.save(entity));
                 }
                 case "shapes" -> {
                     Shape entity = shapeRepository.findById(id)
@@ -199,6 +283,18 @@ public class DictionaryApiController {
                 entity.setName(name);
                 return materialRepository.save(entity);
             }
+            case "accessory-types" -> {
+                AccessoryType entity = id == null ? new AccessoryType() : accessoryTypeRepository.findById(id)
+                        .orElseThrow(() -> new IllegalArgumentException("Запись не найдена"));
+                entity.setName(name);
+                return accessoryTypeRepository.save(entity);
+            }
+            case "accessory-materials" -> {
+                AccessoryMaterial entity = id == null ? new AccessoryMaterial() : accessoryMaterialRepository.findById(id)
+                        .orElseThrow(() -> new IllegalArgumentException("Запись не найдена"));
+                entity.setName(name);
+                return accessoryMaterialRepository.save(entity);
+            }
             case "shapes" -> {
                 Shape entity = id == null ? new Shape() : shapeRepository.findById(id)
                         .orElseThrow(() -> new IllegalArgumentException("Запись не найдена"));
@@ -221,6 +317,8 @@ public class DictionaryApiController {
             case "colors" -> colorRepository.findAll();
             case "materials" -> materialRepository.findAll();
             case "shapes" -> shapeRepository.findAll();
+            case "accessory-types" -> accessoryTypeRepository.findAll();
+            case "accessory-materials" -> accessoryMaterialRepository.findAll();
             default -> genderRepository.findAll();
         };
         List<Object> filtered = new ArrayList<>();
@@ -265,6 +363,8 @@ public class DictionaryApiController {
         if (entity instanceof Color c) return c.getId();
         if (entity instanceof Material m) return m.getId();
         if (entity instanceof Shape s) return s.getId();
+        if (entity instanceof AccessoryType t) return t.getId();
+        if (entity instanceof AccessoryMaterial am) return am.getId();
         return ((Gender) entity).getId();
     }
 
@@ -273,11 +373,9 @@ public class DictionaryApiController {
         if (entity instanceof Color c) return c.getName();
         if (entity instanceof Material m) return m.getName();
         if (entity instanceof Shape s) return s.getName();
+        if (entity instanceof AccessoryType t) return t.getName();
+        if (entity instanceof AccessoryMaterial am) return am.getName();
         return ((Gender) entity).getName();
-    }
-
-    private String codeOf(Object entity) {
-        return entity instanceof Color c ? c.getCode() : "";
     }
 
     private boolean isArchived(Object entity) {
@@ -285,8 +383,15 @@ public class DictionaryApiController {
         if (entity instanceof Color c) return c.isArchived();
         if (entity instanceof Material m) return m.isArchived();
         if (entity instanceof Shape s) return s.isArchived();
+        if (entity instanceof AccessoryType t) return t.isArchived();
+        if (entity instanceof AccessoryMaterial am) return am.isArchived();
         return ((Gender) entity).isArchived();
     }
+
+    private String codeOf(Object entity) {
+        return entity instanceof Color c ? c.getCode() : "";
+    }
+
 
     private ResponseEntity<?> respond(Supplier<Map<String, Object>> action) {
         try {

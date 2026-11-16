@@ -34,4 +34,7 @@ public class ReceiveForm {
     private List<String> sizeTemple = new ArrayList<>();
     private List<String> noSize = new ArrayList<>();
     private List<String> lineQty = new ArrayList<>();
+    private boolean accessory;          // чекбокс «🎁 Аксессуар»
+    private String accessoryTypeId;     // тип аксессуара (обязателен при accessory=true)
+    private String accessoryMaterialId; // материал аксессуара (опционален)
 }

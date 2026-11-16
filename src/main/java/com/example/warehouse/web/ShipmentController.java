@@ -240,10 +240,22 @@ public class ShipmentController {
         for (Movement m : movementRepository.findByOperationId(id)) {
             Variant v = m.getVariant();
             Location l = m.getLocation();
+
+            String brandName, modelCode, sizeLabel;
+            if (v.isAccessory()) {
+                brandName = v.getBrand() != null ? v.getBrand().getName() : "—";
+                modelCode = v.getAccessoryType() != null ? v.getAccessoryType().getName() : "Аксессуар";
+                sizeLabel = "—";
+            } else {
+                brandName = v.getFrameModel().getBrand().getName();
+                modelCode = v.getFrameModel().getCode();
+                sizeLabel = ScanService.sizeLabel(v);
+            }
+
             rows.add(new ShipmentRowDto(
                     v.getId(), v.getBarcode(),
-                    v.getFrameModel().getBrand().getName(), v.getFrameModel().getCode(),
-                    v.getColorsLabel(), ScanService.sizeLabel(v),
+                    brandName, modelCode,
+                    v.getColorsLabel(), sizeLabel,
                     l.getId(), l.getCode(), -m.getDelta()));
             totalUnits += -m.getDelta();
         }
