@@ -7,11 +7,15 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
 public interface VariantRepository extends JpaRepository<Variant, Long> {
     Optional<Variant> findByBarcode(String barcode);
+
+    @Query("SELECT fm.cost FROM Variant v JOIN v.frameModel fm WHERE v.id = :id AND v.accessory = false")
+    BigDecimal findCurrentUnitCost(@Param("id") Long id);
     Optional<Variant> findByFrameModelAndColorsKeyAndSizeLensAndSizeBridgeAndSizeTemple(
             FrameModel model, String colorsKey, int sizeLens, int sizeBridge, int sizeTemple);
     // Было: findByModel_IdAndArchivedFalse

@@ -265,7 +265,11 @@ public class StockController {
             }
 
             List<ColorSelection> colorSelections = body != null && body.colors() != null && !body.colors().isEmpty()
-                    ? body.colors() : requestColorSelections(existingColorId, newColorName, newColorCode, finishId, colorIds);
+                    ? body.colors() : requestColorSelections(
+                            body != null && body.existingColorId() != null ? body.existingColorId() : existingColorId,
+                            body != null && body.newColorName() != null ? body.newColorName() : newColorName,
+                            body != null && body.newColorCode() != null ? body.newColorCode() : newColorCode,
+                            finishId, colorIds);
             List<VariantService.ColorChoice> choices = resolveColorChoices(colorSelections);
 
             // === ВЕТКА АКСЕССУАРОВ ===

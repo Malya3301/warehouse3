@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -223,17 +224,24 @@ public class StockService {
         reverseOp = operationRepository.save(reverseOp);
 
         for (Movement m : movements) {
-            createMovementAndApplyStock(reverseOp, m.getVariant(), m.getLocation(), -m.getDelta());
+            createMovementAndApplyStock(reverseOp, m.getVariant(), m.getLocation(), -m.getDelta(), m.getUnitCost());
         }
         return reverseOp;
     }
 
     private void createMovementAndApplyStock(Operation operation, Variant variant, Location location, int delta) {
+        BigDecimal unitCost = variantRepository.findCurrentUnitCost(variant.getId());
+        createMovementAndApplyStock(operation, variant, location, delta, unitCost);
+    }
+
+    private void createMovementAndApplyStock(Operation operation, Variant variant, Location location, int delta,
+                                             BigDecimal unitCost) {
         Movement movement = new Movement();
         movement.setOperation(operation);
         movement.setVariant(variant);
         movement.setLocation(location);
         movement.setDelta(delta);
+        movement.setUnitCost(unitCost);
         movementRepository.save(movement);
 
         if (delta > 0) {

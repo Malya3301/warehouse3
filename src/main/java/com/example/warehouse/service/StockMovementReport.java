@@ -25,7 +25,7 @@ public class StockMovementReport {
 
     private static final String REPORT_SQL = """
             WITH period_movements AS (
-                SELECT m.id, m.variant_id, m.delta, m.location_id, o.id AS operation_id,
+                SELECT m.id, m.variant_id, m.delta, m.location_id, m.unit_cost, o.id AS operation_id,
                        o.created_at, o.type, o.user_id, o.store_id, o.recipient, o.comment,
                        o.reason, o.reverses_id,
                        COALESCE(original.type, o.type) AS original_type,
@@ -39,13 +39,18 @@ public class StockMovementReport {
                 WHERE operation_delta <> 0
                    OR original_type NOT IN ('MOVE', 'TRANSFER', 'SWAP', 'SUITCASE_OUT', 'SUITCASE_BACK')
             ), balances AS (
-                SELECT m.variant_id, SUM(m.delta) AS opening, 0::bigint AS incoming, 0::bigint AS outgoing
+                SELECT m.variant_id, SUM(m.delta) AS opening, 0::bigint AS incoming, 0::bigint AS outgoing,
+                       0::numeric AS incoming_value, 0::numeric AS outgoing_value,
+                       FALSE AS missing_incoming_cost, FALSE AS missing_outgoing_cost
                 FROM movements m JOIN operations o ON o.id = m.operation_id
                 WHERE o.created_at < :start
                 GROUP BY m.variant_id HAVING SUM(m.delta) <> 0
                 UNION ALL
                 SELECT variant_id, 0, COALESCE(SUM(delta) FILTER (WHERE delta > 0), 0),
-                       COALESCE(-SUM(delta) FILTER (WHERE delta < 0), 0)
+                       COALESCE(-SUM(delta) FILTER (WHERE delta < 0), 0),
+                       COALESCE(SUM(delta * unit_cost) FILTER (WHERE delta > 0), 0),
+                       COALESCE(-SUM(delta * unit_cost) FILTER (WHERE delta < 0), 0),
+                       BOOL_OR(delta > 0 AND unit_cost IS NULL), BOOL_OR(delta < 0 AND unit_cost IS NULL)
                 FROM external_movements
                 GROUP BY variant_id
             ), report_rows AS (
@@ -56,7 +61,8 @@ public class StockMovementReport {
                        COALESCE(NULLIF(m.recipient, ''), s.name) AS recipient,
                        CONCAT_WS(' · ', NULLIF(m.comment, ''), NULLIF(m.reason, '')) AS notes,
                        m.reverses_id, NULL::numeric AS opening, NULL::numeric AS incoming,
-                       NULL::numeric AS outgoing
+                       NULL::numeric AS outgoing, m.unit_cost, NULL::numeric AS incoming_value,
+                       NULL::numeric AS outgoing_value
                 FROM external_movements m
                 JOIN locations l ON l.id = m.location_id
                 JOIN warehouses w ON w.id = l.warehouse_id
@@ -64,12 +70,14 @@ public class StockMovementReport {
                 LEFT JOIN stores s ON s.id = m.store_id
                 UNION ALL
                 SELECT 2, variant_id, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-                       SUM(opening), SUM(incoming), SUM(outgoing)
+                       SUM(opening), SUM(incoming), SUM(outgoing), NULL,
+                       CASE WHEN NOT BOOL_OR(missing_incoming_cost) THEN SUM(incoming_value) END,
+                       CASE WHEN NOT BOOL_OR(missing_outgoing_cost) THEN SUM(outgoing_value) END
                 FROM balances
                 GROUP BY variant_id
             )
             SELECT r.*, v.barcode, b.name AS brand, COALESCE(fm.code, at.name) AS model,
-                   COALESCE(mat.name, am.name) AS material, fm.cost,
+                   COALESCE(mat.name, am.name) AS material, fm.cost AS current_cost,
                    CASE WHEN NOT v.is_accessory AND (v.size_lens <> 0 OR v.size_bridge <> 0 OR v.size_temple <> 0)
                        THEN CONCAT_WS('-', v.size_lens, v.size_bridge, v.size_temple) END AS size,
                    COALESCE((SELECT STRING_AGG(c.name || CASE
@@ -149,20 +157,22 @@ public class StockMovementReport {
         String colors = row.getString("colors");
         String size = row.getString("size");
         String barcode = row.getString("barcode");
-        BigDecimal cost = row.getBigDecimal("cost");
         int sheet = row.getInt("sheet");
         if (sheet == 2) {
+            BigDecimal cost = row.getBigDecimal("current_cost");
             BigDecimal opening = row.getBigDecimal("opening");
             BigDecimal incoming = row.getBigDecimal("incoming");
             BigDecimal outgoing = row.getBigDecimal("outgoing");
             BigDecimal closing = opening.add(incoming).subtract(outgoing);
             return new Object[]{brand, model, material, colors, size, barcode, opening, incoming, outgoing,
-                    closing, cost, amount(cost, closing)};
+                    closing, cost, amount(cost, closing), row.getBigDecimal("incoming_value"),
+                    row.getBigDecimal("outgoing_value")};
         }
 
         LocalDateTime time = row.getObject("created_at", OffsetDateTime.class)
                 .atZoneSameInstant(REPORT_ZONE).toLocalDateTime();
         long quantity = row.getLong("quantity");
+        BigDecimal cost = row.getBigDecimal("unit_cost");
         String operation = operationLabel(row.getString("type"), (Long) row.getObject("reverses_id"));
         return new Object[]{time, row.getLong("operation_id"), operation, brand, model, material, colors, size, barcode,
                 row.getString("warehouse"), row.getString("location"), quantity, cost,

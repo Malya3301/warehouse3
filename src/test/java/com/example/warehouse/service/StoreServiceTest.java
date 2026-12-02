@@ -84,17 +84,13 @@ class StoreServiceTest {
     }
 
     @Test
-    void cannotRestoreIfActiveDuplicateExists() {
+    void archivedStoreKeepsItsNameReserved() {
         String name = "Дублируемый " + UUID.randomUUID().toString().substring(0, 6);
         Store first = storeService.create(name, null, null, null);
         storeService.archive(first.getId());
 
-        // Заводим новый активный с тем же именем (в архиве имя освободилось)
-        storeService.create(name, "Новый адрес", null, null);
-
-        // Попытка вернуть старый должна отбиться
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
-                storeService.restore(first.getId()));
+                storeService.create(name, "Новый адрес", null, null));
         assertTrue(ex.getMessage().contains("уже есть"));
     }
 }

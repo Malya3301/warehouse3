@@ -90,11 +90,11 @@ class StockOverviewServiceTest {
                 "итог вкладки «Склад» должен совпадать с totals() без фильтров");
 
         // Вкладка «Склад» не должна содержать чемоданы, «Чемоданы» — складские полки.
-        service.byCells(new StockOverviewService.Filters(null, null, null, null, null, null, "stock"), 0, 200)
+        service.byCells(NO_FILTERS, 0, 200)
                 .content().forEach(r -> assertNotEquals("SUITCASE", r.locationType(),
                         "чемоданы не должны попадать на вкладку «Склад»"));
 
-        service.byCells(new StockOverviewService.Filters(null, null, null, null, null, null, "suitcases"), 0, 200)
+        service.byCells(new StockOverviewService.Filters(null, null, null, null, null, null, "suitcases", null), 0, 200)
                 .content().forEach(r -> assertEquals("SUITCASE", r.locationType(),
                         "на вкладке «Чемоданы» могут быть только чемоданы"));
     }
@@ -110,25 +110,25 @@ class StockOverviewServiceTest {
 
         // Поиск по модели из найденной строки должен вернуть хотя бы эту строку
         PageResult<StockRow> byModelText = service.byCells(
-                new StockOverviewService.Filters(null, null, null, null, null, sample.modelCode(), "stock"), 0, 200);
+                new StockOverviewService.Filters(null, null, null, null, null, sample.modelCode(), "stock", null), 0, 200);
         assertTrue(byModelText.content().stream().anyMatch(r -> r.variantId().equals(sample.variantId())),
                 "поиск по коду модели должен находить строку");
 
         // Фильтр по бренду возвращает только этот бренд
         PageResult<StockRow> byBrand = service.byCells(
-                new StockOverviewService.Filters(null, null, sample.brandId(), null, null, null, "stock"), 0, 200);
+                new StockOverviewService.Filters(null, null, sample.brandId(), null, null, null, "stock", null), 0, 200);
         byBrand.content().forEach(r -> assertEquals(sample.brandId(), r.brandId()));
 
         // Фильтр по цвету возвращает только этот цвет
         if (sample.colorId() != null) {
             PageResult<StockRow> byColor = service.byCells(
-                    new StockOverviewService.Filters(null, null, null, null, sample.colorId(), null, "stock"), 0, 200);
+                    new StockOverviewService.Filters(null, null, null, null, sample.colorId(), null, "stock", null), 0, 200);
             byColor.content().forEach(r -> assertEquals(sample.colorId(), r.colorId()));
         }
 
         // Несуществующий поиск даёт пустой результат, а не ошибку
         PageResult<StockRow> nothing = service.byCells(
-                new StockOverviewService.Filters(null, null, null, null, null, "ЭТОГО-ТОЧНО-НЕТ-12345", "stock"), 0, 50);
+                new StockOverviewService.Filters(null, null, null, null, null, "ЭТОГО-ТОЧНО-НЕТ-12345", "stock", null), 0, 50);
         assertTrue(nothing.content().isEmpty());
         assertEquals(0, nothing.totalElements());
     }
@@ -156,18 +156,19 @@ class StockOverviewServiceTest {
     }
 
     @Test
-    void stockSummaryFormatMatchesAgentsDoc() {
+    void stockSummaryDistinguishesLocationAndMainStock() {
         StockRow row = new StockRow("Склад 1", 1L, "A-1-1", "A", 1, 1, "SHELF",
-                1L, "aaa", 1L, "020", 1L, "Чёрный", "C1",
-                1L, "1000001", "52-18-145", 10, 4);
+                1L, "aaa", 1L, "020", null, null, 1L, "Чёрный", "C1",
+                1L, "1000001", "52-18-145", 10, 4, 18, false);
 
-        assertEquals("На складе: 10 · Нужно по заказам: 4 · Свободно: 6", row.stockSummary());
+        assertEquals("В этой локации: 10 · На осн. складе: 18 · Нужно: 4", row.stockSummary());
+        assertEquals(6, row.freeQty());
         assertFalse(row.deficit());
 
         StockRow deficit = new StockRow("Склад 1", 1L, "A-1-1", "A", 1, 1, "SHELF",
-                1L, "aaa", 1L, "020", 1L, "Чёрный", "C1",
-                1L, "1000001", "52-18-145", 2, 5);
-        assertEquals("На складе: 2 · Нужно по заказам: 5 · Свободно: -3", deficit.stockSummary());
+                1L, "aaa", 1L, "020", null, null, 1L, "Чёрный", "C1",
+                1L, "1000001", "52-18-145", 2, 5, 2, false);
+        assertEquals(-3, deficit.freeQty());
         assertTrue(deficit.deficit());
     }
 }

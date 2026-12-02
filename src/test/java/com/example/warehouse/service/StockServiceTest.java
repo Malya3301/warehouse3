@@ -2,15 +2,23 @@ package com.example.warehouse.service;
 
 import com.example.warehouse.catalog.*;
 import com.example.warehouse.catalog.repository.*;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
+import java.util.zip.ZipInputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -51,6 +59,12 @@ class StockServiceTest {
     @Autowired
     private AppUserRepository appUserRepository;
 
+    @Autowired
+    private StockMovementReport stockMovementReport;
+
+    @Autowired
+    private EntityManager entityManager;
+
     private AppUser testUser;
     private Warehouse testWarehouse;
     private Location cell1;
@@ -58,6 +72,41 @@ class StockServiceTest {
     private Variant variantModelA;
     private Variant variantModelA2;
     private Variant variantModelB;
+
+    @Test
+    void priceChangesDoNotRewriteMovementsReversalsOrExcel() throws IOException {
+        Long modelId = variantModelA.getFrameModel().getId();
+        Operation withoutCost = stockService.receiveStock(variantModelA, cell1, 1, testUser, "Без цены");
+        frameModelRepository.findById(modelId).orElseThrow().setCost(new BigDecimal("1250.50"));
+        Operation receipt = stockService.receiveStock(variantModelA, cell1, 4, testUser, "По первой цене");
+        frameModelRepository.findById(modelId).orElseThrow().setCost(new BigDecimal("1500.00"));
+        Operation shipment = stockService.shipStock(List.of(new StockService.ShipmentLine(variantModelA, cell1, 2)),
+                testUser, null, null);
+        frameModelRepository.findById(modelId).orElseThrow().setCost(new BigDecimal("2000.00"));
+        Operation reversal = stockService.reverseOperation(shipment.getId(), testUser, null);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertEquals(new BigDecimal("2000.00"), frameModelRepository.findById(modelId).orElseThrow().getCost());
+        assertNull(movementRepository.findByOperationId(withoutCost.getId()).get(0).getUnitCost());
+        assertEquals(new BigDecimal("1250.50"), movementRepository.findByOperationId(receipt.getId()).get(0).getUnitCost());
+        assertEquals(new BigDecimal("1500.00"), movementRepository.findByOperationId(shipment.getId()).get(0).getUnitCost());
+        assertEquals(new BigDecimal("1500.00"), movementRepository.findByOperationId(reversal.getId()).get(0).getUnitCost());
+
+        LocalDate day = LocalDate.now(ZoneId.of("Europe/Moscow"));
+        byte[] report = stockMovementReport.create(new StockMovementReport.Period(day, day));
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(report))) {
+            for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                if (entry.getName().equals("xl/worksheets/sheet2.xml")) {
+                    String xml = new String(zip.readAllBytes(), StandardCharsets.UTF_8);
+                    assertTrue(xml.contains("<c r=\"M3\"><v>1500.00</v></c>"));
+                    assertTrue(xml.contains("<c r=\"N3\"><v>3000.00</v></c>"));
+                    return;
+                }
+            }
+        }
+        fail("В файле отсутствует лист «Расход»");
+    }
 
     @BeforeEach
     void setUp() {

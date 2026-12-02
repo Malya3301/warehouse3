@@ -5,6 +5,8 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
+
 @Entity
 @Table(name = "movements")
 @Getter @Setter @NoArgsConstructor
@@ -26,4 +28,7 @@ public class Movement {
 
     @Column(nullable = false)
     private int delta;
+
+    @Column(name = "unit_cost", precision = 12, scale = 2, updatable = false)
+    private BigDecimal unitCost;
 }
