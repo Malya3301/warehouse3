@@ -103,6 +103,30 @@
         </div>
     </div>
 
+    <details th:if="${canEditCatalog}" id="movement-report" class="card shadow-sm p-3 mb-3"
+             th:open="${reportError != null}">
+        <summary class="fw-semibold">Движения за период · Excel</summary>
+        <p id="movement-report-hint" class="form-text mb-2">
+            В отчёт входят все склады, витрина и чемоданы. Если оставить конечную дату пустой, отчёт будет по сегодня.
+        </p>
+        <div th:if="${reportError != null}" th:text="${reportError}" class="alert alert-danger mt-2" role="alert"></div>
+        <form method="get" th:action="@{/reports/stock-movements.xlsx}"
+              class="row g-2 align-items-end" aria-describedby="movement-report-hint">
+            <div class="col-12 col-sm-auto">
+                <label for="movement-report-from" class="form-label mb-1">Дата с</label>
+                <input id="movement-report-from" class="form-control" type="date" name="from"
+                       th:value="${reportFrom}" required>
+            </div>
+            <div class="col-12 col-sm-auto">
+                <label for="movement-report-to" class="form-label mb-1">Дата по</label>
+                <input id="movement-report-to" class="form-control" type="date" name="to" th:value="${reportTo}">
+            </div>
+            <div class="col-12 col-sm-auto">
+                <button class="btn btn-outline-primary" type="submit">Скачать Excel</button>
+            </div>
+        </form>
+    </details>
+
     <!-- Вкладки: склад / чемоданы / витрина -->
     <ul class="nav nav-tabs mb-3">
         <li class="nav-item">
