@@ -4,92 +4,18 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Обзор склада</title>
-    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+    <th:block th:replace="~{fragments/layout :: styles}"></th:block>
     <style>
-        /* ===== Общая тема ===== */
-        :root {
-            --brand: #5E2366; --brand-dark: #471A4E; --brand-soft: #F3EAF5; --brand-line: #D9C7DD;
-            --ink: #241B27; --muted: #6C6270; --page: #F5F3F6;
-            --bs-primary: #5E2366; --bs-primary-rgb: 94, 35, 102;
-            --bs-link-color: #5E2366; --bs-link-hover-color: #471A4E;
-            --bs-body-color: #241B27; --bs-border-radius: .25rem;
-        }
-        body { background: var(--page) !important; color: var(--ink); font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
-        h1 { font-size: 1.6rem; font-weight: 600; color: var(--brand); }
-        .text-muted { color: var(--muted) !important; }
-
-        .navbar { background: var(--brand) !important; }
-        .navbar .nav-link, .navbar .navbar-brand { color: #fff !important; }
-        .navbar .nav-link:hover { color: #E9D8EC !important; }
-
-        .btn { border-radius: .25rem; font-weight: 500; }
-        .btn-primary { background: var(--brand); border-color: var(--brand); color: #fff; }
-        .btn-primary:hover, .btn-primary:focus, .btn-primary:active { background: var(--brand-dark) !important; border-color: var(--brand-dark) !important; color: #fff; }
-        .btn-outline-primary { color: var(--brand); border-color: var(--brand); }
-        .btn-outline-primary:hover, .btn-outline-primary:focus { background: var(--brand); border-color: var(--brand); color: #fff; }
-        .btn-outline-secondary { color: #4B4150; border-color: #B9AEBD; }
-        .btn-outline-secondary:hover { background: var(--brand-soft); color: var(--brand); border-color: var(--brand); }
-        .btn:focus-visible, .form-control:focus, .form-select:focus, .page-link:focus {
-            box-shadow: 0 0 0 .2rem rgba(94, 35, 102, .25); border-color: var(--brand); outline: 0;
-        }
-        .form-control, .form-select { border-color: #C9BECD; border-radius: .25rem; }
-        .form-label { font-weight: 600; color: var(--ink); }
-
-        .card { border: 1px solid #E3DAE6; border-radius: .3rem; background: #fff; }
-        .card.shadow-sm { box-shadow: 0 1px 2px rgba(36, 27, 39, .06) !important; }
-        .alert { border-radius: .25rem; }
-        .alert-info { background: var(--brand-soft); border: 1px solid var(--brand-line); border-left: 4px solid var(--brand); color: var(--ink); }
-        .breadcrumb a { color: var(--brand); text-decoration: none; }
-        .breadcrumb a:hover { text-decoration: underline; }
-
-        /* ===== Вкладки ===== */
-        .nav-tabs { border-bottom: 1px solid var(--brand-line); }
-        .nav-tabs .nav-link { font-weight: 500; color: var(--muted); border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: .6rem 1rem; }
-        .nav-tabs .nav-link:hover { color: var(--brand); border-bottom-color: var(--brand-line); background: transparent; }
-        .nav-tabs .nav-link.active { color: var(--brand); font-weight: 600; background: transparent; border-bottom-color: var(--brand); }
-
-        /* Бейджи-счётчики и код ячейки */
-        .badge.bg-secondary { background: var(--brand-soft) !important; color: var(--brand) !important; border: 1px solid var(--brand-line); font-weight: 600; }
-        a.badge.bg-secondary:hover { background: var(--brand) !important; color: #fff !important; border-color: var(--brand); }
-        .badge.bg-light.border { background: #fff !important; border-color: #D9D0DD !important; color: var(--ink) !important; font-weight: 500; }
-        .badge.bg-warning { background: #FFE9A8 !important; color: #5C4300 !important; }
-        .badge.bg-danger, .badge-deficit { background: #A52A3A !important; }
-
-        /* Фильтры */
-        .filters-card { background: #fff; border-top: 3px solid var(--brand); }
-        .filters-card .form-label { font-size: .8rem; color: var(--muted); font-weight: 600; }
-
-        /* Итоги */
-        .totals-card { border-left: 4px solid var(--brand); }
+        .filters-card { border-top: 3px solid var(--brand); }
+        .totals-card { border-inline-start: 4px solid var(--brand); }
         .totals-card .fs-4 { color: var(--brand); }
-
-        /* ===== Таблицы ===== */
-        .table { --bs-table-hover-bg: var(--brand-soft); --bs-table-hover-color: var(--ink); }
-        .table thead.table-light, .table > thead > tr > th {
-            background: var(--brand-soft) !important; color: var(--brand); font-weight: 600; font-size: .85rem;
-            border-bottom: 2px solid var(--brand-line);
-        }
-        .table > tbody > tr > td { border-color: #EEE8F0; }
-        .row-link { cursor: pointer; }
-        .row-link:hover { background-color: var(--brand-soft); }
-        .row-link:hover > td { box-shadow: none; }
-
-        /* Пагинация */
-        .pagination { --bs-pagination-color: var(--brand); --bs-pagination-hover-color: var(--brand-dark); --bs-pagination-hover-bg: var(--brand-soft);
-            --bs-pagination-active-bg: var(--brand); --bs-pagination-active-border-color: var(--brand); --bs-pagination-border-color: #D9D0DD;
-            --bs-pagination-focus-color: var(--brand-dark); --bs-pagination-focus-bg: var(--brand-soft); --bs-pagination-disabled-color: #9A8F9E; }
-
-        @media (max-width: 768px) {
-            .table-responsive { font-size: .9rem; }
-            h1 { font-size: 1.35rem; }
-        }
     </style>
 
 </head>
-<body class="bg-light">
+<body>
 <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
 
-<div class="container-fluid py-4">
+<div class="app-page app-page--wide">
 <div th:replace="~{fragments/layout :: messages}"></div>
 <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">

@@ -4,23 +4,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title th:text="${kiosk} ? 'Сканер (первый этаж)' : 'Сканер'">Сканер</title>
-    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+    <th:block th:replace="~{fragments/layout :: styles}"></th:block>
     <style>
-        html, body { height: 100%; }
-        body { background: #f1f3f5; }
-
-        .scan-field { font-size: 2rem; height: auto; padding: 0.6rem 0.9rem; font-family: monospace; }
+        .scan-field { font-size: clamp(1.35rem, 3vw, 2rem); padding: .6rem .9rem; font-family: monospace; }
         .scan-help { font-size: 1rem; }
 
         /* Карточка результата: название главное, остальное — пояснения */
-        .result-card { border-left: 10px solid #0d6efd; }
-        .result-title { font-size: 2.6rem; font-weight: 800; line-height: 1.1; }
-        .result-sub { font-size: 1.3rem; color: #495057; }
-        .place-row { font-size: 1.5rem; }
-        .place-code { font-size: 2rem; font-weight: 800; font-family: monospace; }
-        .place-qty { font-size: 1.5rem; font-weight: 700; white-space: nowrap; }
-        .notfound { border-left-color: #dc3545; }
-        .notfound .result-title { color: #dc3545; }
+        .result-card { border-inline-start: 4px solid var(--brand); }
+        .result-title { font-size: clamp(1.4rem, 3vw, 2.25rem); font-weight: 750; line-height: 1.2; overflow-wrap: anywhere; }
+        .result-sub { font-size: 1.125rem; color: var(--muted); }
+        .place-row { font-size: 1.125rem; }
+        .place-code { font-size: 1.25rem; font-weight: 700; overflow-wrap: anywhere; }
+        .place-qty { font-size: 1.125rem; font-weight: 700; white-space: nowrap; }
+        .notfound { border-inline-start-color: var(--danger-ink); }
+        .notfound .result-title { color: var(--danger-ink); }
 
         /* Режим первого этажа: только поле и результат, крупно, на весь экран */
         body.kiosk { background: #000; color: #fff; }
@@ -49,7 +46,7 @@
     <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
 </th:block>
 
-<div th:class="${kiosk} ? 'kiosk-main' : 'container py-4'">
+<div th:class="${kiosk} ? 'kiosk-main' : 'app-page app-page--compact'">
     <div th:unless="${kiosk}">
         <div th:replace="~{fragments/layout :: messages}"></div>
         <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>

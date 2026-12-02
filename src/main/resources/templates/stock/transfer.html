@@ -6,29 +6,29 @@
     <meta name="_csrf" th:content="${_csrf.token}"/>
     <meta name="_csrf_header" th:content="${_csrf.headerName}"/>
     <title>Перемещение товара</title>
-    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+    <th:block th:replace="~{fragments/layout :: styles}"></th:block>
     <style>
         .transfer-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
         @media(max-width: 991.98px) { .transfer-grid { grid-template-columns: 1fr; } }
-        .cell-card { border-top: 4px solid #0d6efd; }
-        .cell-card.target { border-top-color: #198754; }
+        .cell-card { border-top: 3px solid var(--brand); }
+        .cell-card.target { border-top-color: var(--brand-line); }
         .swap-warning { background: #fff3cd; border: 1px solid #ffecb5; color: #664d03; padding: 1rem; border-radius: 0.5rem; }
-        .selected-cell-badge { background: #e7f1ff; border: 1px solid #b6d4fe; color: #084298;
+        .selected-cell-badge { background: var(--brand-soft); border: 1px solid var(--brand-line); color: var(--brand);
             padding: .35rem .6rem; border-radius: .375rem; font-family: monospace; font-weight: 700; }
-        .variant-row-selected { background: #d1e7dd !important; }
+        .variant-row-selected > td { background: var(--brand-soft); }
     </style>
 </head>
-<body class="bg-light">
+<body>
 <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
 
-<div class="container py-4" style="max-width: 1200px;">
+<div class="app-page">
     <div th:replace="~{fragments/layout :: messages}"></div>
     <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
     <div id="transferFeedback" class="alert alert-danger d-none" role="alert"></div>
 
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h1>🔄 Перемещение товара</h1>
-        <a th:href="@{/}" class="btn btn-outline-secondary">← На главную</a>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <h1 class="mb-0">Перемещение товара</h1>
+        <a th:href="@{/}" class="btn btn-outline-secondary text-nowrap">← На главную</a>
     </div>
 
     <form th:action="@{/stock/transfer}" method="post" id="transferForm" th:object="${transferForm}">
@@ -47,10 +47,11 @@
             <!-- ИСХОДНАЯ ЯЧЕЙКА -->
             <div class="card shadow-sm cell-card">
                 <div class="card-body">
-                    <h5 class="card-title text-primary mb-3">1. Откуда (Исходная ячейка)</h5>
+                    <h2 class="card-title mb-3">Откуда</h2>
                     <label class="form-label fw-bold" for="sourceBarcode">Штрихкод исходной ячейки</label>
                     <div class="input-group mb-3">
-                        <input id="sourceBarcode" type="text" inputmode="numeric" autocomplete="off" class="form-control">
+                        <input id="sourceBarcode" type="text" inputmode="numeric" autocomplete="off" class="form-control"
+                               placeholder="Сканируйте или введите код">
                         <button id="sourceBarcodeButton" type="button" class="btn btn-outline-primary">Найти</button>
                     </div>
 
@@ -103,11 +104,12 @@
             <!-- ЦЕЛЕВАЯ ЯЧЕЙКА -->
             <div class="card shadow-sm cell-card target">
                 <div class="card-body">
-                    <h5 class="card-title text-success mb-3">2. Куда (Целевая ячейка)</h5>
+                    <h2 class="card-title mb-3">Куда</h2>
 
                     <label class="form-label fw-bold" for="targetBarcode">Штрихкод целевой ячейки</label>
                     <div class="input-group mb-3">
-                        <input id="targetBarcode" type="text" inputmode="numeric" autocomplete="off" class="form-control">
+                        <input id="targetBarcode" type="text" inputmode="numeric" autocomplete="off" class="form-control"
+                               placeholder="Сканируйте или введите код">
                         <button id="targetBarcodeButton" type="button" class="btn btn-outline-primary">Найти</button>
                     </div>
                     <div class="mb-3">

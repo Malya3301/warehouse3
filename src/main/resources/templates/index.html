@@ -4,68 +4,41 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Складской учёт</title>
-    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+    <th:block th:replace="~{fragments/layout :: styles}"></th:block>
     <style>
-        /* ===== Общая тема ===== */
-        :root {
-            --brand: #5E2366; --brand-dark: #471A4E; --brand-soft: #F3EAF5; --brand-line: #D9C7DD;
-            --ink: #241B27; --muted: #6C6270; --page: #F5F3F6;
-            --bs-primary: #5E2366; --bs-primary-rgb: 94, 35, 102;
-            --bs-link-color: #5E2366; --bs-link-hover-color: #471A4E;
-            --bs-body-color: #241B27; --bs-border-radius: .25rem;
-        }
-        body { background: var(--page) !important; color: var(--ink); font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
-        .navbar { background: var(--brand) !important; }
-        .navbar .nav-link, .navbar .navbar-brand { color: #fff !important; }
-        .navbar .nav-link:hover { color: #E9D8EC !important; }
-        .alert { border-radius: .3rem; }
-        .alert-info { background: var(--brand-soft); border: 1px solid var(--brand-line); border-left: 4px solid var(--brand); color: var(--ink); }
-        .alert-info .alert-link { color: var(--brand); }
-
         /* ===== Главная (mobile-first) ===== */
-        .home { max-width: 960px; margin: 0 auto; padding: 14px 12px 24px; }
-
-        .home h1 {
-            font-size: 1.4rem; font-weight: 600; color: var(--brand);
-            margin: 0 0 16px; padding-bottom: 12px; border-bottom: 1px solid var(--brand-line);
-        }
+        .home h1 { margin-bottom: 1rem; }
         .home h2 { font-size: .95rem; font-weight: 600; color: var(--muted); margin: 16px 0 6px; }
 
         .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
         .tiles--secondary { gap: 8px; }
 
         @media (min-width: 768px) {
-            .home { padding-top: 28px; }
-            .home h1 { font-size: 1.7rem; }
             .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
             .tiles--secondary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
         }
 
-        /* Основные действия: насыщенные плитки цвета бренда */
         .tile {
             display: flex; flex-direction: column; justify-content: center; gap: 3px;
             min-height: 96px; padding: 12px 14px;
-            background: var(--brand); color: #fff;
-            border: 1px solid var(--brand); border-radius: .35rem;
+            background: var(--brand-soft); color: var(--brand);
+            border: 1px solid var(--brand-line); border-radius: var(--radius);
             text-decoration: none;
-            box-shadow: 0 1px 2px rgba(36, 27, 39, .12);
-            transition: background .15s, box-shadow .15s, border-color .15s;
         }
-        .tile:hover, .tile:active { background: var(--brand-dark); border-color: var(--brand-dark); color: #fff; box-shadow: 0 3px 10px rgba(71, 26, 78, .3); }
+        .tile:hover, .tile:active { border-color: var(--brand); color: var(--brand-dark); }
         .tile:focus-visible { outline: 3px solid #C79BD0; outline-offset: 2px; }
 
         .tile__icon { font-size: 1.6rem; line-height: 1.1; margin-bottom: 2px; }
         .tile__title { font-size: 1.0625rem; font-weight: 600; line-height: 1.2; }
-        .tile__hint { font-size: .8125rem; line-height: 1.25; color: #E6D3EA; }
+        .tile__hint { font-size: .8125rem; line-height: 1.25; color: var(--muted); }
 
         /* Второй уровень: белые плитки с тонкой рамкой */
         .tile--secondary {
             min-height: 68px; padding: 9px 12px;
-            background: #fff; color: var(--ink);
-            border: 1px solid #DDD3E0; border-left: 4px solid var(--brand);
-            box-shadow: none;
+            background: var(--surface); color: var(--ink);
+            border-color: var(--surface-line);
         }
-        .tile--secondary:hover, .tile--secondary:active { background: var(--brand-soft); border-color: var(--brand-line); border-left-color: var(--brand); color: var(--ink); box-shadow: 0 1px 4px rgba(94, 35, 102, .15); }
+        .tile--secondary:hover, .tile--secondary:active { background: var(--brand-soft); border-color: var(--brand-line); }
         .tile--secondary:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
         .tile--secondary .tile__icon { font-size: 1.2rem; }
         .tile--secondary .tile__title { font-size: 1rem; color: var(--brand); }
@@ -91,15 +64,15 @@
     </style>
 
 </head>
-<body class="bg-light">
+<body>
 <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
 
-<div class="home">
+<div class="app-page app-page--compact home">
     <h1>🏭 Складской учёт оправ</h1>
 
     <!--
       Приоритет 1: основные действия, самое крупное и всегда первым.
-      Все четыре плитки в одном акцентном семействе (синий), чтобы глаз
+      Все четыре плитки в одном акцентном цвете, чтобы глаз
       сразу находил главное. Показывается только то, что разрешено роли
       (см. SecurityConfig); недоступное скрывается, а не бледнеет.
     -->

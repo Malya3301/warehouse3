@@ -4,25 +4,18 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title th:text="${brand.name} + ' - Модели'">Модели</title>
-    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
-    <style>
-        /* Стиль тот же, что на главной и на странице справочников: без больших рамок. */
-        .dict-page { max-width: 900px; margin: 0 auto; padding: 4px 10px 8px; }
-        .model-card { border: 1px solid #dee2e6; border-radius: 10px; background: #fff; padding: 10px 12px; }
-        .model-name { font-size: 1.05rem; font-weight: 700; }
-        .model-meta { color: #5c636a; font-size: .9375rem; }
-    </style>
+    <th:block th:replace="~{fragments/layout :: styles}"></th:block>
 </head>
-<body class="bg-light">
+<body>
 <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
 
-<div class="dict-page py-3">
+<div class="dict-page">
     <div th:replace="~{fragments/layout :: messages}"></div>
     <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
 
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <div>
-            <h1 class="mb-0" style="font-size: 1.35rem;" th:text="${brand.name}">Бренд</h1>
+            <h1 class="mb-0" th:text="${brand.name}">Бренд</h1>
             <a th:href="@{/dictionaries/brands}" class="text-decoration-none">← Назад к брендам</a>
         </div>
     </div>

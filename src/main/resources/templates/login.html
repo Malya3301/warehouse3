@@ -4,155 +4,45 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Вход в систему</title>
-    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
-    <style>
-        /* ===== Палитра ===== */
-        :root {
-            --brand: #5E2366;
-            --brand-dark: #471A4E;
-            --brand-soft: #F3EAF5;
-            --brand-line: #D9C7DD;
-            --ink: #241B27;
-            --muted: #6C6270;
-            --surface: #FFFFFF;
-            --page: #F5F3F6;
-
-            --bs-primary: #5E2366;
-            --bs-primary-rgb: 94, 35, 102;
-            --bs-link-color: #5E2366;
-            --bs-link-hover-color: #471A4E;
-            --bs-body-color: #241B27;
-            --bs-border-radius: .25rem;
-            --bs-border-radius-lg: .3rem;
-        }
-        body { background: var(--page) !important; color: var(--ink); font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
-        h1 { font-size: 1.6rem; font-weight: 600; color: var(--brand); margin: 0; }
-        .text-muted { color: var(--muted) !important; }
-
-        /* Верхнее меню (если фрагмент использует bg-dark / bg-primary) */
-        .navbar { background: var(--brand) !important; }
-        .navbar .nav-link, .navbar .navbar-brand { color: #fff !important; }
-        .navbar .nav-link:hover { color: #E9D8EC !important; }
-
-        /* ===== Кнопки ===== */
-        .btn { border-radius: .25rem; font-weight: 500; }
-        .btn-primary, .btn-success { background: var(--brand); border-color: var(--brand); color: #fff; }
-        .btn-primary:hover, .btn-success:hover, .btn-primary:focus, .btn-success:focus,
-        .btn-primary:active, .btn-success:active { background: var(--brand-dark) !important; border-color: var(--brand-dark) !important; color: #fff; }
-        .btn-outline-primary { color: var(--brand); border-color: var(--brand); }
-        .btn-outline-primary:hover, .btn-outline-primary:focus { background: var(--brand); border-color: var(--brand); color: #fff; }
-        .btn-outline-secondary { color: #4B4150; border-color: #B9AEBD; }
-        .btn-outline-secondary:hover { background: var(--brand-soft); color: var(--brand); border-color: var(--brand); }
-        .btn-outline-danger { color: #A52A3A; border-color: #D9A3AB; }
-        .btn-outline-danger:hover { background: #A52A3A; border-color: #A52A3A; color: #fff; }
-        .btn:focus-visible, .form-control:focus, .form-select:focus, .form-check-input:focus {
-            box-shadow: 0 0 0 .2rem rgba(94, 35, 102, .25); border-color: var(--brand); outline: 0;
-        }
-        #receiveSubmit { padding: .8rem 1rem; font-size: 1.05rem; letter-spacing: .01em; }
-        #receiveSubmit:disabled { opacity: .7; }
-
-        /* ===== Поля ===== */
-        .form-control, .form-select { border-color: #C9BECD; border-radius: .25rem; }
-        .form-control:disabled, .form-select:disabled { background-color: #EFEBF1; color: #8C8290; }
-        .form-label { color: var(--ink); }
-        .form-check-input:checked { background-color: var(--brand); border-color: var(--brand); }
-        .form-label.fw-bold { font-weight: 600 !important; font-size: .92rem; }
-        .text-warning { color: #8A5A00 !important; }
-
-        /* ===== Карточки и секции ===== */
-        .card { border: 1px solid #E3DAE6; border-radius: .3rem; background: var(--surface); }
-        .card.shadow-sm { box-shadow: 0 1px 2px rgba(36, 27, 39, .06) !important; }
-        .receive-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 1.25rem; margin-bottom: 1.25rem; }
-        .receive-grid > .card { border: 1px solid #E3DAE6; }
-        .form-section { border: 0; border-top: 4px solid var(--brand) !important; padding: 1.25rem; margin: 0; height: 100%; }
-        .form-section h6,
-        .form-section h6[style] {
-            color: var(--brand) !important; font-weight: 600; font-size: 1.05rem;
-            margin: 0 0 1.1rem; padding-bottom: .6rem; border-bottom: 1px solid var(--brand-line);
-        }
-        #newBrandField, #newModelField { background: var(--brand-soft); border-left: 3px solid var(--brand); padding: .75rem; border-radius: 0 .25rem .25rem 0; }
-
-        /* Строки размеров */
-        .receive-size-row.card { background: #FBF9FC !important; border: 1px solid #E3DAE6 !important; }
-        .size-input { width: 82px; }
-        .receive-color-row { flex-wrap: wrap; padding: .5rem; background: #FBF9FC; border: 1px solid #E3DAE6; border-radius: .25rem; }
-        .receive-color-row.border-danger { border-color: #A52A3A !important; }
-        .receive-color-row .quick-color { flex-basis: 100%; }
-        #colorsLabelPreview { color: var(--brand); }
-
-        /* Цветовые образцы */
-        .color-square { display: inline-block; width: 1.2rem; height: 1.2rem; border: 1px solid #A99EAE; border-radius: .2rem; vertical-align: middle; flex: none; }
-        .color-transparent { background-color: #fff; background-image: linear-gradient(45deg,#ccc 25%,transparent 25%),linear-gradient(-45deg,#ccc 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#ccc 75%),linear-gradient(-45deg,transparent 75%,#ccc 75%); background-size: 8px 8px; background-position: 0 0,0 4px,4px -4px,-4px 0; }
-        .color-choice-menu { max-height: 260px; overflow: auto; min-width: 260px; border-color: var(--brand-line); }
-        .dropdown-item:hover, .dropdown-item:focus { background: var(--brand-soft); color: var(--brand); }
-        .dropdown-item.text-primary { color: var(--brand) !important; font-weight: 500; border-top: 1px solid #E3DAE6; margin-top: .25rem; }
-
-        /* Рекомендация и выбранная ячейка */
-        .recommended-badge { background: var(--brand-soft); border: 1px solid var(--brand-line); padding: 10px 14px; border-radius: .25rem; margin-top: 10px; color: var(--ink); }
-        #scannedCellBox.alert-success { background: var(--brand-soft); border: 1px solid var(--brand-line); border-left: 4px solid var(--brand); color: var(--ink); }
-        #cellScanInput { font-family: ui-monospace, Consolas, monospace; letter-spacing: .04em; }
-        #cellScanMessage.text-success { color: #2F6B3A !important; }
-
-        /* Бейджи штрихкода */
-        .badge.bg-primary { background: var(--brand) !important; }
-        .badge.bg-success { background: #2F6B3A !important; }
-
-        /* Уведомления */
-        .alert { border-radius: .25rem; }
-        .alert-warning { background: #FFF6E0; border-color: #F0D88A; color: #5C4300; }
-        .alert-danger { border-left: 4px solid #A52A3A; }
-        .is-invalid { border-color: #A52A3A !important; }
-
-        /* Хлебные крошки */
-        .breadcrumb a { color: var(--brand); text-decoration: none; }
-        .breadcrumb a:hover { text-decoration: underline; }
-
-        @media (max-width: 767.98px) {
-            .receive-grid { grid-template-columns: 1fr; }
-            h1 { font-size: 1.35rem; }
-        }
-    </style>
+    <th:block th:replace="~{fragments/layout :: styles}"></th:block>
 </head>
-<body class="bg-light">
+<body>
 
-<div class="container">
-    <div class="row justify-content-center mt-5">
-        <div class="col-md-4">
-            <div class="card shadow">
-                <div class="card-body p-4">
-                    <h3 class="card-title text-center mb-4">Склад оправ</h3>
+<main class="app-page app-page--login">
+    <div class="card shadow-sm">
+        <div class="card-body p-4">
+            <h1 class="card-title mb-2">Склад оправ</h1>
+            <p class="text-muted mb-4">Войдите в свою учётную запись</p>
 
-                    <!-- Сообщение об ошибке -->
-                    <div th:if="${param.error}" class="alert alert-danger text-center" role="alert">
-                        Неверный логин или пароль.
-                    </div>
-
-                    <!-- Сообщение о выходе -->
-                    <div th:if="${param.logout}" class="alert alert-success text-center" role="alert">
-                        Вы успешно вышли из системы.
-                    </div>
-
-                    <form th:action="@{/login}" method="post">
-                        <!-- CSRF токен. Без него Spring Security отклонит POST-запрос -->
-                        <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
-
-                        <div class="mb-3">
-                            <label for="username" class="form-label">Логин</label>
-                            <input type="text" class="form-control" id="username" name="username" required autofocus>
-                        </div>
-
-                        <div class="mb-4">
-                            <label for="password" class="form-label">Пароль</label>
-                            <input type="password" class="form-control" id="password" name="password" required>
-                        </div>
-
-                        <button type="submit" class="btn btn-primary w-100 py-2">Войти</button>
-                    </form>
-                </div>
+            <!-- Сообщение об ошибке -->
+            <div th:if="${param.error}" class="alert alert-danger text-center" role="alert">
+                Неверный логин или пароль.
             </div>
+
+            <!-- Сообщение о выходе -->
+            <div th:if="${param.logout}" class="alert alert-success text-center" role="alert">
+                Вы успешно вышли из системы.
+            </div>
+
+            <form th:action="@{/login}" method="post">
+                <!-- CSRF токен. Без него Spring Security отклонит POST-запрос -->
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+
+                <div class="mb-3">
+                    <label for="username" class="form-label">Логин</label>
+                    <input type="text" class="form-control" id="username" name="username" autocomplete="username" required autofocus>
+                </div>
+
+                <div class="mb-4">
+                    <label for="password" class="form-label">Пароль</label>
+                    <input type="password" class="form-control" id="password" name="password" autocomplete="current-password" required>
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100 py-2">Войти</button>
+            </form>
         </div>
     </div>
-</div>
+</main>
 
 <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
 </body>

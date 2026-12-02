@@ -6,11 +6,8 @@
     <meta name="_csrf" th:content="${_csrf.token}"/>
     <meta name="_csrf_header" th:content="${_csrf.headerName}"/>
     <title>Приёмка товара</title>
-    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+    <th:block th:replace="~{fragments/layout :: styles}"></th:block>
     <style>
-        /* Общая тема приходит из /css/theme.css (подключается во фрагменте navbar). Здесь — только страница. */
-        .btn-success { background: var(--brand); border-color: var(--brand); color: #fff; }
-        .btn-success:hover, .btn-success:focus, .btn-success:active { background: var(--brand-dark) !important; border-color: var(--brand-dark) !important; color: #fff; }
         #receiveSubmit { padding: .85rem 1rem; font-size: 1.05rem; }
         #receiveSubmit:disabled { opacity: .7; }
 
@@ -50,9 +47,9 @@
         .recommended-badge { background: var(--brand-soft); border: 1px solid var(--brand-line); padding: 10px 14px; border-radius: .25rem; margin-bottom: 1rem; }
     </style>
 </head>
-<body class="bg-light">
+<body>
 <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
-<div class="container py-4" style="max-width: 1060px;">
+<div class="app-page">
     <div th:replace="~{fragments/layout :: messages}"></div>
     <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
 
@@ -277,7 +274,7 @@
                     </div>
                 </div>
 
-                <button type="submit" id="receiveSubmit" class="btn btn-success btn-lg w-100">
+                <button type="submit" id="receiveSubmit" class="btn btn-primary btn-lg w-100">
                     <span class="submit-label">✅ Принять на склад</span>
                     <span class="spinner-border spinner-border-sm ms-2 d-none" aria-hidden="true"></span>
                 </button>
@@ -1054,7 +1051,7 @@
         let count = parseInt(printQtyInput ? printQtyInput.value : '1', 10);
         if (isNaN(count) || count < 1) count = 1;
         if (count > 500) count = 500;
-        window.open('/variants/' + data.variantId + '/print?count=' + count + '&size=30x20', '_blank');
+        window.open('/variants/' + data.variantId + '/print?count=' + count, '_blank', 'noopener');
     }
 
     function resetRowBarcodePreviews() {

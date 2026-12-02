@@ -8,6 +8,7 @@ import com.example.warehouse.catalog.repository.*;
 import com.example.warehouse.service.StockService;
 import com.example.warehouse.service.ReceiveService;
 import com.example.warehouse.service.VariantService;
+import com.example.warehouse.service.BarcodeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
@@ -48,6 +49,7 @@ public class StockController {
     private final AccessoryTypeRepository accessoryTypeRepository;
     private final AccessoryMaterialRepository accessoryMaterialRepository;
     private final TransactionTemplate transactionTemplate;
+    private final BarcodeService barcodeService;
 
     @GetMapping("/receive")
     public String showReceivePage(ModelMap modelMap) {
@@ -511,21 +513,24 @@ public class StockController {
 
     /**
      * Печать этикеток после приёмки. Штрихкод — картинка (/barcode/{code}.png),
-     * размер этикетки выбирается (40x30 или 30x20 мм), см. variants/print-labels.html.
+     * Этикетки 20 × 30 мм для ранее сохранённых ссылок приёмки.
      */
     @GetMapping("/print-labels")
     public String showPrintLabels(@RequestParam String barcode,
                                   @RequestParam String label,
                                   @RequestParam int qty,
-                                  @RequestParam(defaultValue = "40x30") String size,
                                   ModelMap modelMap) {
+        try {
+            modelMap.addAttribute("printBarcode", barcodeService.labelBarcode(barcode));
+        } catch (IllegalArgumentException ex) {
+            modelMap.addAttribute("error", "Не удалось напечатать этикетку. Проверьте штрихкод.");
+        }
         modelMap.addAttribute("barcode", barcode);
         modelMap.addAttribute("label", label);
         modelMap.addAttribute("breadcrumbs", List.of(
                 Breadcrumb.of("/", "Главная"),
                 Breadcrumb.current("Печать этикеток")));
         modelMap.addAttribute("qty", Math.min(Math.max(qty, 1), 500));
-        modelMap.addAttribute("labelSize", "30x20".equals(size) ? "30x20" : "40x30");
         return "stock/print-labels";
     }
 

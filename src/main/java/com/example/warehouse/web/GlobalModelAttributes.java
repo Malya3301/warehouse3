@@ -2,6 +2,7 @@ package com.example.warehouse.web;
 
 import com.example.warehouse.catalog.AppUser;
 import com.example.warehouse.catalog.repository.AppUserRepository;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.ControllerAdvice;
@@ -26,6 +27,11 @@ public class GlobalModelAttributes {
 
     public GlobalModelAttributes(AppUserRepository appUserRepository) {
         this.appUserRepository = appUserRepository;
+    }
+
+    @ModelAttribute("requestPath")
+    public String requestPath(HttpServletRequest request) {
+        return request.getRequestURI().substring(request.getContextPath().length());
     }
 
     @ModelAttribute("currentUser")

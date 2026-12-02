@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import com.example.warehouse.service.StockService;
+import com.example.warehouse.service.BarcodeService;
 import com.example.warehouse.catalog.repository.AppUserRepository;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.server.ResponseStatusException;
@@ -45,6 +46,7 @@ public class LocationController {
     private final MovementRepository movementRepository;
     private final WarehouseRepository warehouseRepository;
     private final StockService stockService;
+    private final BarcodeService barcodeService;
 
     /**
      * Список ячеек склада для выбора на странице печати этикеток и в приёмке.
@@ -124,19 +126,13 @@ public class LocationController {
                          @RequestParam(required = false) String rackCode,
                          @RequestParam(required = false) Integer shelfNumber,
                          @RequestParam(required = false) List<Long> ids,
-                         @RequestParam(defaultValue = "40x30") String size,
                          ModelMap modelMap) {
-
-        String labelSize = "30x20".equals(size) ? "30x20" : "40x30";
-        boolean isSmall = "30x20".equals(labelSize);
 
         // Ничего не выбрано — показываем страницу выбора (склад, стеллаж, полка, галочки).
         boolean anySelection = cellId != null || (ids != null && !ids.isEmpty())
                 || (rackCode != null && !rackCode.isBlank()) || warehouseId != null;
         if (!anySelection) {
             modelMap.addAttribute("warehouses", warehouseRepository.findAllByOrderByName());
-            modelMap.addAttribute("labelSize", labelSize);
-            modelMap.addAttribute("isSmall", isSmall);
             modelMap.addAttribute("breadcrumbs", List.of(
                     Breadcrumb.of("/", "Главная"),
                     Breadcrumb.of("/warehouses", "Склады"),
@@ -189,16 +185,16 @@ public class LocationController {
         selected.sort(java.util.Comparator.comparing(Location::getCode, java.util.Comparator.nullsLast(String::compareTo)));
 
         modelMap.addAttribute("labels", selected.stream()
-                .map(l -> new LocationLabel(l.getId(), l.getCode(), l.getBarcode()))
+                .map(l -> new PrintableLocationLabel(l.getCode(), l.getBarcode(), barcodeService.labelBarcode(l.getBarcode())))
                 .toList());
-        modelMap.addAttribute("labelSize", labelSize);
-        modelMap.addAttribute("isSmall", isSmall);
         modelMap.addAttribute("breadcrumbs", List.of(
                 Breadcrumb.of("/", "Главная"),
                 Breadcrumb.of("/warehouses", "Склады"),
                 Breadcrumb.current("Печать штрихкодов ячеек")));
         return "locations/print-labels";
     }
+
+    public record PrintableLocationLabel(String code, String barcode, BarcodeService.LabelBarcode printBarcode) { }
 
     @GetMapping("/{id}")
     public String show(@PathVariable Long id, ModelMap modelMap) {

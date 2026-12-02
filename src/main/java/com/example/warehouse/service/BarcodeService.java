@@ -29,7 +29,7 @@ public class BarcodeService {
     public static final int DEFAULT_MODULE_WIDTH = 2;
     /** Высота штрихов в пикселях по умолчанию. */
     public static final int DEFAULT_BAR_HEIGHT = 60;
-    /** Тихие поля (в модулях). Для этикеток 30x20 мм хватает 4. */
+    /** Тихие поля, которые генератор добавляет к штрихам. */
     public static final int DEFAULT_MARGIN = 4;
 
     private static final int MAX_MODULE_WIDTH = 8;
@@ -37,6 +37,16 @@ public class BarcodeService {
     private static final int MAX_MARGIN = 64;
 
     public record BarcodeImage(byte[] bytes, String contentType, int width, int height) {
+    }
+
+    public record LabelBarcode(int moduleWidth, double widthMm) { }
+
+    public LabelBarcode labelBarcode(String code) {
+        double mmPerDot = 25.4 / 203;
+        // 20 мм бумаги минус поля по 0,8 мм. Предпочитаем два целых пикселя на модуль.
+        int width = pngWidthPixels(code, 2, DEFAULT_MARGIN);
+        if (width * mmPerDot <= 18.4) return new LabelBarcode(2, width * mmPerDot);
+        return new LabelBarcode(1, pngWidthPixels(code, 1, DEFAULT_MARGIN) * mmPerDot);
     }
 
     /** Кодирует строку в Code 128. Бросает IllegalArgumentException для пустого/непригодного кода. */

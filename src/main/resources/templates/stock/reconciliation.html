@@ -4,27 +4,26 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Сверка остатков</title>
-    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+    <th:block th:replace="~{fragments/layout :: styles}"></th:block>
 </head>
-<body class="bg-light">
+<body>
 <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
-<div class="container py-4">
+<div class="app-page">
 <div th:replace="~{fragments/layout :: messages}"></div>
 <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2>⚖️ Сверка остатков (Stock vs Movements)</h2>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <h1 class="mb-0">⚖️ Сверка остатков</h1>
         <a th:href="@{/}" class="btn btn-outline-secondary">← На главную</a>
     </div>
 
     <div class="alert alert-info">
-        Сверка сравнивает текущий остаток в таблице <code>stock</code> с контрольной суммой всех движений в таблице <code>movements</code>.
-        В штатном режиме список расхождений должен быть пуст.
+        Сверка сравнивает текущие остатки с журналом складских движений.
     </div>
 
     <div th:if="${#lists.isEmpty(discrepancies)}" class="card text-center p-5 border-success">
         <div class="card-body">
-            <h4 class="text-success">✅ Расхождений не обнаружено!</h4>
-            <p class="text-muted mb-0">Все остатки в таблице <code>stock</code> полностью соответствуют журналу движений <code>movements</code>.</p>
+            <h2 class="text-success">✅ Расхождений не обнаружено!</h2>
+            <p class="text-muted mb-0">Текущие остатки совпадают с журналом движений.</p>
         </div>
     </div>
 
@@ -39,8 +38,8 @@
                     <th>Ячейка</th>
                     <th>Модель / Вариант</th>
                     <th>Штрихкод</th>
-                    <th class="text-end">Остаток в stock</th>
-                    <th class="text-end">Сумма в movements</th>
+                    <th class="text-end">Текущий остаток</th>
+                    <th class="text-end">По журналу</th>
                     <th class="text-end">Разница</th>
                 </tr>
                 </thead>

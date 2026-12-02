@@ -6,12 +6,12 @@
     <title th:text="${isAccessory ? (brandName + ' · ' + modelCode) : (brand.name + ' ' + model.code)} + ' — ' + variant.colorsLabel">Вариант</title>
     <meta name="_csrf" th:content="${_csrf.token}">
     <meta name="_csrf_header" th:content="${_csrf.headerName}">
-    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+    <th:block th:replace="~{fragments/layout :: styles}"></th:block>
 </head>
-<body class="bg-light">
+<body>
 <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
 
-<div class="container py-4">
+<div class="app-page">
     <div th:replace="~{fragments/layout :: messages}"></div>
     <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
     <div class="d-flex justify-content-between align-items-center mb-4">
@@ -72,17 +72,10 @@
                     <hr>
 
                     <form th:action="@{/variants/{id}/print(id=${variant.id})}" method="get" target="_blank" class="row g-2 justify-content-center">
+                        <div class="col-12 small text-muted">Этикетки 20 × 30 мм</div>
                         <div class="col-auto">
-                            <label class="col-form-label">Этикетка</label>
-                        </div>
-                        <div class="col-auto">
-                            <select name="size" class="form-select">
-                                <option value="40x30">40 × 30 мм</option>
-                                <option value="30x20">30 × 20 мм</option>
-                            </select>
-                        </div>
-                        <div class="col-auto">
-                            <input type="number" name="qty" class="form-control" value="1" min="1" max="500" style="width: 100px;">
+                            <input type="number" name="qty" class="form-control" value="1" min="1" max="500"
+                                   aria-label="Количество этикеток" style="width: 100px;">
                         </div>
                         <div class="col-auto">
                             <button type="submit" class="btn btn-primary">🖨️ Печать этикеток</button>

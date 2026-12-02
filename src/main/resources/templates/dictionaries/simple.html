@@ -6,24 +6,16 @@
     <meta name="_csrf" th:content="${_csrf.token}">
     <meta name="_csrf_header" th:content="${_csrf.headerName}">
     <title th:text="${title}">Справочник</title>
-    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
-    <style>
-        .dict-page { max-width: 900px; margin: 0 auto; padding: 4px 10px 8px; }
-        .ref-card { border: 1px solid #e2d6e5; border-radius: 12px; background: #fff; padding: 14px 16px; box-shadow: 0 2px 8px rgba(94,35,102,.07); transition: box-shadow .15s ease, transform .15s ease; }
-        .ref-card:hover { box-shadow: 0 5px 16px rgba(94,35,102,.13); transform: translateY(-1px); }
-        .ref-name { font-size: 1.05rem; font-weight: 700; }
-        .model-meta { color: #6c757d; font-size: .9rem; }
-        .dict-toolbar { border-color: #e2d6e5; box-shadow: 0 2px 8px rgba(94,35,102,.05); }
-    </style>
+    <th:block th:replace="~{fragments/layout :: styles}"></th:block>
 </head>
-<body class="bg-light">
+<body>
 <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
-<main class="dict-page py-3">
+<main class="dict-page">
     <div th:replace="~{fragments/layout :: messages}"></div>
     <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
 
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <h1 class="mb-0 fs-4"><span th:text="${icon}">🏷️</span> <span th:text="${title}">Справочник</span></h1>
+        <h1 class="mb-0"><span th:text="${icon}">🏷️</span> <span th:text="${title}">Справочник</span></h1>
         <a th:href="@{/dictionaries}" class="btn btn-outline-secondary">← К справочникам</a>
     </div>
 

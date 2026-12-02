@@ -1,21 +1,14 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" lang="ru"
-      th:with="labelW=${isSmall ? 30 : 40}, labelH=${isSmall ? 20 : 30}">
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Печать этикеток ячеек</title>
-    <!--
-      Этикетки ячеек (шаг 8). Печать на Xprinter XP-385B (203 dpi).
-      На этикетке ТОЛЬКО неизменяемое: штрихкод картинкой (эндпоинт /barcode/{code}.png из шага 3)
-      и крупное название ячейки. Ни моделей, ни остатков: содержимое ячейки меняется.
-      Стили печати общие с этикетками оправ (fragments/print-labels).
-    -->
-    <th:block th:replace="~{fragments/print-labels :: styles(${isSmall})}"></th:block>
-    <th:block th:replace="~{fragments/print-labels :: pageSize(${labelW}, ${labelH})}"></th:block>
+    <th:block th:replace="~{fragments/print-labels :: styles}"></th:block>
 </head>
 <body>
 
-<div th:replace="~{fragments/print-labels :: toolbar(${isSmall}, ${#lists.size(labels)})}"></div>
+<div th:replace="~{fragments/print-labels :: toolbar(${#lists.size(labels)})}"></div>
 
 <div class="container py-4 no-print" th:if="${error}">
     <div class="alert alert-danger" th:text="${error}">Ошибка</div>
@@ -28,11 +21,9 @@
 
 <div class="sheet">
     <div th:each="l : ${labels}"
-         class="label"
-         th:classappend="${isSmall} ? 'size-30x20' : 'size-40x30'">
+         class="label">
 
-        <img th:src="@{/barcode/{code}.png(code=${l.barcode}, w=${isSmall ? 2 : 3}, h=${isSmall ? 40 : 65})}"
-             th:alt="${l.barcode}" loading="eager">
+        <img th:replace="~{fragments/print-labels :: barcode(${l.barcode}, ${l.printBarcode})}">
 
         <div class="label-title label-cell" th:text="${l.code}">A-1-2</div>
     </div>

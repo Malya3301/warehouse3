@@ -3,103 +3,70 @@
 <head><meta charset="UTF-8"><title>Фрагменты печати этикеток</title></head>
 <body>
 
-<!-- ============================================================
-     Общие стили печати этикеток (шаг 3, вынесены в фрагмент на шаге 8).
-     Печать: Xprinter XP-385B (203 dpi), этикетки 30×20 или 40×30 мм.
-     Размер страницы задаётся через @page, чтобы принтер не масштабировал.
-     Подключается так (в <head>, до th:inline="css" размера страницы):
-       <th:block th:replace="~{fragments/print-labels :: styles(${isSmall})}"></th:block>
-     ============================================================ -->
-<th:block th:fragment="styles(isSmall)">
+<th:block th:fragment="styles">
+    <th:block th:replace="~{fragments/layout :: styles}"></th:block>
     <style>
-        html, body { margin: 0; padding: 0; background: #f1f3f5; font-family: "Segoe UI", Arial, sans-serif; }
-        .toolbar { position: sticky; top: 0; z-index: 10; background: #fff; border-bottom: 1px solid #dee2e6;
-                   padding: 12px 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-        .toolbar .hint { color: #6c757d; font-size: 13px; }
-        .sheet { padding: 16px; text-align: center; }
-
-        .label { display:flex; flex-direction:column; align-items:stretch; background:#fff; border:1px dashed #adb5bd; box-sizing:border-box; overflow:hidden; margin:0 auto 8px; text-align:center; color:#000; font-family:Arial,Helvetica,sans-serif; line-height:1.1; }
-        .label-title { display:flex; justify-content:center; gap:0.06em; font-weight:700; white-space:nowrap; min-width:0; }
-        .label-brand { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
-        .label-code { flex:none; }
-        .label-size { font-weight:700; white-space:nowrap; }
-        .label-colors { overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; word-break:break-word; }
-        .label-barcode { display:block; margin:auto auto 0; width:auto; height:auto; max-width:100%; image-rendering:pixelated; }
-        /* Cell/legacy label templates still render an unclassed barcode image. */
-        .label img { display:block; width:auto; height:auto; max-width:100%; image-rendering:pixelated; }
-        .label-num { font-family:"Courier New",monospace; white-space:nowrap; }
-        .label.size-40x30 { width:40mm; height:30mm; padding:1.2mm 1.5mm; }
-        .label.size-40x30 .label-title { font-size:9pt; }
-        .label.size-40x30 .label-size { font-size:8pt; }
-        .label.size-40x30 .label-colors { font-size:7.5pt; }
-        .label.size-40x30 .label-barcode { max-height:9mm; }
-        .label.size-40x30 img { max-height:9mm; }
-        .label.size-40x30 .label-num { font-size:7pt; }
-        .label.size-30x20 { width:30mm; height:20mm; padding:0.8mm 1mm; }
-        .label.size-30x20 .label-title { font-size:7.5pt; }
-        .label.size-30x20 .label-size { font-size:6.5pt; line-height:1; }
-        .label.size-30x20 .label-title, .label.size-30x20 .label-size,
-        .label.size-30x20 .label-colors, .label.size-30x20 .label-num,
-        .label.size-30x20 .label-barcode { flex-shrink:0; }
-        .label.size-30x20 .label-colors { display:block; font-size:6.5pt; line-height:1; white-space:normal; overflow-wrap:anywhere; word-break:normal; }
-        .label.size-30x20 .label-barcode { margin:0 auto; max-height:6mm; }
-        .label.size-30x20 img { max-height:6mm; }
-        .label.size-30x20 .label-num { font-size:6pt; }
-
-        /* Крупное название ячейки на этикетке (шаг 8) */
-        .label.size-40x30 .label-cell { font-size: 16pt; }
-        .label.size-30x20 .label-cell { font-size: 12pt; }
+        .print-toolbar {
+            position: sticky; top: 0; z-index: 1;
+            background: var(--surface); border-bottom: 1px solid var(--surface-line);
+            padding: .75rem 1rem;
+        }
+        .sheet { padding: 1rem; }
+        .label {
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            gap: .45mm; width: 20mm; height: 30mm; padding: .8mm;
+            box-sizing: border-box; overflow: hidden;
+            margin: 0 auto .5rem; outline: 1px dashed var(--surface-line);
+            text-align: center; color: #000; background: #fff;
+            font: 7pt/1.1 Arial, Helvetica, sans-serif;
+        }
+        .label-title { width: 100%; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+        .label-brand { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        .label-code, .label-colors, .label-title--legacy {
+            display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+            overflow: hidden; overflow-wrap: anywhere;
+        }
+        .label-size { font-weight: 700; white-space: nowrap; }
+        .label-barcode { display: block; flex-shrink: 0; height: auto; max-width: 100%; image-rendering: pixelated; }
+        .label-num { font: 6pt/1.1 monospace; overflow-wrap: anywhere; }
+        .label-cell { font-size: 10pt; }
 
         @media print {
-            html, body { background: #fff; }
-            @page { margin: 0; }
-            .toolbar, .no-print { display: none !important; }
+            @page { size: 20mm 30mm; margin: 0; }
+            html, body { background: #fff !important; }
+            .no-print { display: none !important; }
             .sheet { padding: 0; margin: 0; }
-            .label { border: none; margin: 0; padding: 0;
-                     page-break-after: always; break-after: page;
-                     page-break-inside: avoid; break-inside: avoid; }
-            .label:last-of-type { page-break-after: auto; break-after: auto; }
+            .label { outline: none; margin: 0; break-after: page; break-inside: avoid; }
+            .label:last-child { break-after: auto; }
         }
     </style>
 </th:block>
 
-<!-- Размер страницы = размеру этикетки. Подключается в <head> после styles. -->
-<th:block th:fragment="pageSize(labelW, labelH)">
-    <style th:inline="css">
-        @media print { @page { size: [[${labelW}]]mm [[${labelH}]]mm; margin: 0; } }
-    </style>
-</th:block>
+<img th:fragment="barcode(code, layout)" class="label-barcode"
+     th:src="@{/barcode/{code}.png(code=${code}, w=${layout.moduleWidth}, h=64)}"
+     th:style="'width:' + ${layout.widthMm} + 'mm'"
+     th:alt="${code}" loading="eager">
 
-<!-- Панель с кнопкой «Печать». Подключается в начале <body>. -->
-<div th:fragment="toolbar(isSmall, count)" class="toolbar">
-    <button type="button" onclick="window.print()"
-            style="padding:8px 16px;border:0;border-radius:6px;background:#0d6efd;color:#fff;cursor:pointer;font-size:15px;">
-        🖨️ Печать
-    </button>
-    <button type="button" onclick="window.close()"
-            style="padding:8px 16px;border:1px solid #6c757d;border-radius:6px;background:#fff;cursor:pointer;font-size:15px;">
-        Закрыть
-    </button>
-    <span class="hint">
-        Этикетка <strong th:text="${isSmall ? '30 × 20 мм' : '40 × 30 мм'}">40 × 30 мм</strong>,
-        штук: <strong th:text="${count}">1</strong>.
-        В диалоге печати: размер бумаги <strong th:text="${isSmall ? '30 × 20 мм' : '40 × 30 мм'}">40 × 30 мм</strong>,
-        поля «Нет», масштаб 100 %.
-    </span>
+<div th:fragment="toolbar(count)" class="print-toolbar no-print">
+    <div class="d-flex align-items-center flex-wrap gap-2">
+        <button type="button" class="btn btn-primary" id="printLabelsButton" onclick="window.print()" disabled>Печать</button>
+        <button type="button" class="btn btn-outline-secondary" onclick="window.close()">Закрыть</button>
+        <span class="text-muted small">20 × 30 мм · <strong th:text="${count}">1</strong> шт. · масштаб 100 %, без полей</span>
+    </div>
+    <p id="printLabelsError" class="small text-danger mb-0 mt-2" role="alert" hidden>
+        Не удалось загрузить штрихкоды. Обновите страницу и попробуйте снова.
+    </p>
 </div>
-
 <!-- Автозапуск диалога печати, когда картинки штрихкодов догрузились. -->
 <th:block th:fragment="autoPrint">
     <script>
         window.addEventListener('load', function () {
-            var images = Array.prototype.slice.call(document.querySelectorAll('.label img'));
-            var pending = images.length;
-            function tryPrint() { if (--pending <= 0) { setTimeout(function () { window.print(); }, 250); } }
-            if (pending === 0) { return; }
-            images.forEach(function (img) {
-                if (img.complete) { tryPrint(); }
-                else { img.addEventListener('load', tryPrint); img.addEventListener('error', tryPrint); }
-            });
+            const images = Array.from(document.querySelectorAll('.label img'));
+            if (!images.length) return;
+            Promise.all(images.map(img => img.decode())).then(() => {
+                document.getElementById('printLabelsButton').disabled = false;
+                window.print();
+            }).catch(() => { document.getElementById('printLabelsError').hidden = false; });
         });
     </script>
 </th:block>

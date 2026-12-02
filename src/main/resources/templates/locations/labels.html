@@ -4,12 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Печать штрихкодов ячеек</title>
-    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+    <th:block th:replace="~{fragments/layout :: styles}"></th:block>
 </head>
-<body class="bg-light">
+<body>
 <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
 
-<div class="container py-4" style="max-width: 900px;">
+<div class="app-page app-page--compact">
     <div th:replace="~{fragments/layout :: messages}"></div>
     <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
 
@@ -46,13 +46,7 @@
                 </div>
             </div>
 
-            <div class="mb-2">
-                <label class="form-label fw-bold" for="sizeSelect">Размер этикетки</label>
-                <select id="sizeSelect" class="form-select" style="max-width: 260px;">
-                    <option value="40x30" th:selected="${!isSmall}">40 × 30 мм</option>
-                    <option value="30x20" th:selected="${isSmall}">30 × 20 мм</option>
-                </select>
-            </div>
+            <p class="form-text mb-2">Размер этикетки: 20 × 30 мм.</p>
 
             <div class="d-flex gap-2 flex-wrap mt-3">
                 <button type="button" class="btn btn-primary btn-lg" onclick="printWholeWarehouse()" id="printWarehouseBtn" disabled>
@@ -201,14 +195,10 @@
         window.open(url, '_blank', 'noopener');
     }
 
-    function sizeParam() {
-        return '&size=' + encodeURIComponent(document.getElementById('sizeSelect').value);
-    }
-
     function printWholeWarehouse() {
         var warehouseId = document.getElementById('warehouseSelect').value;
         if (!warehouseId) { return; }
-        openPrint('/locations/labels?warehouseId=' + encodeURIComponent(warehouseId) + sizeParam());
+        openPrint('/locations/labels?warehouseId=' + encodeURIComponent(warehouseId));
     }
 
     function printWholeRack() {
@@ -216,7 +206,7 @@
         var rackCode = document.getElementById('rackSelect').value;
         if (!warehouseId || !rackCode) { return; }
         openPrint('/locations/labels?warehouseId=' + encodeURIComponent(warehouseId) +
-                '&rackCode=' + encodeURIComponent(rackCode) + sizeParam());
+                '&rackCode=' + encodeURIComponent(rackCode));
     }
 
     function printWholeShelf() {
@@ -226,7 +216,7 @@
         if (!warehouseId || !rackCode || !shelfNumber) { return; }
         openPrint('/locations/labels?warehouseId=' + encodeURIComponent(warehouseId) +
                 '&rackCode=' + encodeURIComponent(rackCode) +
-                '&shelfNumber=' + encodeURIComponent(shelfNumber) + sizeParam());
+                '&shelfNumber=' + encodeURIComponent(shelfNumber));
     }
 
     function printSelected() {
@@ -236,7 +226,7 @@
             return;
         }
         var query = ids.map(function (id) { return 'ids=' + encodeURIComponent(id); }).join('&');
-        openPrint('/locations/labels?' + query + sizeParam());
+        openPrint('/locations/labels?' + query);
     }
 
     function resetRacks() {

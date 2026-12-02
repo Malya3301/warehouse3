@@ -126,18 +126,16 @@ public class VariantController {
 
     /**
      * Страница печати этикеток для варианта. Открывается в новой вкладке.
-     * Размер этикетки настраивается: 40x30 или 30x20 мм (принтер Xprinter XP-385B, 203 dpi).
+     * Этикетка 20 × 30 мм, 203 dpi.
      */
     @GetMapping("/{id}/print")
     public String printLabels(@PathVariable Long id,
-                              @RequestParam(defaultValue = "40x30") String size,
                               @RequestParam(required = false) Integer qty,
                               @RequestParam(required = false) Integer count,
                               ModelMap modelMap) {
         Variant variant = variantRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Вариант не найден"));
 
-        String labelSize = normalizeSize(size);
         int requested = (count != null && count > 0) ? count : (qty != null && qty > 0 ? qty : 1);
         int copies = Math.min(Math.max(requested, 1), 500);
 
@@ -172,27 +170,14 @@ public class VariantController {
         modelMap.addAttribute("brandName", brandName);
         modelMap.addAttribute("modelCode", modelCode);
         modelMap.addAttribute("variant", variant);
-        modelMap.addAttribute("labelSize", labelSize);
         modelMap.addAttribute("qty", copies);
         modelMap.addAttribute("count", copies);
         modelMap.addAttribute("label", buildLabel(variant));
         modelMap.addAttribute("sizeLabel", sizeLabel(variant));
 
-        double printableWidthMm = "30x20".equals(labelSize) ? 28.0 : 37.0;
-        int moduleWidth = "30x20".equals(labelSize) ? 2 : 3;
-        int widthPx = barcodeService.pngWidthPixels(variant.getBarcode(), moduleWidth, 0);
-        if (widthPx / 8.0 > printableWidthMm) {
-            moduleWidth = 2;
-            widthPx = barcodeService.pngWidthPixels(variant.getBarcode(), moduleWidth, 0);
-        }
-        modelMap.addAttribute("barcodeModuleWidth", moduleWidth);
-        modelMap.addAttribute("barcodeWidthMm", widthPx / 8.0);
+        modelMap.addAttribute("printBarcode", barcodeService.labelBarcode(variant.getBarcode()));
         modelMap.addAttribute("breadcrumbs", breadcrumbs);
         return "variants/print-labels";
-    }
-
-    private String normalizeSize(String size) {
-        return "30x20".equals(size) ? "30x20" : "40x30";
     }
 
     /**

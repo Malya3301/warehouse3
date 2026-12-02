@@ -4,28 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>🎁 Аксессуары</title>
-    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
-    <style>
-        :root {
-            --brand: #5E2366;
-            --brand-dark: #471A4E;
-            --brand-soft: #F3EAF5;
-            --brand-line: #D9C7DD;
-            --ink: #241B27;
-            --muted: #6C6270;
-        }
-        body { background: #F5F3F6 !important; color: var(--ink); }
-        h1 { font-size: 1.6rem; font-weight: 600; color: var(--brand); }
-        .navbar { background: var(--brand) !important; }
-        .navbar .nav-link, .navbar .navbar-brand { color: #fff !important; }
-        .card { border: 1px solid #E3DAE6; border-radius: .3rem; background: #fff; }
-        .table thead.table-light { background: var(--brand-soft) !important; color: var(--brand); }
-        .badge.bg-secondary { background: var(--brand-soft) !important; color: var(--brand) !important; border: 1px solid var(--brand-line); }
-    </style>
+    <th:block th:replace="~{fragments/layout :: styles}"></th:block>
 </head>
-<body class="bg-light">
+<body>
 <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
-<div class="container-fluid py-4">
+<div class="app-page app-page--wide">
     <div th:replace="~{fragments/layout :: messages}"></div>
     <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
 

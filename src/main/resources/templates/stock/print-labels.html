@@ -1,30 +1,21 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" lang="ru"
-      th:with="isSmall=${labelSize == '30x20'},
-               labelW=${labelSize == '30x20' ? 30 : 40},
-               labelH=${labelSize == '30x20' ? 20 : 30}">
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:text="'Печать этикеток — ' + ${label}">Печать этикеток</title>
-    <!--
-      Печать на Xprinter XP-385B (203 dpi).
-      Штрихкод отдаётся картинкой с эндпоинта /barcode/{code}.png (Code 128, долгий кеш).
-    -->
-    <!-- Стили печати — общий фрагмент (шаг 8: используется и для этикеток ячеек). -->
-    <th:block th:replace="~{fragments/print-labels :: styles(${isSmall})}"></th:block>
-    <th:block th:replace="~{fragments/print-labels :: pageSize(${labelW}, ${labelH})}"></th:block>
+    <th:block th:replace="~{fragments/print-labels :: styles}"></th:block>
 </head>
 <body>
 
-<div th:replace="~{fragments/print-labels :: toolbar(${isSmall}, ${qty})}"></div>
+<div th:replace="~{fragments/print-labels :: toolbar(${qty})}"></div>
 
-<div class="sheet">
+<div th:if="${error}" class="alert alert-danger no-print m-3" th:text="${error}"></div>
+<div class="sheet" th:unless="${error}">
     <div th:each="i : ${#numbers.sequence(1, qty)}"
-         class="label"
-         th:classappend="${isSmall} ? 'size-30x20' : 'size-40x30'">
-        <div class="label-title" th:text="${label}">Бренд 020</div>
-        <img th:src="@{/barcode/{code}.png(code=${barcode}, w=${isSmall ? 2 : 3}, h=${isSmall ? 45 : 70})}"
-             th:alt="${barcode}" loading="eager">
+         class="label">
+        <div class="label-title label-title--legacy" th:text="${label}">Бренд 020</div>
+        <img th:replace="~{fragments/print-labels :: barcode(${barcode}, ${printBarcode})}">
         <div class="label-num" th:text="${barcode}">1000001</div>
     </div>
 </div>

@@ -3,6 +3,11 @@
 <head><meta charset="UTF-8"><title>Фрагменты разметки</title></head>
 <body>
 
+<th:block th:fragment="styles">
+    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+    <link th:href="@{/css/theme.css}" rel="stylesheet">
+</th:block>
+
 <!-- ============================================================
      Единое верхнее меню (шаг 5) + плавающая кнопка сканера.
      Пункты показываются по ролям. Проверка прав на сервере — в SecurityConfig,
@@ -18,63 +23,10 @@
      Она видна всем вошедшим (доступ к /scan есть у всех ролей) и скрывается
      на страницах с классом .scan-page (сама страница сканера) и при печати.
 
-     Единая тема оформления: /css/theme.css подключается отсюда, поэтому
-     цвета меню, кнопок, таблиц и бейджей одинаковы на всех страницах.
+     Общая тема подключается в head через фрагмент styles.
      ============================================================ -->
 <th:block th:fragment="navbar(pageTitle)">
-    <link th:href="@{/css/theme.css}" rel="stylesheet">
-    <style>
-        /* Компактное меню: на телефоне — обычные крупные ссылки в раскрытом списке,
-           на широком экране — строкой с чуть меньшим шрифтом. */
-        .app-navbar { padding-top: .3rem; padding-bottom: .3rem; }
-        .app-navbar .navbar-brand { font-size: 1.05rem; }
-        .app-navbar .nav-link { font-size: 1rem; padding: .5rem .75rem; }
-
-        @media (min-width: 992px) {
-            .app-navbar .nav-link { font-size: .95rem; padding: .35rem .6rem; }
-        }
-
-        /* Плавающая квадратная кнопка сканера: поверх содержимого, с учётом
-           безопасной зоны телефона (вырез, полоска жестов). */
-        .scanner-fab {
-            position: fixed;
-            right: 12px;
-            bottom: 12px;
-            right: max(12px, env(safe-area-inset-right));
-            bottom: max(12px, env(safe-area-inset-bottom));
-            z-index: 1030;
-            width: 64px;
-            height: 64px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            gap: 1px;
-            border-radius: 16px;
-            background: var(--brand, #5E2366);
-            color: #fff;
-            text-decoration: none;
-            box-shadow: 0 4px 12px rgba(36, 27, 39, .35);
-        }
-
-        .scanner-fab:hover,
-        .scanner-fab:active { background: var(--brand-dark, #471A4E); color: #fff; }
-        .scanner-fab:focus-visible { outline: 3px solid #C79BD0; outline-offset: 2px; }
-        .scanner-fab__icon { font-size: 1.45rem; line-height: 1.1; }
-        .scanner-fab__label { font-size: .6875rem; font-weight: 700; line-height: 1; }
-
-        /* Запас снизу, чтобы кнопка не перекрывала последние кнопки действий
-           (приёмка, выгрузка). На печать не влияет. */
-        @media screen {
-            body { padding-bottom: 88px; }
-        }
-
-        /* На самой странице сканера кнопка не нужна, при печати — тоже. */
-        .scan-page .scanner-fab { display: none; }
-        @media screen { body.scan-page { padding-bottom: 24px; } }
-        @media print { .scanner-fab { display: none; } }
-    </style>
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark app-navbar mb-3">
+    <nav class="navbar navbar-expand-xl navbar-dark app-navbar" aria-label="Основное меню">
         <div class="container-fluid">
             <a class="navbar-brand" th:href="@{/}">🏭 Складской учёт</a>
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
@@ -83,47 +35,54 @@
             </button>
 
             <div class="collapse navbar-collapse" id="mainNav">
-                <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                <ul class="navbar-nav me-auto mb-2 mb-xl-0">
                     <!-- Основное: что делают каждый день -->
                     <li class="nav-item" th:if="${canWorkWithStock}">
-                        <a class="nav-link" th:href="@{/stock/overview}">📦 Обзор склада</a>
+                        <a class="nav-link" th:href="@{/stock/overview}" th:classappend="${requestPath == '/stock/overview' or requestPath == '/stock/accessories'} ? 'active'"
+                           th:attr="aria-current=${requestPath == '/stock/overview' or requestPath == '/stock/accessories'} ? 'location'">Обзор склада</a>
                     </li>
 
                     <li class="nav-item" th:if="${canChangeStock}">
-                        <a class="nav-link" th:href="@{/stock/receive}">📥 Приёмка</a>
+                        <a class="nav-link" th:href="@{/stock/receive}" th:classappend="${requestPath == '/stock/receive'} ? 'active'"
+                           th:attr="aria-current=${requestPath == '/stock/receive'} ? 'location'">Приёмка</a>
                     </li>
                     <li class="nav-item" th:if="${canChangeStock}">
-                        <a class="nav-link" th:href="@{/shipments/new}">📤 Выгрузка</a>
+                        <a class="nav-link" th:href="@{/shipments/new}" th:classappend="${#strings.startsWith(requestPath, '/shipments')} ? 'active'"
+                           th:attr="aria-current=${#strings.startsWith(requestPath, '/shipments')} ? 'location'">Выгрузка</a>
                     </li>
                     <li class="nav-item" th:if="${canChangeStock}">
-                        <a class="nav-link" th:href="@{/stock/transfer}">🔄 Перемещение</a> <!-- НОВАЯ СТРОКА -->
+                        <a class="nav-link" th:href="@{/stock/transfer}" th:classappend="${requestPath == '/stock/transfer'} ? 'active'"
+                           th:attr="aria-current=${requestPath == '/stock/transfer'} ? 'location'">Перемещение</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" th:href="@{/scan}">🔍 Сканер</a>
+                        <a class="nav-link" th:href="@{/scan}" th:classappend="${requestPath == '/scan'} ? 'active'"
+                           th:attr="aria-current=${requestPath == '/scan'} ? 'location'">Сканер</a>
                     </li>
 
-                    <li class="nav-item d-lg-none my-1" th:if="${canWorkWithStock or canEditCatalog}">
+                    <li class="nav-item d-xl-none my-1" th:if="${canWorkWithStock or canEditCatalog}">
                         <hr class="my-1 border-light opacity-25">
                     </li>
 
                     <!-- Второе по важности -->
                     <li class="nav-item" th:if="${canWorkWithStock}">
-                        <a class="nav-link" th:href="@{/warehouses}">🏭 Склады</a>
+                        <a class="nav-link" th:href="@{/warehouses}" th:classappend="${#strings.startsWith(requestPath, '/warehouses') or (#strings.startsWith(requestPath, '/locations/') and requestPath != '/locations/labels')} ? 'active'"
+                           th:attr="aria-current=${#strings.startsWith(requestPath, '/warehouses') or (#strings.startsWith(requestPath, '/locations/') and requestPath != '/locations/labels')} ? 'location'">Склады</a>
                     </li>
                     <li class="nav-item" th:if="${canEditCatalog}">
-                        <a class="nav-link" th:href="@{/dictionaries}">📚 Справочники</a>
+                        <a class="nav-link" th:href="@{/dictionaries}" th:classappend="${#strings.startsWith(requestPath, '/dictionaries')} ? 'active'"
+                           th:attr="aria-current=${#strings.startsWith(requestPath, '/dictionaries')} ? 'location'">Справочники</a>
                     </li>
 
-                    <li class="nav-item d-lg-none my-1" th:if="${canWorkWithStock}">
-                        <hr class="my-1 border-light opacity-25">
-                    </li>
-
-                    <!-- Служебное -->
-                    <li class="nav-item" th:if="${canWorkWithStock}">
-                        <a class="nav-link" th:href="@{/locations/labels}">🖨️ Печать штрихкодов</a>
-                    </li>
-                    <li class="nav-item" th:if="${canWorkWithStock}">
-                        <a class="nav-link" th:href="@{/stock/reconciliation}">⚖️ Проверка остатков</a>
+                    <li class="nav-item dropdown" th:if="${canWorkWithStock}">
+                        <button class="nav-link dropdown-toggle" type="button" data-bs-toggle="dropdown"
+                                th:classappend="${requestPath == '/locations/labels' or requestPath == '/stock/reconciliation'} ? 'active'"
+                                aria-expanded="false">Сервис</button>
+                        <ul class="dropdown-menu">
+                            <li><a class="dropdown-item" th:href="@{/locations/labels}"
+                                   th:attr="aria-current=${requestPath == '/locations/labels'} ? 'location'">Печать штрихкодов</a></li>
+                            <li><a class="dropdown-item" th:href="@{/stock/reconciliation}"
+                                   th:attr="aria-current=${requestPath == '/stock/reconciliation'} ? 'location'">Сверка остатков</a></li>
+                        </ul>
                     </li>
                 </ul>
 
@@ -131,7 +90,7 @@
                     <li class="nav-item dropdown" th:if="${currentUser != null}">
                         <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown"
                            aria-expanded="false">
-                            <span th:text="${currentUser.fullName != null ? currentUser.fullName : currentUser.username}">Пользователь</span>
+                            <span class="app-user-name" th:text="${currentUser.fullName != null ? currentUser.fullName : currentUser.username}">Пользователь</span>
                             <span class="badge bg-secondary ms-1" th:text="${currentUser.role}">ROLE</span>
                         </a>
                         <ul class="dropdown-menu dropdown-menu-end">

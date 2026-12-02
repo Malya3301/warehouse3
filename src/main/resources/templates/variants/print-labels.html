@@ -1,32 +1,22 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" lang="ru"
-      th:with="isSmall=${labelSize == '30x20'},
-               labelW=${labelSize == '30x20' ? 30 : 40},
-               labelH=${labelSize == '30x20' ? 20 : 30}">
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:text="'Печать этикеток — ' + ${label}">Печать этикеток</title>
-    <!--
-      Печать на Xprinter XP-385B (термотрансферный/термо, 203 dpi).
-      Размер этикетки задаётся через «Размер страницы» браузера = ровно размеру этикетки,
-      поля (Margins) = «Нет». CSS @page ниже проставляет размер автоматически.
-    -->
-    <!-- Стили печати — общий фрагмент (шаг 8: используется и для этикеток ячеек). -->
-    <th:block th:replace="~{fragments/print-labels :: styles(${isSmall})}"></th:block>
-    <th:block th:replace="~{fragments/print-labels :: pageSize(${labelW}, ${labelH})}"></th:block>
+    <th:block th:replace="~{fragments/print-labels :: styles}"></th:block>
 </head>
 <body>
 
- <div th:replace="~{fragments/print-labels :: toolbar(${isSmall}, ${count != null ? count : qty})}"></div>
+<div th:replace="~{fragments/print-labels :: toolbar(${count != null ? count : qty})}"></div>
 
 <div class="sheet">
-    <div th:each="i : ${#numbers.sequence(1, count != null ? count : qty)}" class="label"
-         th:classappend="${isSmall} ? 'size-30x20' : 'size-40x30'">
+    <div th:each="i : ${#numbers.sequence(1, count != null ? count : qty)}" class="label">
 
         <!-- Заголовок: бренд · код модели ИЛИ бренд · тип аксессуара -->
         <div class="label-title">
             <span class="label-brand" th:text="${isAccessory ? brandName : brand.name}"></span>
-            <span class="label-sep">  •  </span>
+
             <span class="label-code" th:text="${isAccessory ? modelCode : model.code}"></span>
         </div>
 
@@ -35,40 +25,15 @@
 
         <!-- Цвета + солнцезащитные (только для оправ) -->
         <div class="label-colors">
-            <span th:text="${isSmall ? variant.colorsLabelShort : variant.colorsLabel}"></span>
+            <span th:text="${variant.colorsLabelShort}"></span>
             <span th:if="${!isAccessory and model != null and model.sunglasses}" style="white-space: nowrap;">, Солнцезащитные</span>
         </div>
 
-        <img class="label-barcode"
-             th:src="@{/barcode/{code}.png(code=${variant.barcode}, w=${barcodeModuleWidth}, h=${isSmall ? 45 : 70})}"
-             th:style="'width:' + ${barcodeWidthMm} + 'mm;height:auto'"
-             th:alt="${variant.barcode}" loading="eager">
+        <img th:replace="~{fragments/print-labels :: barcode(${variant.barcode}, ${printBarcode})}">
         <div class="label-num" th:text="${variant.barcode}">4000001</div>
     </div>
 </div>
 
-<script>
-    // На компактной этикетке цвета могут переноситься на несколько строк.
-    // Если все строки вместе не помещаются по высоте, уменьшаем только
-    // шрифт цветов, сохраняя заголовок и штрихкод в исходном размере.
-    function fitSmallLabelColors() {
-        document.querySelectorAll('.label.size-30x20').forEach(function (label) {
-            var colors = label.querySelector('.label-colors');
-            if (!colors) return;
-
-            var fontSize = parseFloat(getComputedStyle(colors).fontSize);
-            var minimum = 2 * 96 / 72; // 2pt в CSS px
-            while (label.scrollHeight > label.clientHeight + 0.5 && fontSize > minimum) {
-                fontSize = Math.max(minimum, fontSize - 0.25 * 96 / 72);
-                colors.style.fontSize = fontSize + 'px';
-                // Обновление layout перед следующей проверкой общей высоты.
-                void label.offsetHeight;
-            }
-        });
-    }
-    // Дождаться загрузки штрихкода: его фактическая высота входит в расчёт.
-    window.addEventListener('load', fitSmallLabelColors);
-</script>
 
 <th:block th:replace="~{fragments/print-labels :: autoPrint}"></th:block>
 </body>
