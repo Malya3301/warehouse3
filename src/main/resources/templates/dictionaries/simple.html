@@ -3,65 +3,62 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
     <title th:text="${title}">Справочник</title>
     <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
     <style>
-        /* Стиль тот же, что на главной и на странице справочников: без больших рамок. */
         .dict-page { max-width: 900px; margin: 0 auto; padding: 4px 10px 8px; }
-        .ref-card { border: 1px solid #dee2e6; border-radius: 10px; background: #fff; padding: 10px 12px; }
+        .ref-card { border: 1px solid #e2d6e5; border-radius: 12px; background: #fff; padding: 14px 16px; box-shadow: 0 2px 8px rgba(94,35,102,.07); transition: box-shadow .15s ease, transform .15s ease; }
+        .ref-card:hover { box-shadow: 0 5px 16px rgba(94,35,102,.13); transform: translateY(-1px); }
         .ref-name { font-size: 1.05rem; font-weight: 700; }
+        .model-meta { color: #6c757d; font-size: .9rem; }
+        .dict-toolbar { border-color: #e2d6e5; box-shadow: 0 2px 8px rgba(94,35,102,.05); }
     </style>
 </head>
 <body class="bg-light">
 <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
-
-<div class="dict-page py-3">
+<main class="dict-page py-3">
     <div th:replace="~{fragments/layout :: messages}"></div>
     <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
 
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <h1 class="mb-0" style="font-size: 1.35rem;" th:text="${title}">Справочник</h1>
+        <h1 class="mb-0 fs-4"><span th:text="${icon}">🏷️</span> <span th:text="${title}">Справочник</span></h1>
         <a th:href="@{/dictionaries}" class="btn btn-outline-secondary">← К справочникам</a>
     </div>
 
-    <!-- Поиск, переключатель архива и кнопка добавления в окне. -->
-    <div class="card mb-3">
+    <div class="card dict-toolbar mb-3">
         <div class="card-body py-3">
             <div class="row g-2 align-items-center">
                 <div class="col-12 col-md">
-                    <input type="text" id="refSearch" class="form-control form-control-lg"
+                    <label class="visually-hidden" for="refSearch">Поиск</label>
+                    <input type="search" id="refSearch" class="form-control form-control-lg"
                            placeholder="Поиск по названию" oninput="refSearchChanged()">
                 </div>
                 <div class="col-auto">
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="refArchived" onchange="refSearchChanged()">
-                        <label class="form-check-label" for="refArchived">Архив</label>
+                        <label class="form-check-label" for="refArchived">Показать архивные</label>
                     </div>
                 </div>
                 <div class="col-12 col-md-auto" th:if="${canEditCatalog}">
-                    <button type="button" class="btn btn-primary btn-lg w-100" onclick="openRefModal(null)">
-                        ➕ Добавить
-                    </button>
+                    <button type="button" class="btn btn-primary btn-lg w-100" onclick="openRefModal(null)">➕ Добавить</button>
                 </div>
             </div>
         </div>
     </div>
 
-    <div id="refList"></div>
-    <div id="refEmpty" class="alert alert-info d-none">
-        Здесь пока ничего нет. Нажмите «➕ Добавить», чтобы завести первую запись.
-    </div>
-</div>
+    <div id="refList" aria-live="polite"></div>
+    <div id="refEmpty" class="alert alert-info d-none"></div>
+</main>
 
 <div th:replace="~{dictionaries/fragments :: refModal}"></div>
-
 <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
-<script th:replace="~{dictionaries/fragments :: refsScript}"></script>
 <script th:inline="javascript">
-    /* Тип справочника и его настройки — из контроллера. Сервер проверит права сам. */
-    window.REF_TYPE = /*[[${type}]]*/ 'colors';
+    window.REF_TYPE = /*[[${type}]]*/ 'brands';
     window.REF_HAS_CODE = /*[[${hasCode}]]*/ false;
     window.REF_CAN_EDIT = /*[[${canEditCatalog}]]*/ false;
 </script>
+<script th:replace="~{dictionaries/fragments :: refsScript}"></script>
 </body>
 </html>

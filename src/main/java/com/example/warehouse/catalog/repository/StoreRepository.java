@@ -15,6 +15,8 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
 
     Optional<Store> findByNameIgnoreCaseAndArchivedFalse(String name);
 
+    Optional<Store> findByNameIgnoreCase(String name);
+
     boolean existsByNameIgnoreCaseAndArchivedFalse(String name);
 
     /**

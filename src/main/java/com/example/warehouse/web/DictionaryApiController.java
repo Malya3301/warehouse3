@@ -6,7 +6,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,8 +30,6 @@ public class DictionaryApiController {
     private final AccessoryMaterialRepository accessoryMaterialRepository;
     private final BrandRepository brandRepository;
     private final ColorRepository colorRepository;
-    private final OperationRepository operationRepository;
-    private final StoreRepository storeRepository;
     private final ColorFinishRepository colorFinishRepository;
     private final MaterialRepository materialRepository;
     private final ShapeRepository shapeRepository;
@@ -41,7 +38,6 @@ public class DictionaryApiController {
     private final FrameModelRepository frameModelRepository;
     private final VariantRepository variantRepository;
 
-    /** Типы, которые умеет этот контроллер. */
     /** Типы, которые умеет этот контроллер. */
     private static final List<String> TYPES = List.of(
             "brands", "colors", "materials", "shapes", "genders",
@@ -59,15 +55,17 @@ public class DictionaryApiController {
         String needle = q == null ? "" : q.trim().toLowerCase();
 
         List<Map<String, Object>> items = new ArrayList<>();
-        for (Object entity : entities(type, showArchived)) {
-            Map<String, Object> row = toRow(entity);
-            if (!needle.isEmpty()) {
-                String haystack = (String.valueOf(row.get("name")) + " " + row.get("code")).toLowerCase();
-                if (!haystack.contains(needle)) {
-                    continue;
+        for (boolean archivedGroup : showArchived ? List.of(false, true) : List.of(false)) {
+            for (Object entity : entities(type, archivedGroup)) {
+                Map<String, Object> row = toRow(entity);
+                if (!needle.isEmpty()) {
+                    String haystack = (String.valueOf(row.get("name")) + " " + row.get("code")).toLowerCase();
+                    if (!haystack.contains(needle)) {
+                        continue;
+                    }
                 }
+                items.add(row);
             }
-            items.add(row);
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("ok", true);
@@ -80,7 +78,7 @@ public class DictionaryApiController {
      * Полное удаление записи справочника.
      * Разрешено ТОЛЬКО если запись нигде не используется.
      */
-    @DeleteMapping("/dictionaries/api/refs/{type}/{id}")
+    @PostMapping("/dictionaries/api/refs/{type}/{id}/delete")
     public ResponseEntity<?> deleteRef(@PathVariable String type, @PathVariable Long id) {
         if (!TYPES.contains(type)) {
             return badRequest("Неизвестный справочник");
@@ -136,14 +134,6 @@ public class DictionaryApiController {
                     }
                     accessoryMaterialRepository.deleteById(id);
                 }
-                case "stores" -> {
-                    if (operationRepository.existsByStoreId(id)) {
-                        return badRequest("Нельзя удалить: этот магазин указан в историях операций.");
-                    }
-                    // Предполагается, что у тебя есть StoreRepository, добавь его в конструктор, если нет
-                    // storeRepository.deleteById(id);
-                    return badRequest("Удаление магазинов пока не реализовано в API (добавьте StoreRepository).");
-                }
                 default -> {
                     return badRequest("Удаление для этого типа справочника не настроено.");
                 }
@@ -151,7 +141,8 @@ public class DictionaryApiController {
             return ResponseEntity.ok(Map.of("ok", true, "message", "Запись полностью удалена"));
         } catch (Exception e) {
             log.error("Ошибка при удалении справочника {}: {}", type, e.getMessage());
-            return ResponseEntity.internalServerError().body(Map.of("ok", false, "message", "Ошибка сервера при удалении"));
+            return ResponseEntity.internalServerError().body(Map.of("ok", false,
+                    "message", "Не удалось удалить запись. Обновите страницу и попробуйте ещё раз."));
         }
     }
 
@@ -331,14 +322,16 @@ public class DictionaryApiController {
         return filtered;
     }
 
-    /** Проверка дубля названия среди активных записей (без учёта регистра). */
+    /** Проверка дубля названия среди всех записей, включая архив (без учёта регистра). */
     private boolean duplicate(String type, String name, Long excludeId) {
-        for (Object entity : entities(type, false)) {
-            if (excludeId != null && excludeId.equals(idOf(entity))) {
-                continue;
-            }
-            if (name.equalsIgnoreCase(String.valueOf(nameOf(entity)))) {
-                return true;
+        for (boolean archived : List.of(false, true)) {
+            for (Object entity : entities(type, archived)) {
+                if (excludeId != null && excludeId.equals(idOf(entity))) {
+                    continue;
+                }
+                if (name.equalsIgnoreCase(String.valueOf(nameOf(entity)))) {
+                    return true;
+                }
             }
         }
         return false;

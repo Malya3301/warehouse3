@@ -76,49 +76,48 @@ public class DictionaryController {
                 return "dictionaries/color-finishes";
             }
             case "accessory-types" -> {
-                modelMap.addAttribute("items", accessoryTypeRepository.findByArchivedFalseOrderByName());
                 modelMap.addAttribute("title", "Типы аксессуаров");
+                modelMap.addAttribute("icon", "🎁");
                 modelMap.addAttribute("type", "accessory-types");
                 modelMap.addAttribute("hasCode", false);
             }
             case "accessory-materials" -> {
-                modelMap.addAttribute("items", accessoryMaterialRepository.findByArchivedFalseOrderByName());
                 modelMap.addAttribute("title", "Материалы аксессуаров");
+                modelMap.addAttribute("icon", "🧵");
                 modelMap.addAttribute("type", "accessory-materials");
                 modelMap.addAttribute("hasCode", false);
             }
             case "materials" -> {
-                modelMap.addAttribute("items", materialRepository.findByArchivedFalseOrderByName());
                 modelMap.addAttribute("title", "Материалы");
+                modelMap.addAttribute("icon", "🔩");
                 modelMap.addAttribute("type", "materials");
                 modelMap.addAttribute("hasCode", false);
             }
             case "shapes" -> {
-                modelMap.addAttribute("items", shapeRepository.findByArchivedFalseOrderByName());
                 modelMap.addAttribute("title", "Формы");
+                modelMap.addAttribute("icon", "🔷");
                 modelMap.addAttribute("type", "shapes");
                 modelMap.addAttribute("hasCode", false);
             }
             case "genders" -> {
-                modelMap.addAttribute("items", genderRepository.findByArchivedFalseOrderByName());
-                modelMap.addAttribute("title", "Полы");
+                modelMap.addAttribute("title", "Пол");
+                modelMap.addAttribute("icon", "👤");
                 modelMap.addAttribute("type", "genders");
                 modelMap.addAttribute("hasCode", false);
             }
             case "brands" -> {
-                modelMap.addAttribute("brands", brandRepository.findByArchivedFalseOrderByName());
                 modelMap.addAttribute("type", "brands");
                 modelMap.addAttribute("hasCode", false);
                 modelMap.addAttribute("title", "Бренды");
-                modelMap.addAttribute("breadcrumbs", List.of(
-                        Breadcrumb.of("/", "Главная"),
-                        Breadcrumb.of("/dictionaries", "Справочники"),
-                        Breadcrumb.current("Бренды")));
-                return "dictionaries/brands";
+                modelMap.addAttribute("icon", "🏷️");
             }
             default -> { return "redirect:/dictionaries"; }
         }
-        return "dictionaries/show";
+        modelMap.addAttribute("breadcrumbs", List.of(
+                Breadcrumb.of("/", "Главная"),
+                Breadcrumb.of("/dictionaries", "Справочники"),
+                Breadcrumb.current((String) modelMap.get("title"))));
+        return "dictionaries/simple";
     }
 
     @PostMapping("/colors/save")
@@ -138,19 +137,21 @@ public class DictionaryController {
             colorRepository.findAll().stream().filter(other -> id == null || !other.getId().equals(id))
                     .filter(other -> other.getCode().equalsIgnoreCase(code.trim())).findAny()
                     .ifPresent(other -> { throw new IllegalArgumentException("Цвет с таким кодом уже существует"); });
-            Color color = id == null ? new Color() : colorRepository.findById(id).orElseThrow();
+            Color color = id == null ? new Color() : colorRepository.findById(id)
+                    .orElseThrow(() -> new IllegalArgumentException("Цвет не найден"));
             color.setName(name.trim()); color.setCode(code.trim()); color.setHex(hex); color.setColorGroup(colorGroup);
             color.setSortOrder(sortOrder); color.setShortName(shortName == null || shortName.isBlank() ? null : shortName.trim());
             colorRepository.save(color);
             flash.addFlashAttribute("success", "Цвет сохранён");
-        } catch (RuntimeException e) { flash.addFlashAttribute("error", e.getMessage()); }
+        } catch (RuntimeException e) { flash.addFlashAttribute("error", readableMessage(e, "Не удалось сохранить цвет")); }
         return "redirect:/dictionaries/colors";
     }
 
     @PostMapping("/colors/{id}/archive")
     public String archiveColor(@PathVariable Long id, @RequestParam(defaultValue = "true") boolean archived,
                                RedirectAttributes flash) {
-        Color color = colorRepository.findById(id).orElseThrow();
+        Color color = colorRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Цвет не найден"));
         color.setArchived(archived);
         colorRepository.save(color);
         flash.addFlashAttribute("success", archived ? "Цвет отключён" : "Цвет включён");
@@ -165,7 +166,8 @@ public class DictionaryController {
         try {
             if (name == null || name.isBlank()) throw new IllegalArgumentException("Укажите название типа");
             if (name.trim().length() > 50) throw new IllegalArgumentException("Название типа не должно быть длиннее 50 символов");
-            ColorFinish finish = id == null ? new ColorFinish() : colorFinishRepository.findById(id).orElseThrow();
+            ColorFinish finish = id == null ? new ColorFinish() : colorFinishRepository.findById(id)
+                    .orElseThrow(() -> new IllegalArgumentException("Тип цвета не найден"));
             colorFinishRepository.findAll().stream().filter(other -> other.getName().equalsIgnoreCase(name.trim()))
                     .filter(other -> id == null || !other.getId().equals(id)).findAny()
                     .ifPresent(other -> { throw new IllegalArgumentException("Тип с таким названием уже существует"); });
@@ -180,13 +182,14 @@ public class DictionaryController {
             colorFinishRepository.save(finish);
             if (defaultFinish) flash.addFlashAttribute("success", "Тип цвета сохранён как тип по умолчанию");
             else flash.addFlashAttribute("success", "Тип цвета сохранён");
-        } catch (RuntimeException e) { flash.addFlashAttribute("error", e.getMessage()); }
+        } catch (RuntimeException e) { flash.addFlashAttribute("error", readableMessage(e, "Не удалось сохранить тип цвета")); }
         return "redirect:/dictionaries/color-finishes";
     }
 
     @PostMapping("/color-finishes/{id}/deactivate")
     public String deactivateFinish(@PathVariable Long id, RedirectAttributes flash) {
-        ColorFinish finish = colorFinishRepository.findById(id).orElseThrow();
+        ColorFinish finish = colorFinishRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Тип цвета не найден"));
         if (finish.isDefaultFinish()) flash.addFlashAttribute("error", "Сначала назначьте типом по умолчанию другой тип.");
         else { finish.setActive(false); colorFinishRepository.save(finish); flash.addFlashAttribute("success", "Тип цвета отключён"); }
         return "redirect:/dictionaries/color-finishes";
@@ -194,7 +197,8 @@ public class DictionaryController {
 
     @PostMapping("/color-finishes/{id}/activate")
     public String activateFinish(@PathVariable Long id, RedirectAttributes flash) {
-        ColorFinish finish = colorFinishRepository.findById(id).orElseThrow();
+        ColorFinish finish = colorFinishRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Тип цвета не найден"));
         finish.setActive(true);
         colorFinishRepository.save(finish);
         flash.addFlashAttribute("success", "Тип цвета включён");
@@ -275,10 +279,10 @@ public class DictionaryController {
                                 "чтобы сохранить историю и целостность данных. Сначала измените цвет в карточке варианта.");
             } else {
                 colorRepository.deleteById(id);
-                flash.addFlashAttribute("success", "Цвет полностью удален.");
+                flash.addFlashAttribute("success", "Цвет полностью удалён.");
             }
         } catch (Exception e) {
-            flash.addFlashAttribute("error", "Ошибка при удалении: " + e.getMessage());
+            flash.addFlashAttribute("error", "Не удалось удалить цвет. Обновите страницу и попробуйте ещё раз.");
         }
         return "redirect:/dictionaries/colors";
     }
@@ -292,15 +296,22 @@ public class DictionaryController {
                                 "Чтобы удалить его, сначала измените тип отделки в карточках соответствующих вариантов.");
             } else {
                 colorFinishRepository.deleteById(id);
-                flash.addFlashAttribute("success", "Тип цвета полностью удален.");
+                flash.addFlashAttribute("success", "Тип цвета полностью удалён.");
             }
         } catch (Exception e) {
-            flash.addFlashAttribute("error", "Ошибка при удалении: " + e.getMessage());
+            flash.addFlashAttribute("error", "Не удалось удалить тип цвета. Обновите страницу и попробуйте ещё раз.");
         }
         return "redirect:/dictionaries/color-finishes";
     }
 
     // === МОДЕЛИ ===
+
+    private String readableMessage(RuntimeException exception, String fallback) {
+        return exception.getMessage() == null || exception.getMessage().isBlank()
+                ? fallback
+                : exception.getMessage();
+    }
+
     @GetMapping("/brands/{brandId}/models")
     public String showModels(@PathVariable Long brandId, ModelMap modelMap) {
         log.info(">>> ЗАХОДИМ В showModels, brandId = {}", brandId);

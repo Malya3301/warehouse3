@@ -758,7 +758,7 @@
                 REF_CACHE = data.items || [];
                 renderRefs(REF_CACHE);
             })
-            .catch(function (err) { refListError(err.message); });
+            .catch(function () { refListError('Проверьте соединение и попробуйте обновить страницу.'); });
     }
     window.refsReload = loadRefs;
 
@@ -770,7 +770,13 @@
     function renderRefs(items) {
         var list = refEl('refList');
         var empty = refEl('refEmpty');
-        if (empty) { empty.classList.toggle('d-none', items.length > 0); }
+        if (empty) {
+            var searching = refEl('refSearch') && refEl('refSearch').value.trim();
+            empty.textContent = searching
+                ? 'По вашему запросу ничего не найдено. Измените запрос или очистите поиск.'
+                : 'Здесь пока ничего нет. Нажмите «➕ Добавить», чтобы создать первую запись.';
+            empty.classList.toggle('d-none', items.length > 0);
+        }
         if (!items.length) { list.innerHTML = ''; return; }
 
         var html = '';
@@ -779,6 +785,9 @@
             html += '<div class="ref-name">' + refEscape(item.name);
             if (window.REF_HAS_CODE && item.code) {
                 html += ' <span class="text-muted" style="font-weight:400;">(' + refEscape(item.code) + ')</span>';
+            }
+            if (item.archived) {
+                html += ' <span class="badge text-bg-secondary ms-2">В архиве</span>';
             }
             html += '</div>';
             var isBrand = window.REF_TYPE === 'brands';
@@ -799,8 +808,8 @@
                     html += '<button type="button" class="btn btn-sm btn-outline-danger" onclick="refArchive(' +
                             item.id + ')">В архив</button>';
                 }
-                html += '<button type="button" class="btn btn-sm btn-danger text-white" ' +
-                    'onclick="refDelete(' + item.id + ')" title="Удалить навсегда (если не используется)">🗑️</button>';
+                html += '<button type="button" class="btn btn-sm btn-outline-danger" ' +
+                    'onclick="refDelete(' + item.id + ')" title="Удалить запись">🗑️ Удалить</button>';
                 html += '</div>';
             }
             html += '</div>';
@@ -813,16 +822,16 @@
             return;
         }
 
-        var csrfMeta = document.querySelector('meta[name="_csrf"]');
-        var headerMeta = document.querySelector('meta[name="_csrf_header"]');
-        var headers = { 'Accept': 'application/json' };
-        if (csrfMeta && headerMeta) {
-            headers[headerMeta.content] = csrfMeta.content;
-        }
-
-        fetch('/dictionaries/api/refs/' + encodeURIComponent(window.REF_TYPE) + '/' + id, {
-            method: 'DELETE',
-            headers: headers
+        var params = new URLSearchParams();
+        var csrf = refEl('refCsrf');
+        if (csrf) { params.set(csrf.name, csrf.value); }
+        fetch('/dictionaries/api/refs/' + encodeURIComponent(window.REF_TYPE) + '/' + id + '/delete', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                'Accept': 'application/json'
+            },
+            body: params.toString()
         })
             .then(function (response) {
                 return response.json().then(function (data) {
@@ -835,11 +844,11 @@
                     loadRefs();
                 } else {
                     // Сервер вернул ошибку (например, "Нельзя удалить: используется")
-                    alert(result.data.message || 'Не удалось удалить запись.');
+                    alert(result.data.message || 'Не удалось удалить запись. Обновите страницу и попробуйте ещё раз.');
                 }
             })
-            .catch(function (err) {
-                alert('Ошибка сети: ' + err.message);
+            .catch(function () {
+                alert('Не удалось связаться с сервером. Проверьте соединение и попробуйте ещё раз.');
             });
     }
 
@@ -897,7 +906,7 @@
             })
             .catch(function (err) {
                 refEl('refSaveBtn').disabled = false;
-                refError('Сервер не ответил: ' + err.message);
+                refError('Не удалось связаться с сервером. Проверьте соединение и попробуйте ещё раз.');
             });
     }
 
@@ -926,7 +935,7 @@
                 }
                 loadRefs();
             })
-            .catch(function (err) { alert('Сервер не ответил: ' + err.message); });
+            .catch(function () { alert('Не удалось связаться с сервером. Проверьте соединение и попробуйте ещё раз.'); });
     }
 
     function refArchive(id) {

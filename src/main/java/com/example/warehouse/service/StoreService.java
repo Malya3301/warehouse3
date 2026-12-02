@@ -2,6 +2,7 @@ package com.example.warehouse.service;
 
 import com.example.warehouse.catalog.Store;
 import com.example.warehouse.catalog.repository.StoreRepository;
+import com.example.warehouse.catalog.repository.OperationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -12,10 +13,9 @@ import java.util.List;
 /**
  * Справочник магазинов.
  *
- * Физического удаления нет: архивация — это флаг is_archived. Название уникально
- * среди активных магазинов без учёта регистра (частичный индекс uq_stores_name_active, V9),
- * поэтому проверка дубля дублируется здесь — чтобы показать понятное сообщение,
- * а не ошибку базы.
+ * Архивация сохраняет магазин для истории. Физическое удаление разрешено только для
+ * магазина, который ещё не использовался в операциях. Название проверяется без учёта
+ * регистра среди активных и архивных записей, чтобы пользователь получил понятную ошибку.
  */
 @Service
 @RequiredArgsConstructor
@@ -23,6 +23,7 @@ import java.util.List;
 public class StoreService {
 
     private final StoreRepository storeRepository;
+    private final OperationRepository operationRepository;
 
     @Transactional(readOnly = true)
     public List<Store> listActive(String query) {
@@ -37,10 +38,15 @@ public class StoreService {
         return storeRepository.findAllByOrderByName().stream().filter(Store::isArchived).toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<Store> listAll() {
+        return storeRepository.findAllByOrderByName();
+    }
+
     @Transactional
     public Store create(String name, String address, String phone, String note) {
         String cleanName = cleanName(name);
-        if (storeRepository.existsByNameIgnoreCaseAndArchivedFalse(cleanName)) {
+        if (storeRepository.findByNameIgnoreCase(cleanName).isPresent()) {
             throw new IllegalArgumentException("Магазин с названием «" + cleanName + "» уже есть в списке");
         }
         Store store = new Store();
@@ -57,7 +63,7 @@ public class StoreService {
                 .orElseThrow(() -> new IllegalArgumentException("Магазин не найден"));
         String cleanName = cleanName(name);
         // Дубль проверяем у другого магазина: своё же название менять на «то же» можно.
-        storeRepository.findByNameIgnoreCaseAndArchivedFalse(cleanName).ifPresent(other -> {
+        storeRepository.findByNameIgnoreCase(cleanName).ifPresent(other -> {
             if (!other.getId().equals(id)) {
                 throw new IllegalArgumentException("Магазин с названием «" + cleanName + "» уже есть в списке");
             }
@@ -93,6 +99,17 @@ public class StoreService {
         Store saved = storeRepository.save(store);
         log.info("Магазин {} возвращён из архива (id {})", saved.getName(), id);
         return saved;
+    }
+
+    @Transactional
+    public void deleteUnused(Long id) {
+        Store store = storeRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Магазин не найден"));
+        if (operationRepository.existsByStoreId(id)) {
+            throw new IllegalArgumentException("Нельзя удалить: магазин указан в истории операций.");
+        }
+        storeRepository.delete(store);
+        log.info("Удалён неиспользуемый магазин {} (id {})", store.getName(), id);
     }
 
     /** Активный магазин по id — для привязки выгрузки. */

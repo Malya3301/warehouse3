@@ -26,10 +26,25 @@ class ColorDictionaryPageTest {
         mvc.perform(get("/dictionaries/colors"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("dictionaries/colors"))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-hex-picker")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-hex-picker")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Показать отключённые")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("🗑️ Удалить")));
         mvc.perform(get("/dictionaries/color-finishes"))
                 .andExpect(status().isOk())
-                .andExpect(view().name("dictionaries/color-finishes"));
+                .andExpect(view().name("dictionaries/color-finishes"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Показать отключённые")));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void simpleDictionariesUseSharedTemplate() throws Exception {
+        for (String type : new String[]{"brands", "materials", "shapes", "genders",
+                "accessory-types", "accessory-materials"}) {
+            mvc.perform(get("/dictionaries/" + type))
+                    .andExpect(status().isOk())
+                    .andExpect(view().name("dictionaries/simple"))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString("Показать архивные")));
+        }
     }
 
     @Test

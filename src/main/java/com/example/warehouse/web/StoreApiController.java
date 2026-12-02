@@ -40,11 +40,10 @@ public class StoreApiController {
     @GetMapping("/dictionaries/stores/list")
     public List<StoreDto> list(@RequestParam(required = false) String q,
                                @RequestParam(defaultValue = "0") String archived) {
-        List<Store> stores = "1".equals(archived) || "true".equalsIgnoreCase(archived)
-                ? storeService.listArchived()
-                : storeService.listActive(q);
-        if ("1".equals(archived) || "true".equalsIgnoreCase(archived)) {
-            // Архив тоже фильтруем по поиску — иначе переключатель «Архив» искал бы «мимо».
+        boolean showArchived = "1".equals(archived) || "true".equalsIgnoreCase(archived);
+        List<Store> stores = showArchived ? storeService.listAll() : storeService.listActive(q);
+        if (showArchived) {
+            // При включённом переключателе ищем среди активных и архивных магазинов.
             String needle = q == null ? "" : q.trim().toLowerCase();
             if (!needle.isEmpty()) {
                 stores = stores.stream()
@@ -56,7 +55,7 @@ public class StoreApiController {
         return stores.stream().map(StoreDto::of).toList();
     }
 
-    /** Добавление магазина. Дубль названия среди активных — понятная ошибка, а не 500. */
+    /** Добавление магазина. Дубль названия среди всех записей — понятная ошибка, а не 500. */
     @PostMapping("/dictionaries/stores")
     public ResponseEntity<?> create(@RequestParam String name,
                                     @RequestParam(required = false) String address,
@@ -85,6 +84,14 @@ public class StoreApiController {
     @PostMapping("/dictionaries/stores/{id}/restore")
     public ResponseEntity<?> restore(@PathVariable Long id) {
         return respond(() -> StoreDto.of(storeService.restore(id)));
+    }
+
+    @PostMapping("/dictionaries/stores/{id}/delete")
+    public ResponseEntity<?> delete(@PathVariable Long id) {
+        return respond(() -> {
+            storeService.deleteUnused(id);
+            return Boolean.TRUE;
+        });
     }
 
     /**

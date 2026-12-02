@@ -1,32 +1,44 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="ru">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Цвета</title>
-<link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
-<style>.swatch{width:28px;height:24px;border:1px solid #adb5bd;border-radius:4px;display:inline-block;vertical-align:middle}.transparent{background-color:#fff!important;background-image:linear-gradient(45deg,#bbb 25%,transparent 25%),linear-gradient(-45deg,#bbb 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#bbb 75%),linear-gradient(-45deg,transparent 75%,#bbb 75%);background-size:8px 8px;background-position:0 0,0 4px,4px -4px,-4px 0}</style>
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Цвета</title>
+    <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
+    <style>
+        .dict-page{max-width:1100px;margin:0 auto;padding:4px 10px 8px}.dict-toolbar,.color-card{border-color:#e2d6e5;box-shadow:0 2px 8px rgba(94,35,102,.07)}
+        .color-card{border-radius:12px;transition:box-shadow .15s ease,transform .15s ease}.color-card:hover{box-shadow:0 5px 16px rgba(94,35,102,.13);transform:translateY(-1px)}
+        .swatch{width:34px;height:30px;border:1px solid #adb5bd;border-radius:6px;display:inline-block;vertical-align:middle}.transparent{background-color:#fff!important;background-image:linear-gradient(45deg,#bbb 25%,transparent 25%),linear-gradient(-45deg,#bbb 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#bbb 75%),linear-gradient(-45deg,transparent 75%,#bbb 75%);background-size:8px 8px;background-position:0 0,0 4px,4px -4px,-4px 0}
+    </style>
 </head>
 <body class="bg-light"><nav th:replace="~{fragments/layout :: navbar('')}"></nav>
-<main class="container py-3" style="max-width:1000px"><div th:replace="~{fragments/layout :: messages}"></div>
-<nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
-<header class="d-flex justify-content-between align-items-center mb-3"><h1 class="h4 mb-0">Цвета</h1><a class="btn btn-outline-secondary" th:href="@{/dictionaries}">← Справочники</a></header>
-<section class="card mb-3" th:if="${canEditCatalog}"><div class="card-header">Добавить цвет</div><form class="card-body row g-2 align-items-end" method="post" th:action="@{/dictionaries/colors/save}">
-<input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
-<div class="col-md-2"><label class="form-label">Название</label><input class="form-control" name="name" required></div><div class="col-md-2"><label class="form-label">Код</label><input class="form-control" name="code" required></div>
-<div class="col-md-1"><label class="form-label">Цвет</label><input class="form-control form-control-color" type="color" data-hex-picker value="#808080" title="Выберите цвет"></div><div class="col-md-2"><label class="form-label">Hex</label><input class="form-control" name="hex" data-hex-text value="#808080" pattern="^#[0-9A-Fa-f]{6}$"></div>
-<div class="col-md-2"><label class="form-label">Группа</label><select class="form-select" name="colorGroup"><option value="REGULAR">Обычный</option><option value="METAL">Металлик</option><option value="TRANSPARENT">Прозрачный</option></select></div>
-<div class="col-md-2"><label class="form-label">Коротко</label><input class="form-control" name="shortName"></div><div class="col-md-1"><label class="form-label">Порядок</label><input class="form-control" type="number" name="sortOrder"></div><div class="col-md-1"><button class="btn btn-primary">Добавить</button></div></form></section>
-<div class="list-group"><article class="list-group-item" th:each="c : ${items}"><form class="row g-2 align-items-end" method="post" th:action="@{/dictionaries/colors/save}">
-<input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"><input type="hidden" name="id" th:value="${c.id}">
-<div class="col-auto"><span class="swatch" th:classappend="${c.colorGroup.name() == 'TRANSPARENT'} ? 'transparent'" th:style="${c.colorGroup.name() == 'TRANSPARENT'} ? '' : 'background:' + c.hex"></span></div>
-<div class="col"><label class="form-label">Название</label><input class="form-control" name="name" th:value="${c.name}" required></div><div class="col"><label class="form-label">Код</label><input class="form-control" name="code" th:value="${c.code}" required></div>
-<div class="col-auto"><label class="form-label">Цвет</label><input class="form-control form-control-color" type="color" data-hex-picker th:value="${c.hex}"></div><div class="col"><label class="form-label">Hex</label><input class="form-control" name="hex" data-hex-text th:value="${c.hex}" pattern="^#[0-9A-Fa-f]{6}$"></div><div class="col"><label class="form-label">Группа</label><select class="form-select" name="colorGroup"><option value="REGULAR" th:selected="${c.colorGroup.name() == 'REGULAR'}">Обычный</option><option value="METAL" th:selected="${c.colorGroup.name() == 'METAL'}">Металлик</option><option value="TRANSPARENT" th:selected="${c.colorGroup.name() == 'TRANSPARENT'}">Прозрачный</option></select></div>
-<div class="col"><label class="form-label">Коротко</label><input class="form-control" name="shortName" th:value="${c.shortName}"></div><div class="col-auto"><label class="form-label">Порядок</label><input class="form-control" type="number" name="sortOrder" th:value="${c.sortOrder}" style="width:90px"></div><div class="col-auto" th:if="${canEditCatalog}"><button class="btn btn-outline-primary">Сохранить</button></div><span th:if="${c.archived}" class="badge text-bg-secondary">Отключён</span></form><form th:if="${canEditCatalog}" method="post" th:action="@{/dictionaries/colors/{id}/archive(id=${c.id})}"><input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"><input type="hidden" name="archived" th:value="${!c.archived}"><button class="btn btn-outline-secondary" th:text="${c.archived} ? 'Включить' : 'Отключить'"></button></form><!-- Существующая форма архивации -->
-
-    <!-- === НОВАЯ ФОРМА ПОЛНОГО УДАЛЕНИЯ === -->
-    <form th:if="${canEditCatalog}" method="post" th:action="@{/dictionaries/colors/{id}/delete(id=${c.id})}"
-          onsubmit="return confirm('ВНИМАНИЕ: Вы собираетесь удалить этот цвет НАВСЕГДА.\nЭто действие нельзя отменить.\n\nПродолжить?');">
+<main class="dict-page py-3">
+    <div th:replace="~{fragments/layout :: messages}"></div><nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2"><h1 class="mb-0 fs-4">🎨 Цвета</h1><a class="btn btn-outline-secondary" th:href="@{/dictionaries}">← К справочникам</a></div>
+    <div class="card dict-toolbar mb-3"><div class="card-body py-3"><div class="row g-2 align-items-center">
+        <div class="col-12 col-md"><input id="colorSearch" type="search" class="form-control form-control-lg" placeholder="Поиск по названию или коду" oninput="filterColors()"></div>
+        <div class="col-auto form-check ms-2"><input class="form-check-input" type="checkbox" id="showDisabledColors" onchange="filterColors()"><label class="form-check-label" for="showDisabledColors">Показать отключённые</label></div>
+        <div class="col-12 col-md-auto" th:if="${canEditCatalog}"><button type="button" class="btn btn-primary btn-lg w-100" onclick="focusNewColor()">➕ Добавить</button></div>
+    </div></div></div>
+    <section id="newColor" class="card color-card mb-3" th:if="${canEditCatalog}"><div class="card-header fw-semibold">Новый цвет</div><form class="card-body row g-3 align-items-end" method="post" th:action="@{/dictionaries/colors/save}">
         <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
-        <button class="btn btn-outline-danger" title="Удалить навсегда">🗑️</button>
-    </form></article>
-<div class="alert alert-info" th:if="${#lists.isEmpty(items)}">Здесь пока нет цветов.</div></div>
-<p class="mt-3"><a th:href="@{/dictionaries/color-finishes}">Настроить типы цветов →</a></p></main>
-<script>document.querySelectorAll('form').forEach(form=>{const picker=form.querySelector('[data-hex-picker]'),text=form.querySelector('[data-hex-text]');if(!picker||!text)return;picker.addEventListener('input',()=>text.value=picker.value.toUpperCase());text.addEventListener('input',()=>{if(/^#[0-9a-fA-F]{6}$/.test(text.value))picker.value=text.value;});});</script></body></html>
+        <div class="col-sm-6 col-lg-3"><label class="form-label">Название</label><input id="newColorName" class="form-control" name="name" maxlength="50" required></div><div class="col-sm-6 col-lg-2"><label class="form-label">Код</label><input class="form-control" name="code" maxlength="50" required></div>
+        <div class="col-auto"><label class="form-label">Цвет</label><input class="form-control form-control-color" type="color" data-hex-picker value="#808080"></div><div class="col-sm-4 col-lg-2"><label class="form-label">Hex</label><input class="form-control" name="hex" data-hex-text value="#808080" pattern="^#[0-9A-Fa-f]{6}$" required></div>
+        <div class="col-sm-6 col-lg-2"><label class="form-label">Группа</label><select class="form-select" name="colorGroup"><option value="REGULAR">Обычный</option><option value="METAL">Металлик</option><option value="TRANSPARENT">Прозрачный</option></select></div><div class="col-sm-6 col-lg-2"><label class="form-label">Коротко</label><input class="form-control" name="shortName" maxlength="50"></div><div class="col-sm-4 col-lg-1"><label class="form-label">Порядок</label><input class="form-control" type="number" name="sortOrder"></div><div class="col-auto"><button class="btn btn-primary">Сохранить</button></div>
+    </form></section>
+    <div id="colorList" class="d-grid gap-3">
+        <article class="card color-card color-item" th:each="c : ${items}" th:attr="data-archived=${c.archived},data-search=${#strings.toLowerCase(c.name + ' ' + c.code)}"><div class="card-body">
+            <div class="d-flex align-items-center gap-2 mb-3"><span class="swatch" th:classappend="${c.colorGroup.name() == 'TRANSPARENT'} ? 'transparent'" th:style="${c.colorGroup.name() == 'TRANSPARENT'} ? '' : 'background:' + c.hex"></span><div><strong th:text="${c.name}">Цвет</strong> <span class="text-muted" th:text="${'(' + c.code + ')'}">(CODE)</span></div><span th:if="${c.archived}" class="badge text-bg-secondary ms-auto">Отключён</span></div>
+            <form class="row g-2 align-items-end" method="post" th:action="@{/dictionaries/colors/save}"><input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"><input type="hidden" name="id" th:value="${c.id}">
+                <div class="col-sm-6 col-lg"><label class="form-label">Название</label><input class="form-control" name="name" th:value="${c.name}" maxlength="50" required></div><div class="col-sm-6 col-lg"><label class="form-label">Код</label><input class="form-control" name="code" th:value="${c.code}" maxlength="50" required></div>
+                <div class="col-auto"><label class="form-label">Цвет</label><input class="form-control form-control-color" type="color" data-hex-picker th:value="${c.hex}"></div><div class="col-sm-4 col-lg"><label class="form-label">Hex</label><input class="form-control" name="hex" data-hex-text th:value="${c.hex}" pattern="^#[0-9A-Fa-f]{6}$" required></div>
+                <div class="col-sm-6 col-lg"><label class="form-label">Группа</label><select class="form-select" name="colorGroup"><option value="REGULAR" th:selected="${c.colorGroup.name() == 'REGULAR'}">Обычный</option><option value="METAL" th:selected="${c.colorGroup.name() == 'METAL'}">Металлик</option><option value="TRANSPARENT" th:selected="${c.colorGroup.name() == 'TRANSPARENT'}">Прозрачный</option></select></div><div class="col-sm-6 col-lg"><label class="form-label">Коротко</label><input class="form-control" name="shortName" th:value="${c.shortName}" maxlength="50"></div><div class="col-sm-4 col-lg-1"><label class="form-label">Порядок</label><input class="form-control" type="number" name="sortOrder" th:value="${c.sortOrder}"></div><div class="col-auto" th:if="${canEditCatalog}"><button class="btn btn-outline-primary">Изменить</button></div>
+            </form>
+            <div class="d-flex gap-2 mt-3 flex-wrap" th:if="${canEditCatalog}"><form method="post" th:action="@{/dictionaries/colors/{id}/archive(id=${c.id})}"><input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"><input type="hidden" name="archived" th:value="${!c.archived}"><button class="btn btn-sm" th:classappend="${c.archived} ? 'btn-outline-success' : 'btn-outline-secondary'" th:text="${c.archived} ? 'Вернуть' : 'В архив'"></button></form><form method="post" th:action="@{/dictionaries/colors/{id}/delete(id=${c.id})}" onsubmit="return confirm('Удалить этот цвет навсегда? Это действие нельзя отменить.');"><input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"><button class="btn btn-sm btn-outline-danger">🗑️ Удалить</button></form></div>
+        </div></article>
+    </div>
+    <div id="colorEmpty" class="alert alert-info mt-3 d-none">Цвета не найдены. Измените поиск или включите показ отключённых.</div><p class="mt-3"><a th:href="@{/dictionaries/color-finishes}">Настроить типы цветов →</a></p>
+</main>
+<script>
+function focusNewColor(){document.getElementById('newColor').scrollIntoView({behavior:'smooth'});document.getElementById('newColorName').focus()}
+function filterColors(){const q=document.getElementById('colorSearch').value.trim().toLowerCase(),arch=document.getElementById('showDisabledColors').checked;let n=0;document.querySelectorAll('.color-item').forEach(i=>{const show=(i.dataset.archived==='false'||arch)&&i.dataset.search.includes(q);i.classList.toggle('d-none',!show);if(show)n++});document.getElementById('colorEmpty').classList.toggle('d-none',n>0)}
+document.querySelectorAll('form').forEach(f=>{const p=f.querySelector('[data-hex-picker]'),t=f.querySelector('[data-hex-text]');if(!p||!t)return;p.addEventListener('input',()=>t.value=p.value.toUpperCase());t.addEventListener('input',()=>{if(/^#[0-9a-fA-F]{6}$/.test(t.value))p.value=t.value})});filterColors();
+</script></body></html>

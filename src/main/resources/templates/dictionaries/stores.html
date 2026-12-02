@@ -7,7 +7,8 @@
     <link th:href="@{/css/bootstrap.min.css}" rel="stylesheet">
     <style>
         .dict-page { max-width: 900px; margin: 0 auto; padding: 4px 10px 8px; }
-        .store-card { border: 1px solid #dee2e6; border-radius: 10px; background: #fff; padding: 10px 12px; }
+        .store-card { border: 1px solid #e2d6e5; border-radius: 12px; background: #fff; padding: 14px 16px; box-shadow: 0 2px 8px rgba(94,35,102,.07); transition: box-shadow .15s ease, transform .15s ease; }
+        .store-card:hover { box-shadow: 0 5px 16px rgba(94,35,102,.13); transform: translateY(-1px); }
         .store-name { font-size: 1.05rem; font-weight: 700; }
         .store-meta { color: #5c636a; font-size: .9375rem; }
     </style>
@@ -35,12 +36,12 @@
                 <div class="col-auto">
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="showArchived" onchange="storeSearchChanged()">
-                        <label class="form-check-label" for="showArchived">Архив</label>
+                        <label class="form-check-label" for="showArchived">Показать архивные</label>
                     </div>
                 </div>
                 <div class="col-12 col-md-auto" th:if="${canEditCatalog}">
                     <button type="button" class="btn btn-primary btn-lg w-100" onclick="openStoreModal(null)">
-                        ➕ Добавить магазин
+                        ➕ Добавить
                     </button>
                 </div>
             </div>
@@ -49,7 +50,7 @@
 
     <div id="storeList"></div>
     <div id="storeEmpty" class="alert alert-info d-none">
-        Здесь пока ничего нет. Нажмите «➕ Добавить магазин», чтобы завести первый.
+        Здесь пока ничего нет. Нажмите «➕ Добавить», чтобы создать первый магазин.
     </div>
 </div>
 
@@ -100,7 +101,9 @@
             if (s.address) { meta.push('📍 ' + storeEscape(s.address)); }
             if (s.phone) { meta.push('📞 ' + storeEscape(s.phone)); }
             html += '<div class="store-card mb-2">';
-            html += '<div class="store-name">' + storeEscape(s.name) + '</div>';
+            html += '<div class="store-name">' + storeEscape(s.name);
+            if (s.archived) { html += ' <span class="badge text-bg-secondary ms-2">В архиве</span>'; }
+            html += '</div>';
             if (meta.length) { html += '<div class="store-meta">' + meta.join(' · ') + '</div>'; }
             if (s.note) { html += '<div class="store-meta">' + storeEscape(s.note) + '</div>'; }
             if (window.STORE_CAN_EDIT) {
@@ -114,6 +117,8 @@
                     html += '<button type="button" class="btn btn-sm btn-outline-danger" onclick="storeArchive(' +
                             s.id + ', \'' + storeEscape(s.name).replace(/'/g, '') + '\')">В архив</button>';
                 }
+                html += '<button type="button" class="btn btn-sm btn-outline-danger" onclick="storeDelete(' +
+                        s.id + ', \'' + storeEscape(s.name).replace(/'/g, '') + '\')">🗑️ Удалить</button>';
                 html += '</div>';
             }
             html += '</div>';
@@ -142,6 +147,13 @@
             return;
         }
         storePost('/dictionaries/stores/' + id + '/restore', loadStores);
+    }
+
+    function storeDelete(id, name) {
+        if (!confirm('Удалить магазин «' + name + '» навсегда? Это действие нельзя отменить.')) {
+            return;
+        }
+        storePost('/dictionaries/stores/' + id + '/delete', loadStores);
     }
 
     loadStores();
