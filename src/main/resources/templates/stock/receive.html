@@ -232,7 +232,7 @@
                                     <button type="button" class="btn btn-outline-primary" id="cameraBtn" onclick="toggleCamera()">📷 Сканировать камерой</button>
                                 </div>
                                 <div id="cameraBox" class="mt-2" style="max-width: 420px;"></div>
-                                <div id="cellScanMessage" class="small mt-1"></div>
+                                <div id="cellScanMessage" class="small mt-1" role="status"></div>
                             </div>
 
                             <!-- 3) Результат выбора -->
@@ -401,13 +401,23 @@
         }
     }
 
+    let activeCellScan;
     function onCellScan(code) {
-        fetch('/api/scan/' + encodeURIComponent(code), { headers: { 'Accept': 'application/json' } })
-            .then(function (r) { return r.json(); })
+        if (activeCellScan) activeCellScan.abort();
+        const request = new AbortController();
+        activeCellScan = request;
+        fetch('/api/scan/' + encodeURIComponent(code), {
+            headers: { 'Accept': 'application/json' }, signal: request.signal
+        })
+            .then(function (r) {
+                if (!r.ok || r.redirected) throw new Error('Scan request failed');
+                return r.json();
+            })
             .then(function (result) {
-                if (!result.found || result.type !== 'CELL') {
+                if (activeCellScan !== request) return;
+                if (!result.found || result.type !== 'CELL' || result.locationType !== 'SHELF') {
                     cellScanner.beep(false);
-                    cellScanMessage(result.message || 'Это не код ячейки. Нужен код, начинающийся с 2.', false);
+                    cellScanMessage(!result.found && result.message ? result.message : 'Для приёмки отсканируйте ячейку склада.', false);
                     cellScanner.focus();
                     return;
                 }
@@ -452,9 +462,11 @@
                     : 'Ячейка выбрана. В ней пусто.', true);
                 cellScanner.focus();
             })
-            .catch(function (err) {
+            .catch(function () {
+                if (request.signal.aborted) return;
                 cellScanner.beep(false);
-                cellScanMessage('Сервер не ответил: ' + err.message, false);
+                cellScanMessage('Не удалось проверить ячейку. Проверьте соединение и отсканируйте код ещё раз.', false);
+                cellScanner.focus();
             });
     }
 
@@ -464,17 +476,7 @@
     });
 
     function toggleCamera() {
-        var box = document.getElementById('cameraBox');
-        var btn = document.getElementById('cameraBtn');
-        if (cellScanner.cameraRunning) {
-            cellScanner.stopCamera();
-            box.innerHTML = '';
-            btn.textContent = '📷 Сканировать камерой';
-            return;
-        }
-        box.innerHTML = '<div id="cameraReader" class="border rounded bg-white"></div>';
-        btn.textContent = '⏹ Остановить камеру';
-        cellScanner.startCamera('cameraReader');
+        cellScanner.toggleCamera(document.getElementById('cameraBox'), document.getElementById('cameraBtn'));
     }
 
     function onBrandChange() {
@@ -1306,6 +1308,13 @@
                 button.querySelector('.submit-label').textContent = 'Принимаем…';
             });
         }
+    });
+    window.addEventListener('pageshow', event => {
+        if (!event.persisted) return;
+        const button = document.getElementById('receiveSubmit');
+        button.disabled = false;
+        button.querySelector('.spinner-border').classList.add('d-none');
+        button.querySelector('.submit-label').textContent = '✅ Принять на склад';
     });
 
     function validateReceiveForm() {

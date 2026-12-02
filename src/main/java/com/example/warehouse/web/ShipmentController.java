@@ -41,6 +41,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
 
 /**
  * Выгрузка (шаг 7): страница сканирования, проведение одной операцией SHIPMENT
@@ -74,6 +76,8 @@ public class ShipmentController {
         if (!modelMap.containsAttribute("shipmentForm")) {
             modelMap.addAttribute("shipmentForm", new ShipmentForm());
         }
+        ShipmentForm form = (ShipmentForm) modelMap.get("shipmentForm");
+        if (isBlank(form.getRequestKey())) form.setRequestKey(UUID.randomUUID().toString());
         // Список «Кому»: активные магазины из справочника (необязательное поле).
         modelMap.addAttribute("stores", storeService.listActive(null));
         return "shipments/new";
@@ -86,7 +90,22 @@ public class ShipmentController {
     @PostMapping
     public String createShipment(@ModelAttribute("shipmentForm") ShipmentForm form,
                                  RedirectAttributes redirectAttributes) {
+        UUID requestKey = null;
+        Long userId = null;
         try {
+            if (!isBlank(form.getRequestKey())) {
+                try {
+                    requestKey = UUID.fromString(form.getRequestKey());
+                } catch (IllegalArgumentException ex) {
+                    form.setRequestKey(null);
+                    throw new IllegalArgumentException("Форма устарела. Проверьте позиции и подтвердите выгрузку ещё раз.");
+                }
+            }
+            AppUser user = currentUser();
+            userId = user.getId();
+            String replay = shipmentReplay(userId, requestKey);
+            if (replay != null) return replay;
+
             List<StockService.ShipmentLine> lines = new ArrayList<>();
             if (form.getLines() != null) {
                 for (ShipmentForm.Line line : form.getLines()) {
@@ -120,18 +139,34 @@ public class ShipmentController {
             if (storeId != null) {
                 store = storeService.requireActive(storeId);
             }
-            Operation operation = stockService.shipStock(lines, currentUser(), store,
-                    form.getRecipient(), form.getComment());
+            Operation operation = stockService.shipStock(lines, user, store,
+                    form.getRecipient(), form.getComment(), requestKey);
             log.info("Выгрузка #{} проведена: {} строк, кому='{}'", operation.getId(), lines.size(), form.getRecipient());
             return "redirect:/shipments/" + operation.getId() + "/done";
 
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return shipmentError(form, redirectAttributes, e.getMessage());
+        } catch (DataIntegrityViolationException e) {
+            String replay = shipmentReplay(userId, requestKey);
+            if (replay != null) return replay;
+            log.warn("Конфликт данных при выгрузке", e);
+            return shipmentError(form, redirectAttributes, "Данные склада изменились. Проверьте остатки и повторите.");
         } catch (RuntimeException e) {
-            log.warn("Выгрузка отклонена: {}", e.getMessage());
-            redirectAttributes.addFlashAttribute("error", "Выгрузка не проведена: " + e.getMessage());
-            // Введённые данные сохраняются: страница восстановит строки и «Кому»/«Комментарий».
-            redirectAttributes.addFlashAttribute("shipmentForm", form);
-            return "redirect:/shipments/new";
+            log.error("Ошибка проведения выгрузки", e);
+            return shipmentError(form, redirectAttributes, "Повторите попытку. Позиции сохранены в форме.");
         }
+    }
+
+    private String shipmentReplay(Long userId, UUID requestKey) {
+        if (userId == null || requestKey == null) return null;
+        return operationRepository.findByUserIdAndShipmentRequestKey(userId, requestKey)
+                .map(operation -> "redirect:/shipments/" + operation.getId() + "/done").orElse(null);
+    }
+
+    private String shipmentError(ShipmentForm form, RedirectAttributes redirectAttributes, String message) {
+        redirectAttributes.addFlashAttribute("error", "Выгрузка не проведена: " + message);
+        redirectAttributes.addFlashAttribute("shipmentForm", form);
+        return "redirect:/shipments/new";
     }
 
     /** Итог после проведения: «Выгрузка проведена», кнопки «Новая», «Отменить», ссылка на журнал. */

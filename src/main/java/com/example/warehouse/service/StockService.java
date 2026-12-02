@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Objects;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -75,6 +76,12 @@ public class StockService {
     @Transactional
     public Operation shipStock(List<ShipmentLine> lines, AppUser user, Store store,
                                String recipient, String comment) {
+        return shipStock(lines, user, store, recipient, comment, null);
+    }
+
+    @Transactional
+    public Operation shipStock(List<ShipmentLine> lines, AppUser user, Store store,
+                               String recipient, String comment, UUID requestKey) {
         if (lines == null || lines.isEmpty()) {
             throw new IllegalArgumentException("Выгрузка пуста: добавьте хотя бы одну позицию");
         }
@@ -86,12 +93,23 @@ public class StockService {
             }
             String key = line.variant().getId() + ":" + line.location().getId();
             mergedByKey.merge(key, line,
-                    (a, b) -> new ShipmentLine(a.variant(), a.location(), a.qty() + b.qty()));
+                    (a, b) -> {
+                        long total = (long) a.qty() + b.qty();
+                        if (total > Integer.MAX_VALUE) {
+                            throw new IllegalArgumentException("Суммарное количество товара слишком велико.");
+                        }
+                        return new ShipmentLine(a.variant(), a.location(), (int) total);
+                    });
         }
         List<ShipmentLine> effectiveLines = List.copyOf(mergedByKey.values());
 
         lockCellsForShipments(effectiveLines);
+        if (requestKey != null) {
+            var replay = operationRepository.findByUserIdAndShipmentRequestKey(user.getId(), requestKey);
+            if (replay.isPresent()) return replay.get();
+        }
         for (ShipmentLine line : effectiveLines) {
+            if (line.variant().isArchived()) throw new IllegalArgumentException("Товар в архиве.");
             int available = availableQty(line.variant(), line.location());
             if (line.qty() > available) {
                 throw new IllegalStateException(String.format(
@@ -107,6 +125,7 @@ public class StockService {
         operation.setCreatedAt(Instant.now());
         operation.setUser(user);
         operation.setStore(store);
+        operation.setShipmentRequestKey(requestKey);
         operation.setRecipient(recipient != null && !recipient.isBlank() ? recipient.trim() : null);
         operation.setComment(comment);
         operation = operationRepository.save(operation);
@@ -119,9 +138,13 @@ public class StockService {
 
     public record ShipmentLine(Variant variant, Location location, int qty) {}
 
-    public int availableQty(Variant variant, Location location) {
-        String type = location.getType() == null ? "" : location.getType();
-        if ("SUITCASE".equals(type) || "SHOWCASE".equals(type)) return 0;
+    private int availableQty(Variant variant, Location location) {
+        if (location.isArchived() || "SUITCASE".equals(location.getType())
+                || locationRepository.existsShowcaseLocation(location.getId())) return 0;
+        return storedQty(variant, location);
+    }
+
+    private int storedQty(Variant variant, Location location) {
         return stockRepository.findByVariantIdAndLocationId(variant.getId(), location.getId())
                 .map(Stock::getQty).orElse(0);
     }
@@ -200,7 +223,7 @@ public class StockService {
 
     @Transactional
     public Operation reverseOperation(Long operationId, AppUser user, String comment) {
-        Operation original = operationRepository.findById(operationId)
+        Operation original = operationRepository.findByIdForUpdate(operationId)
                 .orElseThrow(() -> new IllegalArgumentException("Операция не найдена: " + operationId));
         if (original.getReverses() != null) throw new IllegalStateException("Нельзя отменить операцию отмены");
         if (operationRepository.existsByReversesId(operationId)) throw new IllegalStateException("Операция уже была отменена");
@@ -309,7 +332,7 @@ public class StockService {
         lockCells(List.of(from, to));
         validateCellForVariant(to, variant); // <-- исправлено: раньше было validateCellForModel
 
-        int available = availableQty(variant, from);
+        int available = storedQty(variant, from);
         if (qty > available) {
             throw new IllegalStateException("Недостаточно остатка в исходной ячейке: доступно " + available + ", запрошено " + qty);
         }
@@ -330,6 +353,7 @@ public class StockService {
 
     @Transactional
     public Operation transferWholeCell(Location from, Location to, AppUser user, String comment) {
+        if (from.getId().equals(to.getId())) throw new IllegalArgumentException("Исходная и целевая ячейки совпадают");
         lockCells(List.of(from, to));
         List<Stock> stocksFrom = stockRepository.findPositiveByLocationId(from.getId());
         if (stocksFrom.isEmpty()) throw new IllegalArgumentException("Исходная ячейка пуста");

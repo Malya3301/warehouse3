@@ -58,7 +58,7 @@
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2" th:unless="${kiosk}">
         <div>
             <h1 class="mb-1">🔍 Сканер</h1>
-            <div class="text-muted">Отсканируйте штрихкод оправы или ячейки</div>
+            <div class="text-muted">Отсканируйте этикетку товара, ячейки или чемодана</div>
         </div>
         <div class="d-flex gap-2">
             <a th:href="@{/scan(kiosk=1)}" class="btn btn-outline-dark" target="_blank" rel="noopener">
@@ -86,12 +86,12 @@
             </div>
 
             <div id="cameraBox" class="mt-3" style="max-width: 420px;"></div>
-            <div id="scanMessage" class="scan-help mt-2"></div>
+            <div id="scanMessage" class="scan-help mt-2" role="status"></div>
         </div>
     </div>
 
     <!-- Результат поиска: заполняется скриптом ниже -->
-    <div id="resultArea" th:attr="data-initial-code=${initialCode}"></div>
+    <div id="resultArea" th:attr="data-initial-code=${initialCode},data-can-open-cells=${canWorkWithStock}"></div>
 </div>
 
 <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
@@ -134,21 +134,26 @@
         var html = '<div class="card shadow-sm result-card"><div class="card-body">';
         html += '<div class="result-title">' + escapeHtml(result.title) + '</div>';
         html += '<div class="result-sub mt-1">' + escapeHtml(result.subtitle || '') + '</div>';
+        html += '<div class="text-muted font-monospace mt-2">Код: ' + escapeHtml(result.barcode) + '</div>';
 
         if (result.type === 'VARIANT') {
             html += '<div class="mt-3 mb-2 place-row">Лежит:</div>';
             if (!result.cells || result.cells.length === 0) {
-                html += '<div class="place-row text-danger">На складе нет: ' +
-                        'ни одной ячейки с этой оправой.</div>';
+                html += '<div class="place-row text-danger">Товара нет ни в одной ячейке.</div>';
             } else {
                 html += '<div class="list-group">';
                 result.cells.forEach(function (cell) {
-                    html += '<a href="' + escapeHtml(cell.url) + '" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">';
+                    var placeType = cell.locationType === 'SUITCASE' ? 'Чемодан'
+                        : cell.locationType === 'SHOWCASE' ? 'Витрина' : '';
+                    var mayOpen = resultArea.dataset.canOpenCells === 'true';
+                    html += mayOpen
+                        ? '<a href="' + escapeHtml(cell.url) + '" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">'
+                        : '<div class="list-group-item d-flex justify-content-between align-items-center">';
                     html += '<span><span class="place-code">' + escapeHtml(cell.code) + '</span>';
                     html += '<span class="text-muted ms-2">' + escapeHtml(cell.warehouseName || '') +
-                            (cell.suitcase ? ' · ' + escapeHtml(cell.typeLabel()) : '') + '</span></span>';
+                            (placeType ? ' · ' + placeType : '') + '</span></span>';
                     html += '<span class="place-qty">' + cell.qty + ' шт.</span>';
-                    html += '</a>';
+                    html += mayOpen ? '</a>' : '</div>';
                 });
                 html += '</div>';
             }
@@ -158,7 +163,7 @@
             }
             html += '</div>';
         } else if (result.type === 'CELL') {
-            html += '<div class="mt-3 mb-2 place-row">В ячейке ' +
+            html += '<div class="mt-3 mb-2 place-row">В наличии ' +
                     '<span class="place-qty">' + result.totalQty + ' шт.</span>:</div>';
             if (!result.items || result.items.length === 0) {
                 html += '<div class="place-row text-muted">Пусто.</div>';
@@ -167,8 +172,8 @@
                 result.items.forEach(function (item) {
                     html += '<a href="' + escapeHtml(item.url) + '" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">';
                     html += '<span><span class="place-code">' + escapeHtml(item.title) + '</span>';
-                    html += '<span class="text-muted ms-2">' + escapeHtml(item.sizeLabel || '') +
-                            ' · ' + escapeHtml(item.barcode) + '</span></span>';
+                    html += '<span class="text-muted ms-2">' + (item.sizeLabel ? escapeHtml(item.sizeLabel) + ' · ' : '') +
+                            escapeHtml(item.barcode) + '</span></span>';
                     html += '<span class="place-qty">' + item.qty + ' шт.</span>';
                     html += '</a>';
                 });
@@ -176,7 +181,7 @@
             }
         }
 
-        if (result.url) {
+        if (result.url && (result.type !== 'CELL' || resultArea.dataset.canOpenCells === 'true')) {
             html += '<div class="mt-3"><a class="btn btn-outline-primary btn-lg" href="' +
                     escapeHtml(result.url) + '">Открыть карточку</a></div>';
         }
@@ -184,8 +189,14 @@
         resultArea.innerHTML = html;
     }
 
+    var activeLookup;
     function lookup(code) {
-        fetch('/api/scan/' + encodeURIComponent(code), { headers: { 'Accept': 'application/json' } })
+        if (activeLookup) activeLookup.abort();
+        var request = new AbortController();
+        activeLookup = request;
+        fetch('/api/scan/' + encodeURIComponent(code), {
+            headers: { 'Accept': 'application/json' }, signal: request.signal
+        })
             .then(function (response) {
                 if (!response.ok) {
                     throw new Error('HTTP ' + response.status);
@@ -193,14 +204,17 @@
                 return response.json();
             })
             .then(function (result) {
+                if (activeLookup !== request) return;
                 renderResult(result);
                 scanner.beep(!!result.found);
                 showMessage(result.found ? '' : (result.message || 'Код не найден.'), !!result.found);
                 scanner.focus();
             })
-            .catch(function (err) {
+            .catch(function () {
+                if (request.signal.aborted) return;
                 renderResult(null);
-                showMessage('Не удалось получить ответ сервера: ' + err.message, false);
+                showMessage('Не удалось проверить код. Проверьте соединение и отсканируйте его ещё раз.', false);
+                scanner.focus();
             });
     }
 
@@ -210,18 +224,7 @@
     });
 
     function toggleCamera() {
-        var box = document.getElementById('cameraBox');
-        var btn = document.getElementById('cameraBtn');
-        if (scanner.cameraRunning) {
-            scanner.stopCamera();
-            box.innerHTML = '';
-            btn.textContent = '📷 Сканировать камерой';
-            scanner.focus();
-            return;
-        }
-        box.innerHTML = '<div id="cameraReader" class="border rounded bg-white"></div>';
-        btn.textContent = '⏹ Остановить камеру';
-        scanner.startCamera('cameraReader');
+        scanner.toggleCamera(document.getElementById('cameraBox'), document.getElementById('cameraBtn'));
     }
 
     // Курсор всегда в поле ввода: клик по пустому месту не должен его терять.

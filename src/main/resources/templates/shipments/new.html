@@ -52,7 +52,7 @@
                 </div>
             </div>
             <div id="cameraBox" class="mt-3" style="max-width: 380px;"></div>
-            <div id="scanMessage" class="mt-2 fw-semibold"></div>
+            <div id="scanMessage" class="mt-2 fw-semibold" role="status"></div>
         </div>
     </div>
 
@@ -121,6 +121,7 @@
 
     <!-- Скрытая форма: отправляется только после подтверждения в окне ниже -->
     <form th:action="@{/shipments}" th:object="${shipmentForm}" method="post" id="shipForm">
+        <input type="hidden" th:field="*{requestKey}">
         <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
         <input type="hidden" th:field="*{storeId}" id="formStoreId">
         <input type="hidden" th:field="*{recipient}" id="formRecipient">
@@ -130,12 +131,12 @@
 </div>
 
 <!-- Окно подтверждения: сводка перед записью -->
-<div class="modal fade" id="confirmModal" tabindex="-1">
+<div class="modal fade" id="confirmModal" tabindex="-1" aria-labelledby="confirmShipmentTitle">
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">Проверьте выгрузку</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <h5 class="modal-title" id="confirmShipmentTitle">Проверьте выгрузку</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
             </div>
             <div class="modal-body">
                 <p class="fw-bold" id="confirmRecipient"></p>
@@ -148,7 +149,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary btn-lg" data-bs-dismiss="modal">← Назад</button>
-                <button type="button" class="btn btn-success btn-lg" onclick="submitShipment()">✅ Подтвердить и провести</button>
+                <button type="button" class="btn btn-success btn-lg" id="confirmShipmentBtn" onclick="submitShipment()">✅ Подтвердить и провести</button>
             </div>
         </div>
     </div>
@@ -218,6 +219,7 @@
        line = { variantId, barcode, title, subtitle, cells: [{locationId, code, qty}], cellId, qty }
        Ключ строки — пара variantId + cellId; дубль пары сливается в существующую строку. */
     var lines = [];
+    var lastScannedLine = null;
     var confirmModal;
     var splitModal;
 
@@ -235,9 +237,23 @@
     }
 
     /* === СКАНИРОВАНИЕ === */
+    var pendingScan = Promise.resolve();
+    var pendingScanCount = 0;
     function onScan(code) {
-        fetch('/api/scan/' + encodeURIComponent(code), { headers: { 'Accept': 'application/json' } })
-            .then(function (r) { return r.json(); })
+        pendingScanCount++;
+        updateTotals();
+        pendingScan = pendingScan.then(function () { return lookupShipmentCode(code); }).finally(function () {
+            pendingScanCount--;
+            updateTotals();
+        });
+    }
+
+    function lookupShipmentCode(code) {
+        return fetch('/api/scan/' + encodeURIComponent(code), { headers: { 'Accept': 'application/json' } })
+            .then(function (r) {
+                if (!r.ok || r.redirected) throw new Error('Scan request failed');
+                return r.json();
+            })
             .then(function (result) {
                 if (!result.found) {
                     scanner.beep(false);
@@ -248,27 +264,27 @@
                     applyScannedCell(result);
                 } else {
                     scanner.beep(false);
-                    showMessage('Неизвестный код. Сканируйте оправу (с 1) или ячейку (с 2).', false);
+                    showMessage('Сканируйте товар или ячейку склада.', false);
                 }
                 scanner.focus();
             })
-            .catch(function (err) {
+            .catch(function () {
                 scanner.beep(false);
-                showMessage('Сервер не ответил: ' + err.message, false);
+                showMessage('Не удалось проверить код. Проверьте соединение и отсканируйте его ещё раз.', false);
+                scanner.focus();
             });
     }
 
     /* Скан ячейки (шаг 8): выбирает ячейку списания для последней добавленной строки.
        Так кладовщик у стеллажа подтверждает, откуда именно списывать. */
     function applyScannedCell(result) {
-        if (lines.length === 0) {
+        if (!lines.includes(lastScannedLine)) {
             scanner.beep(false);
-            showMessage('Сначала отсканируйте оправу, потом ячейку списания.', false);
+            showMessage('Сначала отсканируйте товар, затем ячейку списания.', false);
             return;
         }
         var locationId = String(result.url || '').replace('/locations/', '');
-        var idx = lines.length - 1;
-        var line = lines[idx];
+        var line = lastScannedLine;
         var cell = null;
         for (var i = 0; i < line.cells.length; i++) {
             if (String(line.cells[i].locationId) === String(locationId)) { cell = line.cells[i]; }
@@ -278,6 +294,14 @@
             showMessage('В ячейке ' + result.title + ' нет ' + line.title + '. Выберите другую ячейку в списке.', false);
             return;
         }
+        var alreadyUsed = lines.filter(function (other) { return other !== line && other.variantId === line.variantId; })
+            .filter(function (other) { return String(other.cellId) === String(locationId); })
+            .reduce(function (sum, other) { return sum + other.qty; }, 0);
+        if (line.qty + alreadyUsed > cell.qty) {
+            scanner.beep(false);
+            showMessage('В ячейке ' + cell.code + ' недостаточно свободного товара для этой позиции.', false);
+            return;
+        }
         line.cellId = cell.locationId;
         scanner.beep(true);
         showMessage('Ячейка списания для «' + line.title + '»: ' + cell.code + ' (в ней ' + cell.qty + ' шт.).', true);
@@ -285,6 +309,7 @@
     }
 
     function addVariantLine(result) {
+        lastScannedLine = null;
         /* Ключ строки — пара «вариант + ячейка»: один вариант можно списывать из разных ячеек.
            В доступный остаток входят только обычные ячейки: чемоданы и витрина — образцы.
            Имена полей — как в JSON /api/scan (record ScanCellRef): locationId, locationType. */
@@ -309,6 +334,7 @@
         for (var i = 0; i < own.length; i++) {
             if (cellFreeFor(own[i]) >= 1) {
                 own[i].qty += 1;
+                lastScannedLine = own[i];
                 var cur = findCell(own[i]);
                 scanner.beep(true);
                 showMessage('+1: ' + result.title + ' ' + (result.subtitle || '') + ' из ' +
@@ -330,7 +356,7 @@
             return;
         }
         var last = own.length > 0 ? findCell(own[own.length - 1]) : null;
-        lines.push({
+        lastScannedLine = {
             variantId: variantId,
             barcode: result.barcode,
             title: result.title,
@@ -338,7 +364,8 @@
             cells: cells,
             cellId: nextCell.locationId,
             qty: 1
-        });
+        };
+        lines.push(lastScannedLine);
         scanner.beep(true);
         if (last) {
             showMessage('⚠️ ' + last.code + ' закончилась, дальше из ' + nextCell.code, false);
@@ -458,9 +485,13 @@
         });
         var btn = document.getElementById('submitBtn');
         var hint = document.getElementById('submitHint');
-        btn.disabled = lines.length === 0 || bad;
-        if (lines.length === 0) {
-            hint.textContent = 'Отсканируйте хотя бы одну оправу';
+        btn.disabled = lines.length === 0 || bad || pendingScanCount > 0;
+        if (pendingScanCount > 0) {
+            hint.textContent = 'Проверяем отсканированные коды…';
+            hint.className = 'text-muted text-center mt-2';
+        } else if (lines.length === 0) {
+            hint.textContent = 'Отсканируйте хотя бы один товар';
+            hint.className = 'text-muted text-center mt-2';
         } else if (bad) {
             hint.textContent = 'Нельзя провести: в выделенных строках не выбрана ячейка или количество больше остатка в ячейке';
             hint.className = 'text-danger text-center mt-2 fw-bold';
@@ -600,6 +631,7 @@
     }
 
     function openConfirm() {
+        if (pendingScanCount > 0) return;
         if (!validateLines(true)) {
             render();
             scanner.focus();
@@ -631,6 +663,8 @@
     }
 
     function submitShipment() {
+        var confirmButton = document.getElementById('confirmShipmentBtn');
+        if (confirmButton.disabled || pendingScanCount > 0) return;
         if (!validateLines(true)) {
             confirmModal.hide();
             render();
@@ -652,24 +686,20 @@
         }
         document.getElementById('formRecipient').value = document.getElementById('recipient').value;
         document.getElementById('formComment').value = document.getElementById('comment').value;
-        confirmModal.hide();
+        confirmButton.disabled = true;
+        confirmButton.textContent = 'Проводим выгрузку…';
         document.getElementById('shipForm').submit();
     }
 
+    window.addEventListener('pageshow', function () {
+        var button = document.getElementById('confirmShipmentBtn');
+        button.disabled = false;
+        button.textContent = '✅ Подтвердить и провести';
+    });
+
     /* === КАМЕРА === */
     function toggleCamera() {
-        var box = document.getElementById('cameraBox');
-        var btn = document.getElementById('cameraBtn');
-        if (scanner.cameraRunning) {
-            scanner.stopCamera();
-            box.innerHTML = '';
-            btn.textContent = '📷 Камера';
-            scanner.focus();
-            return;
-        }
-        box.innerHTML = '<div id="cameraReader" class="border rounded bg-white"></div>';
-        btn.textContent = '⏹ Стоп';
-        scanner.startCamera('cameraReader');
+        scanner.toggleCamera(document.getElementById('cameraBox'), document.getElementById('cameraBtn'));
     }
 
     var scanner = WScanner.attach(document.getElementById('scanInput'), {

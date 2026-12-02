@@ -6,6 +6,7 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.NoArgsConstructor;
 import java.time.Instant;
+import java.util.UUID;
 
 @Entity
 @Table(name = "operations")
@@ -44,6 +45,9 @@ public class Operation {
     private String recipient;
 
     private String reason;
+
+    @Column(name = "shipment_request_key", updatable = false)
+    private UUID shipmentRequestKey;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "reverses_id")

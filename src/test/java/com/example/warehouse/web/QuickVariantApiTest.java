@@ -119,6 +119,27 @@ class QuickVariantApiTest {
 
     @Test
     @WithMockUser(username = "warehouse_user", roles = "WAREHOUSE")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void failedBarcodePreparationDoesNotLeaveBrandOrColor() throws Exception {
+        String brandName = "ROLLBACK-" + UUID.randomUUID();
+        String colorName = "Rollback Color " + UUID.randomUUID().toString().substring(0, 8);
+        String colorCode = "R" + UUID.randomUUID().toString().substring(0, 7);
+        mockMvc.perform(post("/stock/quick-variant").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "newBrandName": "%s",
+                                  "colors": [{"name": "%s", "code": "%s", "hex": "#123456"}]
+                                }
+                                """.formatted(brandName, colorName, colorCode)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("модель")));
+        assertTrue(brandRepository.findByNameIgnoreCase(brandName).isEmpty());
+        assertTrue(colorRepository.findByName(colorName).isEmpty());
+    }
+
+    @Test
+    @WithMockUser(username = "warehouse_user", roles = "WAREHOUSE")
     void quickVariantReturnsExistingVariantWithoutChangingDatabase() throws Exception {
         Variant existing = new Variant();
         existing.setFrameModel(model);

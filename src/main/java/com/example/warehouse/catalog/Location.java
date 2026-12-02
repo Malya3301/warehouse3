@@ -46,6 +46,11 @@ public class Location {
     @Column(name = "is_archived", nullable = false)
     private boolean archived = false;
 
+    @JsonIgnore
+    public boolean isShowcase() {
+        return "SHOWCASE".equals(type) || (warehouse != null && "SHOWCASE".equals(warehouse.getType()));
+    }
+
     // Связь с остатками в этой ячейке
     // ДОБАВЬ @JsonIgnore ЗДЕСЬ:
     @OneToMany(mappedBy = "location", fetch = FetchType.LAZY)

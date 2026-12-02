@@ -10,11 +10,18 @@ import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
 
 public interface LocationRepository extends JpaRepository<Location, Long> {
+
+    @Query("""
+            SELECT COUNT(l) > 0 FROM Location l
+            WHERE l.id = :id AND (l.type = 'SHOWCASE' OR l.warehouse.type = 'SHOWCASE')
+            """)
+    boolean existsShowcaseLocation(@Param("id") Long id);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select l from Location l where l.id in :ids order by l.id")
     List<Location> lockByIds(@Param("ids") List<Long> ids);
 
     Optional<Location> findByBarcode(String barcode);
+    boolean existsByRackCodeIgnoreCase(String rackCode);
 
     /**
      * Следующий штрихкод ячейки. Sequence start = 2000000 (префикс 2, см. AGENTS.md);

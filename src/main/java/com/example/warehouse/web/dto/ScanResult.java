@@ -21,7 +21,8 @@ public record ScanResult(
         int totalQty,
         int suitcaseQty,
         List<ScanCellRef> cells,
-        List<ScanItemRef> items
+        List<ScanItemRef> items,
+        String locationType
 ) {
     /** Ячейка, где лежит вариант. */
     public record ScanCellRef(Long locationId, String code, String warehouseName, String locationType, int qty, String url) {
@@ -46,11 +47,11 @@ public record ScanResult(
      * с отсканированной ячейкой сама, до отправки формы (правило «1 ячейка = 1 модель»).
      */
     public record ScanItemRef(Long variantId, Long modelId, String modelCode, String barcode,
-                              String title, String sizeLabel, int qty, String url) {
+                              String title, String sizeLabel, int qty, String url, boolean isAccessory) {
     }
 
     public static ScanResult notFound(String message) {
-        return new ScanResult(false, "UNKNOWN", message, null, null, null, null, 0, 0, List.of(), List.of());
+        return new ScanResult(false, "UNKNOWN", message, null, null, null, null, 0, 0, List.of(), List.of(), null);
     }
 
     /**
@@ -58,6 +59,6 @@ public record ScanResult(
      * для зарезервированного префикса чемоданов). Заголовок показывается крупно, message — пояснением.
      */
     public static ScanResult notFound(String title, String message) {
-        return new ScanResult(false, "UNKNOWN", message, null, title, null, null, 0, 0, List.of(), List.of());
+        return new ScanResult(false, "UNKNOWN", message, null, title, null, null, 0, 0, List.of(), List.of(), null);
     }
 }

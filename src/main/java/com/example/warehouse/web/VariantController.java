@@ -53,7 +53,7 @@ public class VariantController {
             if (s.getQty() == 0) continue;
             Location loc = s.getLocation();
             String warehouseName = loc.getWarehouse() != null ? loc.getWarehouse().getName() : "";
-            String type = loc.getType() == null ? "" : loc.getType();
+            String type = "SUITCASE".equals(loc.getType()) ? "SUITCASE" : loc.isShowcase() ? "SHOWCASE" : loc.getType();
             VariantCellStock row = new VariantCellStock(
                     loc.getId(), loc.getCode(), warehouseName, loc.getRackCode(),
                     loc.getShelfNumber(), loc.getCellNumber(), type, s.getQty());

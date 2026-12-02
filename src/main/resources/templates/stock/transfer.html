@@ -24,6 +24,7 @@
 <div class="container py-4" style="max-width: 1200px;">
     <div th:replace="~{fragments/layout :: messages}"></div>
     <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
+    <div id="transferFeedback" class="alert alert-danger d-none" role="alert"></div>
 
     <div class="d-flex justify-content-between align-items-center mb-4">
         <h1>🔄 Перемещение товара</h1>
@@ -35,8 +36,10 @@
 
         <!-- Скрытые поля — их заполняет JS -->
         <input type="hidden" id="modeInput" name="mode" th:value="*{mode} ?: 'VARIANT'">
-        <input type="hidden" id="sourceLocationId" name="sourceLocationId" th:value="*{sourceLocationId}">
-        <input type="hidden" id="targetLocationId" name="targetLocationId" th:value="*{targetLocationId}">
+        <input type="hidden" id="sourceLocationId" name="sourceLocationId" th:value="*{sourceLocationId}"
+               th:attr="data-code=${transferSourceCode}">
+        <input type="hidden" id="targetLocationId" name="targetLocationId" th:value="*{targetLocationId}"
+               th:attr="data-code=${transferTargetCode}">
         <input type="hidden" id="variantIdInput" name="variantId" th:value="*{variantId}">
         <input type="hidden" id="qtyInput" name="qty" th:value="*{qty}">
 
@@ -45,23 +48,28 @@
             <div class="card shadow-sm cell-card">
                 <div class="card-body">
                     <h5 class="card-title text-primary mb-3">1. Откуда (Исходная ячейка)</h5>
+                    <label class="form-label fw-bold" for="sourceBarcode">Штрихкод исходной ячейки</label>
+                    <div class="input-group mb-3">
+                        <input id="sourceBarcode" type="text" inputmode="numeric" autocomplete="off" class="form-control">
+                        <button id="sourceBarcodeButton" type="button" class="btn btn-outline-primary">Найти</button>
+                    </div>
 
                     <div class="mb-3">
                         <label class="form-label small fw-bold">Склад</label>
-                        <select id="sourceWarehouse" class="form-select" onchange="loadSourceRacks()">
+                        <select id="sourceWarehouse" class="form-select" onchange="loadChoices('source', 'Rack')">
                             <option value="">Выберите склад</option>
                             <option th:each="w : ${warehouses}" th:value="${w.id}" th:text="${w.name}"></option>
                         </select>
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-bold">Стеллаж</label>
-                        <select id="sourceRack" class="form-select" onchange="loadSourceShelves()" disabled>
+                        <select id="sourceRack" class="form-select" onchange="loadChoices('source', 'Shelf')" disabled>
                             <option value="">Сначала выберите склад</option>
                         </select>
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-bold">Полка</label>
-                        <select id="sourceShelf" class="form-select" onchange="loadSourceCells()" disabled>
+                        <select id="sourceShelf" class="form-select" onchange="loadChoices('source', 'Cell')" disabled>
                             <option value="">Сначала выберите стеллаж</option>
                         </select>
                     </div>
@@ -97,22 +105,28 @@
                 <div class="card-body">
                     <h5 class="card-title text-success mb-3">2. Куда (Целевая ячейка)</h5>
 
+                    <label class="form-label fw-bold" for="targetBarcode">Штрихкод целевой ячейки</label>
+                    <div class="input-group mb-3">
+                        <input id="targetBarcode" type="text" inputmode="numeric" autocomplete="off" class="form-control">
+                        <button id="targetBarcodeButton" type="button" class="btn btn-outline-primary">Найти</button>
+                    </div>
                     <div class="mb-3">
-                        <label class="form-label small fw-bold">Склад</label>
-                        <select id="targetWarehouse" class="form-select" onchange="loadTargetRacks()">
+                        <label class="form-label small fw-bold" for="targetWarehouse">Склад</label>
+                        <select id="targetWarehouse" class="form-select" onchange="loadChoices('target', 'Rack')">
                             <option value="">Выберите склад</option>
-                            <option th:each="w : ${warehouses}" th:value="${w.id}" th:text="${w.name}"></option>
+                            <option th:each="w : ${warehouses}" th:value="${w.id}" th:text="${w.name}"
+                                    th:attr="data-type=${w.type}"></option>
                         </select>
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-bold">Стеллаж</label>
-                        <select id="targetRack" class="form-select" onchange="loadTargetShelves()" disabled>
+                        <select id="targetRack" class="form-select" onchange="loadChoices('target', 'Shelf')" disabled>
                             <option value="">Сначала выберите склад</option>
                         </select>
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-bold">Полка</label>
-                        <select id="targetShelf" class="form-select" onchange="loadTargetCells()" disabled>
+                        <select id="targetShelf" class="form-select" onchange="loadChoices('target', 'Cell')" disabled>
                             <option value="">Сначала выберите стеллаж</option>
                         </select>
                     </div>
@@ -162,131 +176,119 @@
 </div>
 
 <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+<script th:src="@{/js/scanner.js}"></script>
 <script>
     let sourceIsAccessory = null;
     let targetIsAccessory = null;
     let sourceModelId = null;
     let targetModelId = null;
     let selectedVariantId = null;
-    let selectedQty = 0;
+    let isSubmitting = false;
+    const loadingCells = new Map();
+    const unavailableCells = new Set();
 
-    function cellOptionLabel(c) {
-        if (c.status === 'EMPTY' || !c.totalQty) return c.code + ' (пусто)';
-        const what = c.modelName === 'Аксессуар' ? '🎁 Аксессуары' : '📦 ' + c.modelName;
-        return c.code + ' — ' + what + ' (' + c.totalQty + ' шт.)';
+    function transferFeedback(message) {
+        const box = document.getElementById('transferFeedback');
+        box.textContent = message;
+        box.classList.toggle('d-none', !message);
     }
 
-    // === КАСКАД ИСХОДНОЙ ЯЧЕЙКИ ===
-    function loadSourceRacks() {
-        const wh = document.getElementById('sourceWarehouse').value;
-        resetSourceDownstream();
-        if (!wh) return;
-        fetch('/stock/racks?warehouseId=' + encodeURIComponent(wh)).then(r => r.json()).then(racks => {
-            const sel = document.getElementById('sourceRack');
-            sel.disabled = false;
-            sel.innerHTML = '<option value="">Выберите стеллаж</option>' +
-                racks.map(r => `<option value="${r}">${r}</option>`).join('');
-        });
-    }
-    function loadSourceShelves() {
-        const wh = document.getElementById('sourceWarehouse').value;
-        const rack = document.getElementById('sourceRack').value;
-        resetSourceDownstream('shelf');
-        if (!rack) return;
-        fetch('/stock/shelves?warehouseId=' + encodeURIComponent(wh) + '&rackCode=' + encodeURIComponent(rack))
-            .then(r => r.json()).then(shelves => {
-            const sel = document.getElementById('sourceShelf');
-            sel.disabled = false;
-            sel.innerHTML = '<option value="">Выберите полку</option>' +
-                shelves.map(s => `<option value="${s}">Полка ${s}</option>`).join('');
-        });
-    }
-    function loadSourceCells() {
-        const wh = document.getElementById('sourceWarehouse').value;
-        const rack = document.getElementById('sourceRack').value;
-        const shelf = document.getElementById('sourceShelf').value;
-        const sel = document.getElementById('sourceCell');
-        sel.innerHTML = '<option value="">Загрузка...</option>';
-        if (!shelf) return;
-        fetch('/stock/cells?warehouseId=' + encodeURIComponent(wh) +
-            '&rackCode=' + encodeURIComponent(rack) + '&shelfNumber=' + encodeURIComponent(shelf))
-            .then(r => r.json()).then(cells => {
-            sel.disabled = false;
-            sel.innerHTML = '<option value="">Выберите ячейку</option>' +
-                cells.map(c => `<option value="${c.id}" data-code="${c.code}">${cellOptionLabel(c)}</option>`).join('');
+    function json(url) {
+        transferFeedback('');
+        return fetch(url, {headers: {'Accept': 'application/json'}}).then(response => {
+            if (!response.ok || response.redirected) throw new Error('Lookup failed');
+            return response.json();
+        }).catch(error => {
+            transferFeedback('Не удалось загрузить данные. Проверьте соединение и выберите ячейку ещё раз.');
+            throw error;
         });
     }
 
-    function cellOptionLabel(c) {
-        if (c.status === 'EMPTY' || !c.totalQty) return c.code + ' (пусто)';
-        const what = c.modelName === 'Аксессуар' ? '🎁 Аксессуары' : '📦 ' + c.modelName;
-        return c.code + ' — ' + what + ' (' + c.totalQty + ' шт.)';
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, char =>
+            ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[char]);
     }
-    function resetSourceDownstream(from) {
-        if (from !== 'shelf') {
-            const r = document.getElementById('sourceRack');
-            r.innerHTML = '<option value="">Сначала выберите склад</option>'; r.disabled = true;
+
+    function setCellOption(side, id, code) {
+        const select = document.getElementById(side + 'Cell');
+        const option = new Option(code, id);
+        option.dataset.code = code;
+        select.replaceChildren(new Option('Выберите ячейку', ''), option);
+        select.disabled = false;
+        select.value = String(id);
+    }
+
+    function setupCellScanner(side, onSelected) {
+        const scanner = WScanner.attach(document.getElementById(side + 'Barcode'), {
+            onScan: async code => {
+                try {
+                    const location = await json('/locations/api/by-barcode/' + encodeURIComponent(code));
+                    if (!location.found) {
+                        transferFeedback(location.message || 'Ячейка с таким штрихкодом не найдена.');
+                        scanner.beep(false);
+                        scanner.focus();
+                        return;
+                    }
+                    document.getElementById(side + 'Warehouse').value = location.warehouseId;
+                    setCellOption(side, location.id, location.code);
+                    onSelected();
+                    scanner.beep(true);
+                    if (side === 'source') document.getElementById('targetBarcode').focus();
+                } catch {
+                    scanner.beep(false);
+                    scanner.focus();
+                }
+            }
+        });
+        document.getElementById(side + 'BarcodeButton').addEventListener('click', () => scanner.handleValue());
+    }
+
+    function cellOptionLabel(cell) {
+        if (!cell.totalQty) return cell.code + ' (пусто)';
+        return cell.code + ' — ' + cell.modelName + ' (' + cell.totalQty + ' шт.)';
+    }
+
+    async function loadChoices(side, level) {
+        const levels = ['Rack', 'Shelf', 'Cell'];
+        const labels = ['Выберите стеллаж', 'Выберите полку', 'Выберите ячейку'];
+        const parentLevels = ['Warehouse', 'Rack', 'Shelf'];
+        const position = levels.indexOf(level);
+        const parentValues = parentLevels.slice(0, position + 1)
+            .map(name => document.getElementById(side + name).value);
+        const selected = document.getElementById(side + 'Cell');
+        for (const name of levels.slice(position)) {
+            const field = document.getElementById(side + name);
+            field.replaceChildren(new Option(labels[levels.indexOf(name)], ''));
+            field.disabled = true;
         }
-        const sh = document.getElementById('sourceShelf');
-        sh.innerHTML = '<option value="">Сначала выберите стеллаж</option>'; sh.disabled = true;
-        const c = document.getElementById('sourceCell');
-        c.innerHTML = '<option value="">Сначала выберите полку</option>'; c.disabled = true;
-        document.getElementById('sourceContentBlock').classList.add('d-none');
-        document.getElementById('sourceSelectedBadge').classList.add('d-none');
-        sourceModelId = null;
-        sourceIsAccessory = null;
-        selectedVariantId = null;
-        selectedQty = 0;
-        document.getElementById('sourceLocationId').value = '';
-        document.getElementById('variantIdInput').value = '';
-        document.getElementById('qtyInput').value = '';
-        checkSwapCondition();
-    }
+        (side === 'source' ? onSourceCellChange : onTargetCellChange)();
+        if (parentValues.some(value => !value)) return;
 
-
-    function loadTargetShelves() {
-        const wh = document.getElementById('targetWarehouse').value;
-        const rack = document.getElementById('targetRack').value;
-        resetTargetDownstream('shelf');
-        if (!rack) return;
-        fetch('/stock/shelves?warehouseId=' + encodeURIComponent(wh) + '&rackCode=' + encodeURIComponent(rack))
-            .then(r => r.json()).then(shelves => {
-            const sel = document.getElementById('targetShelf');
-            sel.disabled = false;
-            sel.innerHTML = '<option value="">Выберите полку</option>' +
-                shelves.map(s => `<option value="${s}">Полка ${s}</option>`).join('');
-        });
-    }
-    function loadTargetCells() {
-        const wh = document.getElementById('targetWarehouse').value;
-        const rack = document.getElementById('targetRack').value;
-        const shelf = document.getElementById('targetShelf').value;
-        const sel = document.getElementById('targetCell');
-        sel.innerHTML = '<option value="">Загрузка...</option>';
-        if (!shelf) return;
-        fetch('/stock/cells?warehouseId=' + encodeURIComponent(wh) +
-            '&rackCode=' + encodeURIComponent(rack) + '&shelfNumber=' + encodeURIComponent(shelf))
-            .then(r => r.json()).then(cells => {
-            sel.disabled = false;
-            sel.innerHTML = '<option value="">Выберите ячейку</option>' +
-                cells.map(c => `<option value="${c.id}" data-code="${c.code}">${cellOptionLabel(c)}</option>`).join('');
-        });
-    }
-    function resetTargetDownstream(from) {
-        if (from !== 'shelf') {
-            const r = document.getElementById('targetRack');
-            r.innerHTML = '<option value="">Сначала выберите склад</option>'; r.disabled = true;
+        const field = document.getElementById(side + level);
+        const token = Symbol();
+        field.lookupToken = token;
+        field.options[0].text = 'Загрузка…';
+        const params = new URLSearchParams({warehouseId: parentValues[0]});
+        if (position >= 1) params.set('rackCode', parentValues[1]);
+        if (position >= 2) params.set('shelfNumber', parentValues[2]);
+        try {
+            const values = await json('/stock/' + ['racks', 'shelves', 'cells'][position] + '?' + params);
+            if (field.lookupToken !== token || selected.value ||
+                parentValues.some((value, i) => value !== document.getElementById(side + parentLevels[i]).value)) return;
+            field.options[0].text = values.length ? labels[position] : 'Нет доступных позиций';
+            for (const value of values) {
+                if (level === 'Cell') {
+                    const option = new Option(cellOptionLabel(value), value.id);
+                    option.dataset.code = value.code;
+                    field.add(option);
+                } else {
+                    field.add(new Option(level === 'Shelf' ? 'Полка ' + value : value, value));
+                }
+            }
+            field.disabled = !values.length;
+        } catch {
+            if (field.lookupToken === token) field.options[0].text = 'Не удалось загрузить';
         }
-        const sh = document.getElementById('targetShelf');
-        sh.innerHTML = '<option value="">Сначала выберите стеллаж</option>'; sh.disabled = true;
-        const c = document.getElementById('targetCell');
-        c.innerHTML = '<option value="">Сначала выберите полку</option>'; c.disabled = true;
-        document.getElementById('targetContentBlock').classList.add('d-none');
-        document.getElementById('targetSelectedBadge').classList.add('d-none');
-        targetModelId = null;
-        targetIsAccessory = null;
-        document.getElementById('targetLocationId').value = '';
-        checkSwapCondition();
     }
 
     // === ЛОГИКА ВЫБОРА ===
@@ -297,20 +299,43 @@
         document.getElementById('sourceLocationId').value = locId || '';
         document.getElementById('variantIdInput').value = '';
         document.getElementById('qtyInput').value = '';
-        selectedVariantId = null; selectedQty = 0; sourceModelId = null;
+        selectedVariantId = null; sourceModelId = null; sourceIsAccessory = null;
+        document.getElementById('modeInput').value = 'VARIANT';
         document.getElementById('sourceContentBlock').classList.add('d-none');
         document.getElementById('sourceSelectedBadge').classList.add('d-none');
         if (opt && opt.value) {
             document.getElementById('sourceSelectedText').textContent = '📍 ' + opt.dataset.code;
             document.getElementById('sourceSelectedBadge').classList.remove('d-none');
         }
-        if (!locId) { checkSwapCondition(); return; }
+        if (!locId) { resetCellLookup('source'); checkSwapCondition(); return; }
         loadSourceContent(locId);
     }
 
-    function loadSourceContent(locId) {
-        fetch('/stock/api/transfer/cell-content?locationId=' + encodeURIComponent(locId))
-            .then(r => r.json()).then(data => {
+    function resetCellLookup(side) {
+        loadingCells.delete(side);
+        unavailableCells.delete(side);
+    }
+
+    function loadCellContent(side, locId, render) {
+        const token = Symbol();
+        loadingCells.set(side, token);
+        unavailableCells.delete(side);
+        updateSubmitButton();
+        json('/stock/api/transfer/cell-content?locationId=' + encodeURIComponent(locId))
+            .then(data => {
+                if (loadingCells.get(side) === token) render(data);
+            }).catch(() => {
+                if (loadingCells.get(side) === token) unavailableCells.add(side);
+            }).finally(() => {
+                if (loadingCells.get(side) === token) {
+                    loadingCells.delete(side);
+                    checkSwapCondition();
+                }
+            });
+    }
+
+    function loadSourceContent(locId, restoredVariant, restoredQty) {
+        loadCellContent('source', locId, data => {
             const tbody = document.getElementById('sourceContentBody');
             tbody.innerHTML = '';
             if (data.length === 0) {
@@ -322,17 +347,17 @@
                     const tr = document.createElement('tr');
                     tr.innerHTML = `
                         <td>
-                            <div class="fw-bold">${item.modelName}</div>
-                            <div class="text-muted small">${item.colorsLabel} · ${item.size}</div>
-                            <div class="font-monospace small text-secondary">${item.barcode}</div>
+                            <div class="fw-bold">${escapeHtml(item.modelName)}</div>
+                            <div class="text-muted small">${escapeHtml(item.colorsLabel)} · ${escapeHtml(item.size)}</div>
+                            <div class="font-monospace small text-secondary">${escapeHtml(item.barcode)}</div>
                         </td>
                         <td class="text-end fs-5 fw-bold">${item.qty}</td>
                         <td class="text-center">
                             <input type="number" class="form-control form-control-sm d-inline-block"
                                    style="width: 70px;" min="1" max="${item.qty}" value="${item.qty}"
                                    id="qty_input_${item.variantId}" data-max="${item.qty}"
-                                   onchange="syncQty(${item.variantId}, this.value)"
-                                   oninput="if(this.value > this.dataset.max) this.value = this.dataset.max">
+                                   aria-label="Количество для перемещения"
+                                   oninput="syncQty(${item.variantId})">
                             <button type="button" class="btn btn-sm btn-outline-primary ms-1"
                                     onclick="selectSourceVariant(${item.variantId}, this)"
                                     id="btn_select_${item.variantId}">Выбрать</button>
@@ -341,13 +366,17 @@
                 });
             }
             document.getElementById('sourceContentBlock').classList.remove('d-none');
-            checkTargetShowcase(); // Проверяем правило витрины при загрузке
+            const restoredButton = document.getElementById('btn_select_' + restoredVariant);
+            if (restoredButton && document.getElementById('modeInput').value === 'VARIANT') {
+                document.getElementById('qty_input_' + restoredVariant).value = restoredQty;
+                selectSourceVariant(Number(restoredVariant), restoredButton, false);
+            }
         });
     }
 
 
     // Синхронизация введенного вручную количества с переменной
-    function syncQty(variantId, value) {
+    function syncQty(variantId) {
         if (selectedVariantId === variantId) {
             updateSubmitButton();
         }
@@ -358,21 +387,18 @@
         if (!selectedVariantId) return;
 
         const targetWhSelect = document.getElementById('targetWarehouse');
-        const targetWhName = targetWhSelect.selectedOptions[0]?.text || '';
+        const targetWarehouseType = targetWhSelect.selectedOptions[0]?.dataset.type;
         const qtyInput = document.getElementById('qty_input_' + selectedVariantId);
 
         if (!qtyInput) return;
 
-        if (targetWhName.includes('Витрина')) {
+        if (targetWarehouseType === 'SHOWCASE') {
             qtyInput.value = 1;
-        } else {
-            // Возвращаем максимальное доступное количество из исходной ячейки
-            qtyInput.value = qtyInput.dataset.max;
         }
         updateSubmitButton();
     }
 
-    function selectSourceVariant(variantId, btnElement) {
+    function selectSourceVariant(variantId, btnElement, applyDefault = true) {
         selectedVariantId = variantId;
         document.getElementById('modeInput').value = 'VARIANT';
 
@@ -387,12 +413,12 @@
         });
         btnElement.classList.replace('btn-outline-primary', 'btn-primary');
 
-        checkTargetShowcase(); // Применяем правило "Витрина = 1" или "Склад = Максимум"
+        if (applyDefault) checkTargetShowcase();
         updateSubmitButton();
     }
 
     function selectWholeCell() {
-        selectedVariantId = null; selectedQty = 0;
+        selectedVariantId = null;
         document.getElementById('modeInput').value = 'WHOLE';
         document.getElementById('variantIdInput').value = '';
         document.getElementById('qtyInput').value = '';
@@ -400,35 +426,22 @@
         updateSubmitButton();
     }
 
-    function loadTargetRacks() {
-        const wh = document.getElementById('targetWarehouse').value;
-        resetTargetDownstream();
-        if (!wh) return;
-        fetch('/stock/racks?warehouseId=' + encodeURIComponent(wh)).then(r => r.json()).then(racks => {
-            const sel = document.getElementById('targetRack');
-            sel.disabled = false;
-            sel.innerHTML = '<option value="">Выберите стеллаж</option>' +
-                racks.map(r => `<option value="${r}">${r}</option>`).join('');
-            checkTargetShowcase(); // <--- ДОБАВИТЬ ЗДЕСЬ
-        });
-    }
-
-    function onTargetCellChange() {
+    function onTargetCellChange(restoring = false) {
         const sel = document.getElementById('targetCell');
         const locId = sel.value;
         const opt = sel.selectedOptions[0];
         document.getElementById('targetLocationId').value = locId || '';
         targetModelId = null;
+        targetIsAccessory = null;
         document.getElementById('targetContentBlock').classList.add('d-none');
         document.getElementById('targetSelectedBadge').classList.add('d-none');
         if (opt && opt.value) {
             document.getElementById('targetSelectedText').textContent = '🎯 ' + opt.dataset.code;
             document.getElementById('targetSelectedBadge').classList.remove('d-none');
         }
-        if (!locId) { checkTargetShowcase(); checkSwapCondition(); return; } // <--- ДОБАВИТЬ checkTargetShowcase()
+        if (!locId) { resetCellLookup('target'); checkSwapCondition(); return; }
 
-        fetch('/stock/api/transfer/cell-content?locationId=' + encodeURIComponent(locId))
-            .then(r => r.json()).then(data => {
+        loadCellContent('target', locId, data => {
             const textDiv = document.getElementById('targetContentText');
             if (data.length === 0) {
                 textDiv.innerHTML = '<span class="text-success fw-bold">✅ Ячейка пуста — готова к приёму</span>';
@@ -436,11 +449,11 @@
                 targetModelId = data[0].modelId;
                 targetIsAccessory = data[0].accessory;
                 textDiv.innerHTML = data[0].accessory
-                    ? `<span class="text-warning fw-bold">⚠️ Занята аксессуарами: ${data[0].modelName}</span>`
-                    : `<span class="text-warning fw-bold">⚠️ Занята моделью: ${data[0].modelName}</span>`;}
+                    ? `<span class="text-warning fw-bold">⚠️ Занята аксессуарами: ${escapeHtml(data[0].modelName)}</span>`
+                    : `<span class="text-warning fw-bold">⚠️ Занята моделью: ${escapeHtml(data[0].modelName)}</span>`;
+            }
             document.getElementById('targetContentBlock').classList.remove('d-none');
-            checkTargetShowcase(); // <--- ДОБАВИТЬ ЗДЕСЬ
-            checkSwapCondition();
+            if (!restoring) checkTargetShowcase();
         });
     }
 
@@ -472,6 +485,12 @@
         const sourceLoc = document.getElementById('sourceLocationId').value;
         const targetLoc = document.getElementById('targetLocationId').value;
 
+        if (isSubmitting || loadingCells.size || unavailableCells.size) {
+            btn.disabled = true;
+            text.textContent = isSubmitting ? 'Проводим перемещение…'
+                : loadingCells.size ? 'Загружаем ячейки…' : 'Выберите ячейку ещё раз';
+            return;
+        }
         if (!sourceLoc || !targetLoc) {
             btn.disabled = true; btn.className = 'btn btn-primary btn-lg w-100';
             text.textContent = 'Выберите исходную и целевую ячейки'; return;
@@ -490,9 +509,9 @@
         }
         if (mode === 'VARIANT' && selectedVariantId) {
             const qtyInput = document.getElementById('qty_input_' + selectedVariantId);
-            const qty = parseInt(qtyInput.value, 10);
+            const qty = qtyInput?.valueAsNumber;
 
-            if (qty > 0) {
+            if (Number.isInteger(qty) && qty > 0 && qty <= Number(qtyInput.max)) {
                 // Синхронизируем с скрытыми полями формы перед отправкой
                 document.getElementById('variantIdInput').value = selectedVariantId; // <--- ДОБАВИТЬ
                 document.getElementById('qtyInput').value = qty;
@@ -509,23 +528,43 @@
 
     // === ВОССТАНОВЛЕНИЕ ПОСЛЕ ОШИБКИ СЕРВЕРА ===
     document.addEventListener('DOMContentLoaded', () => {
-        const src = document.getElementById('sourceLocationId').value;
-        const tgt = document.getElementById('targetLocationId').value;
-        if (src) {
-            document.getElementById('sourceSelectedText').textContent = '📍 Ячейка ' + src + ' (выбрана ранее)';
+        const src = document.getElementById('sourceLocationId');
+        const tgt = document.getElementById('targetLocationId');
+        if (src.value && src.dataset.code) {
+            setCellOption('source', src.value, src.dataset.code);
+            document.getElementById('sourceSelectedText').textContent = '📍 ' + src.dataset.code;
             document.getElementById('sourceSelectedBadge').classList.remove('d-none');
-            loadSourceContent(src);
+            loadSourceContent(src.value, document.getElementById('variantIdInput').value,
+                document.getElementById('qtyInput').value);
         }
-        if (tgt) {
-            document.getElementById('targetSelectedText').textContent = '🎯 Ячейка ' + tgt + ' (выбрана ранее)';
-            document.getElementById('targetSelectedBadge').classList.remove('d-none');
-            onTargetCellChange();
+        if (tgt.value && tgt.dataset.code) {
+            setCellOption('target', tgt.value, tgt.dataset.code);
+            onTargetCellChange(true);
         }
-        const vid = document.getElementById('variantIdInput').value;
-        const qty = document.getElementById('qtyInput').value;
-        if (vid && qty) { selectedVariantId = Number(vid); selectedQty = Number(qty); }
+        setupCellScanner('source', onSourceCellChange);
+        setupCellScanner('target', onTargetCellChange);
+        document.getElementById('transferForm').addEventListener('submit', event => {
+            if (isSubmitting || document.getElementById('submitBtn').disabled) {
+                event.preventDefault();
+                return;
+            }
+            const mode = document.getElementById('modeInput').value;
+            if (mode === 'SWAP' || mode === 'WHOLE') {
+                const source = document.getElementById('sourceCell').selectedOptions[0].dataset.code;
+                const target = document.getElementById('targetCell').selectedOptions[0].dataset.code;
+                const message = mode === 'SWAP' ? 'Поменять всё содержимое ячеек ' + source + ' и ' + target + '?'
+                    : 'Переместить всё содержимое из ' + source + ' в ' + target + '?';
+                if (!window.confirm(message)) {
+                    event.preventDefault();
+                    return;
+                }
+            }
+            isSubmitting = true;
+            updateSubmitButton();
+        });
         updateSubmitButton();
     });
+    window.addEventListener('pageshow', () => { isSubmitting = false; updateSubmitButton(); });
 </script>
 </body>
 </html>

@@ -10,7 +10,7 @@
  * Что умеет:
  *  - USB-сканер работает как клавиатура: набирает цифры и жмёт Enter — модуль ловит Enter,
  *    отдаёт код в колбэк, очищает поле и возвращает в него фокус;
- *  - защита от двойного срабатывания: тот же код в течение 1.5 секунд игнорируется;
+ *  - защита от повторного кадра камеры. Клавиатурный ввод проводится по каждому Enter;
  *  - звук через Web Audio API (без внешних файлов): короткий «пик» на успех, низкий на ошибку;
  *  - камера телефона (html5-qrcode, файл лежит локально в static/js). Работает только
  *    по HTTPS или на localhost — по обычному http камера не запускается, показывается
@@ -34,7 +34,8 @@
         this.lastAt = 0;
         this.audioCtx = null;
         this.camera = null;
-        this.cameraRunning = false;
+        this.cameraStarting = null;
+        this.cameraStopping = false;
         this._onKeyDown = this._onKeyDown.bind(this);
         this.input.addEventListener('keydown', this._onKeyDown);
     }
@@ -53,9 +54,9 @@
     };
 
     Scanner.prototype._onKeyDown = function (event) {
-        if (event.key === 'Enter' || event.keyCode === 13) {
+        if (event.key === 'Enter' && !event.isComposing) {
             event.preventDefault();
-            this.handleValue();
+            if (!event.repeat) this.handleValue();
         }
     };
 
@@ -67,11 +68,11 @@
             return;
         }
         var now = Date.now();
-        if (this.lastCode === code && (now - this.lastAt) < DUPLICATE_WINDOW_MS) {
-            return; // двойное срабатывание — молча игнорируем
+        if (rawValue != null) {
+            if (this.lastCode === code && (now - this.lastAt) < DUPLICATE_WINDOW_MS) return;
+            this.lastCode = code;
+            this.lastAt = now;
         }
-        this.lastCode = code;
-        this.lastAt = now;
         this.onScan(code);
     };
 
@@ -116,8 +117,12 @@
      * Включает сканирование камерой телефона.
      * @param containerId id блока, внутри которого будет окно камеры
      */
-    Scanner.prototype.startCamera = function (containerId) {
+    Scanner.prototype.toggleCamera = function (box, button) {
         var self = this;
+        if (self.camera) {
+            self.stopCamera();
+            return;
+        }
 
         if (!self.canUseCamera()) {
             self.onMessage(CAMERA_INSECURE_MESSAGE, false);
@@ -127,57 +132,70 @@
             self.onMessage('Не удалось загрузить модуль камеры. Используйте сканер или введите код вручную.', false);
             return;
         }
-        if (self.cameraRunning) {
-            return;
-        }
-
         var config = { fps: 10 };
         var formats = global.Html5QrcodeSupportedFormats;
-        if (formats && formats.CODE_128) {
-            // Оправы и ячейки промаркированы Code 128, но оставим и остальные форматы:
-            // так камерой читается и QR, если его когда-нибудь напечатают.
-            config.formatsToSupport = [
-                formats.CODE_128, formats.CODE_39, formats.EAN_13, formats.UPC_A, formats.QR_CODE
-            ];
-        }
+        var decoderConfig = formats ? { formatsToSupport: [formats.CODE_128] } : false;
         config.qrbox = function (viewWidth, viewHeight) {
             var width = Math.floor(Math.min(viewWidth, viewHeight) * 0.9);
             return { width: width, height: Math.floor(width * 0.45) };
         };
 
-        self.camera = new global.Html5Qrcode(containerId, /* verbose= */ false);
+        box.innerHTML = '<div id="cameraReader" class="border rounded bg-white"></div>';
+        button.textContent = '⏹ Остановить камеру';
+        button.setAttribute('aria-pressed', 'true');
+        self.cameraBox = box;
+        self.cameraButton = button;
+        self.lastCode = null;
+        try {
+            self.camera = new global.Html5Qrcode('cameraReader', decoderConfig);
+        } catch (err) {
+            self.resetCamera();
+            self.onMessage('Не удалось включить камеру: ' + describeCameraError(err), false);
+            return;
+        }
         self.onMessage('Наведите камеру на штрихкод…', true);
 
-        self.camera.start(
+        var camera = self.camera;
+        self.cameraStarting = Promise.resolve().then(function () { return camera.start(
             { facingMode: 'environment' },
             config,
             function (decodedText) {
-                self.beep(true);
+                if (self.cameraStopping || self.camera !== camera) return;
                 self.stopCamera();
                 self.handleValue(decodedText);
             },
             function () { /* кадр без кода — обычное дело, молчим */ }
-        ).then(function () {
-            self.cameraRunning = true;
-        }).catch(function (err) {
-            self.cameraRunning = false;
-            self.onMessage('Не удалось включить камеру: ' + describeCameraError(err), false);
+        ); });
+        self.cameraStarting.catch(function (err) {
+            if (!self.cameraStopping) {
+                self.resetCamera();
+                self.onMessage('Не удалось включить камеру: ' + describeCameraError(err), false);
+            }
         });
     };
 
     Scanner.prototype.stopCamera = function () {
         var self = this;
-        if (!self.camera) {
+        if (!self.camera || self.cameraStopping) {
             return;
         }
         var instance = self.camera;
-        self.camera = null;
-        self.cameraRunning = false;
-        try {
-            instance.stop().then(function () {
-                instance.clear();
-            }).catch(function () { /* уже остановлена */ });
-        } catch (e) { /* камера уже остановлена */ }
+        self.cameraStopping = true;
+        self.cameraButton.disabled = true;
+        return self.cameraStarting.then(function () { return instance.stop(); })
+            .then(function () { instance.clear(); })
+            .catch(function () { /* запуск мог быть отменён браузером */ })
+            .finally(function () { self.resetCamera(); });
+    };
+
+    Scanner.prototype.resetCamera = function () {
+        this.cameraBox.replaceChildren();
+        this.cameraButton.textContent = '📷 Сканировать камерой';
+        this.cameraButton.setAttribute('aria-pressed', 'false');
+        this.cameraButton.disabled = false;
+        this.camera = null;
+        this.cameraStarting = null;
+        this.cameraStopping = false;
     };
 
     function describeCameraError(err) {
@@ -188,12 +206,14 @@
         if (/NotFoundError|no camera|Requested device not found/i.test(text)) {
             return 'камера не найдена.';
         }
-        return text || 'неизвестная ошибка.';
+        return 'проверьте, что камера доступна, и попробуйте ещё раз.';
     }
 
     global.WScanner = {
         attach: function (inputEl, options) {
-            return new Scanner(inputEl, options);
+            var scanner = new Scanner(inputEl, options);
+            global.addEventListener('pagehide', function () { scanner.stopCamera(); });
+            return scanner;
         },
         DUPLICATE_WINDOW_MS: DUPLICATE_WINDOW_MS,
         CAMERA_INSECURE_MESSAGE: CAMERA_INSECURE_MESSAGE

@@ -34,6 +34,7 @@ public class BarcodeService {
 
     private static final int MAX_MODULE_WIDTH = 8;
     private static final int MAX_BAR_HEIGHT = 400;
+    private static final int MAX_MARGIN = 64;
 
     public record BarcodeImage(byte[] bytes, String contentType, int width, int height) {
     }
@@ -45,7 +46,7 @@ public class BarcodeService {
         }
         String normalized = code.trim();
         Map<EncodeHintType, Object> hints = new EnumMap<>(EncodeHintType.class);
-        hints.put(EncodeHintType.MARGIN, Math.max(0, margin));
+        hints.put(EncodeHintType.MARGIN, Math.min(MAX_MARGIN, Math.max(0, margin)));
         return new Code128Writer().encode(normalized, BarcodeFormat.CODE_128, 0, 0, hints);
     }
 

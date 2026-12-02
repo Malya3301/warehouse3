@@ -277,6 +277,35 @@ class StockServiceTest {
     // ==================== ШАГ 7: ВЫГРУЗКА (SHIPMENT) ====================
 
     @Test
+    void shipmentReplayKeepsOriginalOperationAndStock() {
+        stockService.receiveStock(variantModelA, cell1, 5, testUser, null);
+        var lines = List.of(new StockService.ShipmentLine(variantModelA, cell1, 3));
+        UUID requestKey = UUID.randomUUID();
+        Operation first = stockService.shipStock(lines, testUser, null, null, null, requestKey);
+        Operation replay = stockService.shipStock(lines, testUser, null, null, null, requestKey);
+        assertEquals(first.getId(), replay.getId());
+        assertEquals(2, stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).orElseThrow().getQty());
+        assertEquals(1, movementRepository.findByOperationId(first.getId()).size());
+    }
+
+    @Test
+    void transfersPreserveTotalsAndAllowReturnFromShowcase() {
+        Warehouse showcase = new Warehouse();
+        showcase.setName("Test Showcase " + UUID.randomUUID());
+        showcase.setType("SHOWCASE");
+        cell2.setWarehouse(warehouseRepository.save(showcase));
+        cell2 = locationRepository.saveAndFlush(cell2);
+        stockService.receiveStock(variantModelA, cell1, 6, testUser, null);
+        stockService.transferVariant(variantModelA, cell1, cell2, 2, testUser, null);
+        assertEquals(2, stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell2.getId()).orElseThrow().getQty());
+        assertThrows(IllegalStateException.class, () -> stockService.shipStock(
+                List.of(new StockService.ShipmentLine(variantModelA, cell2, 1)), testUser, null, null));
+        stockService.transferVariant(variantModelA, cell2, cell1, 2, testUser, null);
+        assertEquals(6, stockRepository.findByVariantIdAndLocationId(variantModelA.getId(), cell1.getId()).orElseThrow().getQty());
+        assertTrue(stockService.checkDiscrepancies().isEmpty());
+    }
+
+    @Test
     void testShipmentSuccess() {
         stockService.receiveStock(variantModelA, cell1, 10, testUser, "Приём");
         stockService.receiveStock(variantModelB, cell2, 6, testUser, "Приём");

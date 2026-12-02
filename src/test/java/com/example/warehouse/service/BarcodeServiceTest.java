@@ -101,7 +101,7 @@ class BarcodeServiceTest {
 
     @Test
     void oversizedParamsAreClamped() {
-        var huge = service.toPng("1000001", 999, 99999, 4);
+        var huge = service.toPng("1000001", 999, 99999, Integer.MAX_VALUE);
         assertTrue(huge.height() <= 400, "высота ограничена защитой от переполнения");
         assertTrue(huge.width() < 10000);
     }

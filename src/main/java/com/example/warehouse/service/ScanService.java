@@ -20,9 +20,7 @@ import java.util.List;
 /**
  * Поиск по отсканированному коду (шаг 6).
  *
- * Тип определяется по префиксу штрихкода (см. AGENTS.md):
- *   1xxxxxxx — вариант (оправа), 2xxxxxxx — ячейка. Префикс 3 зарезервирован под чемоданы,
- *   но штрихкодов и обработки для чемоданов нет (шаг 8), поэтому такой код — «неизвестный».
+ * Префиксы: 1 — оправа, 2 — ячейка, 3 — зарегистрированный чемодан, 4 — аксессуар.
  * Неизвестный префикс и ненайденный код — это не ошибка сервера, а понятный ответ found=false.
  */
 @Service
@@ -48,21 +46,20 @@ public class ScanService {
         if (prefix == '1' || prefix == '4') {   // 1 = оправа, 4 = аксессуар
             return byVariant(code);
         }
-        if (prefix == '2') {
-            return byLocation(code);
-        }
-        if (prefix == '3') {
-            return ScanResult.notFound("Неизвестный код",
-                    "Отсканируйте этикетку ячейки (начинается с 2), оправы (с 1) или аксессуара (с 4).");
+        if (prefix == '2' || prefix == '3') {
+            return byLocation(code, prefix == '3');
         }
         return ScanResult.notFound("Код не найден",
-                "Код должен начинаться с 1 (оправа), 2 (ячейка) или 4 (аксессуар).");
+                "Отсканируйте этикетку оправы (1), ячейки (2), чемодана (3) или аксессуара (4).");
     }
 
     private ScanResult byVariant(String code) {
         Variant variant = variantRepository.findByBarcode(code).orElse(null);
         if (variant == null) {
             return ScanResult.notFound("Вариант с кодом " + code + " не найден.");
+        }
+        if (variant.isArchived()) {
+            return ScanResult.notFound("Товар в архиве. Проверьте этикетку или обратитесь к руководителю.");
         }
 
         String title;
@@ -87,11 +84,12 @@ public class ScanService {
         for (Stock stock : stockRepository.findByVariantId(variant.getId())) {
             if (stock.getQty() <= 0) continue;
             Location location = stock.getLocation();
-            String locationType = location.getType() == null ? "" : location.getType();
+            if (location.isArchived()) continue;
+            String locationType = locationType(location);
             String warehouseName = location.getWarehouse() != null ? location.getWarehouse().getName() : "";
             cells.add(new ScanResult.ScanCellRef(
                     location.getId(), location.getCode(), warehouseName, locationType,
-                    stock.getQty(), "/variants/" + variant.getId()));
+                    stock.getQty(), "/locations/" + location.getId()));
 
             if ("SUITCASE".equals(locationType) || "SHOWCASE".equals(locationType)) {
                 suitcaseQty += stock.getQty();
@@ -104,13 +102,19 @@ public class ScanService {
                 .thenComparing(ScanResult.ScanCellRef::code, Comparator.nullsLast(String::compareTo)));
 
         return new ScanResult(true, "VARIANT", typeName + " найден(а)", code, title, subtitle,
-                "/variants/" + variant.getId(), totalQty, suitcaseQty, cells, List.of());
+                "/variants/" + variant.getId(), totalQty, suitcaseQty, cells, List.of(), null);
     }
 
-    private ScanResult byLocation(String code) {
+    private ScanResult byLocation(String code, boolean suitcaseCode) {
         Location location = locationRepository.findByBarcode(code).orElse(null);
+        if (suitcaseCode && (location == null || !"SUITCASE".equals(location.getType()))) {
+            return ScanResult.notFound("Неизвестный код", "Чемодан с таким штрихкодом не найден.");
+        }
         if (location == null) {
             return ScanResult.notFound("Ячейка с кодом " + code + " не найдена.");
+        }
+        if (location.isArchived()) {
+            return ScanResult.notFound("Локация " + location.getCode() + " в архиве.");
         }
 
         List<ScanResult.ScanItemRef> items = new ArrayList<>();
@@ -135,11 +139,12 @@ public class ScanService {
 
             items.add(new ScanResult.ScanItemRef(
                     variant.getId(), modelId, modelCode, variant.getBarcode(),
-                    title, sizeLabel(variant), stock.getQty(), "/variants/" + variant.getId()));
+                    title, variant.isAccessory() ? "" : sizeLabel(variant), stock.getQty(),
+                    "/variants/" + variant.getId(), variant.isAccessory()));
         }
         items.sort(Comparator.comparing(ScanResult.ScanItemRef::title, Comparator.nullsLast(String::compareTo)));
 
-        String type = location.getType() == null ? "" : location.getType();
+        String type = locationType(location);
         String typeLabel = "SUITCASE".equals(type) ? "Чемодан" : ("SHOWCASE".equals(type) ? "Витрина" : "Ячейка");
         String warehouseName = location.getWarehouse() != null ? location.getWarehouse().getName() : "";
         int totalQty = items.stream().mapToInt(ScanResult.ScanItemRef::qty).sum();
@@ -153,12 +158,20 @@ public class ScanService {
             subtitle = subtitle + " · позиций: " + items.size();
         }
 
-        return new ScanResult(true, "CELL", typeLabel + " найдена", code,
+        return new ScanResult(true, "CELL", typeLabel + " · штрихкод найден", code,
                 location.getCode(), subtitle, "/locations/" + location.getId(),
-                totalQty, 0, List.of(), items);
+                totalQty, 0, List.of(), items, location.getType());
+    }
+
+    private String locationType(Location location) {
+        if ("SUITCASE".equals(location.getType())) return "SUITCASE";
+        return location.isShowcase() ? "SHOWCASE" : location.getType();
     }
 
     public static String sizeLabel(Variant variant) {
+        if (variant.getSizeLens() == 0 && variant.getSizeBridge() == 0 && variant.getSizeTemple() == 0) {
+            return "Без размера";
+        }
         return variant.getSizeLens() + "-" + variant.getSizeBridge() + "-" + variant.getSizeTemple();
     }
 
@@ -168,7 +181,7 @@ public class ScanService {
             return null;
         }
         String code = rawCode.trim().replaceAll("[\\p{Cntrl}]", "");
-        if (code.isEmpty() || code.length() > MAX_CODE_LENGTH) {
+        if (code.length() > MAX_CODE_LENGTH || !code.matches("[0-9]+")) {
             return null;
         }
         return code;

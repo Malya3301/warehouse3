@@ -14,9 +14,11 @@ import org.springframework.security.core.Authentication;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.ModelMap;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
@@ -45,6 +47,7 @@ public class StockController {
     private final StockRepository stockRepository;
     private final AccessoryTypeRepository accessoryTypeRepository;
     private final AccessoryMaterialRepository accessoryMaterialRepository;
+    private final TransactionTemplate transactionTemplate;
 
     @GetMapping("/receive")
     public String showReceivePage(ModelMap modelMap) {
@@ -232,70 +235,126 @@ public class StockController {
             @RequestParam(required = false, defaultValue = "0") Integer bridge,
             @RequestParam(required = false, defaultValue = "0") Integer temple) {
         try {
-            Long bId = body != null && body.brandId() != null ? body.brandId() : brandId;
-            String reqNewBrandName = body != null && body.newBrandName() != null ? body.newBrandName() : newBrandName;
-            Boolean isSunglasses = body != null && body.newModelSunglasses() != null ? body.newModelSunglasses() : newModelSunglasses;
-            BigDecimal modelCost = body != null && body.newModelCost() != null ? body.newModelCost() : newModelCost;
+            return transactionTemplate.execute(status -> {
+                Long bId = body != null && body.brandId() != null ? body.brandId() : brandId;
+                String reqNewBrandName = body != null && body.newBrandName() != null ? body.newBrandName() : newBrandName;
+                Boolean isSunglasses = body != null && body.newModelSunglasses() != null ? body.newModelSunglasses() : newModelSunglasses;
+                BigDecimal modelCost = body != null && body.newModelCost() != null ? body.newModelCost() : newModelCost;
 
-            // === НОВОЕ: извлекаем флаг аксессуара ===
-            Boolean isAccessory = body != null && body.accessory() != null ? body.accessory() : accessory;
-            Long accTypeId = body != null && body.accessoryTypeId() != null ? body.accessoryTypeId() : accessoryTypeId;
-            Long accMatId = body != null && body.accessoryMaterialId() != null ? body.accessoryMaterialId() : accessoryMaterialId;
+                // === НОВОЕ: извлекаем флаг аксессуара ===
+                Boolean isAccessory = body != null && body.accessory() != null ? body.accessory() : accessory;
+                Long accTypeId = body != null && body.accessoryTypeId() != null ? body.accessoryTypeId() : accessoryTypeId;
+                Long accMatId = body != null && body.accessoryMaterialId() != null ? body.accessoryMaterialId() : accessoryMaterialId;
 
-            // Логика создания нового бренда
-            if (reqNewBrandName != null && !reqNewBrandName.isBlank()) {
-                String cleanName = reqNewBrandName.trim();
-                Brand existingBrand = brandRepository.findByNameIgnoreCase(cleanName).orElse(null);
-                if (existingBrand != null) {
-                    bId = existingBrand.getId();
-                    if (existingBrand.isArchived()) {
-                        existingBrand.setArchived(false);
-                        brandRepository.save(existingBrand);
+                // Логика создания нового бренда
+                if (reqNewBrandName != null && !reqNewBrandName.isBlank()) {
+                    String cleanName = reqNewBrandName.trim();
+                    if (cleanName.length() > 100) throw new IllegalArgumentException("Название бренда — не больше 100 символов.");
+                    Brand existingBrand = brandRepository.findByNameIgnoreCase(cleanName).orElse(null);
+                    if (existingBrand != null) {
+                        bId = existingBrand.getId();
+                        if (existingBrand.isArchived()) {
+                            existingBrand.setArchived(false);
+                            brandRepository.save(existingBrand);
+                        }
+                    } else {
+                        Brand newBrand = new Brand();
+                        newBrand.setName(cleanName);
+                        newBrand = brandRepository.save(newBrand);
+                        bId = newBrand.getId();
                     }
-                } else {
-                    Brand newBrand = new Brand();
-                    newBrand.setName(cleanName);
-                    newBrand = brandRepository.save(newBrand);
-                    bId = newBrand.getId();
                 }
-            }
 
-            if (bId == null) {
-                throw new IllegalArgumentException("Выберите бренд или укажите название нового");
-            }
-
-            List<ColorSelection> colorSelections = body != null && body.colors() != null && !body.colors().isEmpty()
-                    ? body.colors() : requestColorSelections(
-                            body != null && body.existingColorId() != null ? body.existingColorId() : existingColorId,
-                            body != null && body.newColorName() != null ? body.newColorName() : newColorName,
-                            body != null && body.newColorCode() != null ? body.newColorCode() : newColorCode,
-                            finishId, colorIds);
-            List<VariantService.ColorChoice> choices = resolveColorChoices(colorSelections);
-
-            // === ВЕТКА АКСЕССУАРОВ ===
-            if (isAccessory != null && isAccessory) {
-                if (accTypeId == null || accTypeId <= 0) {
-                    throw new IllegalArgumentException("Выберите тип аксессуара");
+                if (bId == null) {
+                    throw new IllegalArgumentException("Выберите бренд или укажите название нового");
                 }
-                Brand brand = brandRepository.findById(bId)
-                        .orElseThrow(() -> new IllegalArgumentException("Бренд не найден"));
-                AccessoryType accType = accessoryTypeRepository.findById(accTypeId)
-                        .filter(t -> !t.isArchived())
-                        .orElseThrow(() -> new IllegalArgumentException("Тип аксессуара не найден или архивирован"));
-                AccessoryMaterial accMat = (accMatId != null && accMatId > 0)
-                        ? accessoryMaterialRepository.findById(accMatId)
-                        .filter(m -> !m.isArchived())
-                        .orElseThrow(() -> new IllegalArgumentException("Материал аксессуара не найден или архивирован"))
-                        : null;
 
-                VariantService.CreateResult result = variantService.findOrCreateAccessory(brand, accType, accMat, choices);
+                List<ColorSelection> colorSelections = body != null && body.colors() != null && !body.colors().isEmpty()
+                        ? body.colors() : requestColorSelections(
+                                body != null && body.existingColorId() != null ? body.existingColorId() : existingColorId,
+                                body != null && body.newColorName() != null ? body.newColorName() : newColorName,
+                                body != null && body.newColorCode() != null ? body.newColorCode() : newColorCode,
+                                finishId, colorIds);
+                List<VariantService.ColorChoice> choices = resolveColorChoices(colorSelections);
+
+                // === ВЕТКА АКСЕССУАРОВ ===
+                if (isAccessory != null && isAccessory) {
+                    if (accTypeId == null || accTypeId <= 0) {
+                        throw new IllegalArgumentException("Выберите тип аксессуара");
+                    }
+                    Brand brand = brandRepository.findById(bId)
+                            .orElseThrow(() -> new IllegalArgumentException("Бренд не найден"));
+                    AccessoryType accType = accessoryTypeRepository.findById(accTypeId)
+                            .filter(t -> !t.isArchived())
+                            .orElseThrow(() -> new IllegalArgumentException("Тип аксессуара не найден или архивирован"));
+                    AccessoryMaterial accMat = (accMatId != null && accMatId > 0)
+                            ? accessoryMaterialRepository.findById(accMatId)
+                            .filter(m -> !m.isArchived())
+                            .orElseThrow(() -> new IllegalArgumentException("Материал аксессуара не найден или архивирован"))
+                            : null;
+
+                    VariantService.CreateResult result = variantService.findOrCreateAccessory(brand, accType, accMat, choices);
+                    Variant variant = result.variant();
+
+                    String label = brand.getName() + " " + accType.getName() + " " + variant.getColorsLabel();
+                    String badge = switch (result.outcome()) {
+                        case CREATED -> "Новый аксессуар";
+                        case RESTORED -> "Возвращён из архива";
+                        case EXISTS -> "Аксессуар уже есть";
+                    };
+
+                    Map<String, Object> resp = new java.util.LinkedHashMap<>();
+                    resp.put("ok", true);
+                    resp.put("variantId", variant.getId());
+                    resp.put("barcode", variant.getBarcode());
+                    resp.put("label", label);
+                    resp.put("title", brand.getName() + " " + accType.getName());
+                    resp.put("subtitle", variant.getColorsLabel());
+                    resp.put("brandName", brand.getName());
+                    resp.put("modelCode", accType.getName());
+                    resp.put("modelId", null);
+                    resp.put("colorName", variant.getColorsLabel());
+                    resp.put("sizeLens", 0);
+                    resp.put("sizeBridge", 0);
+                    resp.put("sizeTemple", 0);
+                    resp.put("sizeLabel", "");
+                    resp.put("outcome", result.outcome().name());
+                    resp.put("badge", badge);
+                    resp.put("isNew", result.outcome() == VariantService.Outcome.CREATED);
+                    resp.put("barcodeUrl", "/barcode/" + variant.getBarcode() + ".png");
+                    resp.put("printUrl", "/variants/" + variant.getId() + "/print");
+                    return ResponseEntity.ok(resp);
+                }
+
+                // === ВЕТКА ОПРАВ (существующая логика) ===
+                Long mId = body != null && body.existingModelId() != null ? body.existingModelId() : existingModelId;
+                String mCode = body != null && body.newModelCode() != null ? body.newModelCode() : newModelCode;
+                Long matId = body != null && body.newModelMaterialId() != null ? body.newModelMaterialId() : newModelMaterialId;
+
+                int sizeLens = body != null && body.sizeLens() != null ? body.sizeLens() : (lens != null ? lens : 0);
+                int sizeBridge = body != null && body.sizeBridge() != null ? body.sizeBridge() : (bridge != null ? bridge : 0);
+                int sizeTemple = body != null && body.sizeTemple() != null ? body.sizeTemple() : (temple != null ? temple : 0);
+
+                if ((mId == null || mId <= 0) && (mCode == null || mCode.isBlank())) {
+                    throw new IllegalArgumentException("Выберите модель или укажите код новой модели");
+                }
+
+                variantService.validateSize(sizeLens, sizeBridge, sizeTemple);
+
+                FrameModel model = (mId != null && mId > 0)
+                        ? variantService.requireModelOfBrand(mId, bId)
+                        : variantService.findOrCreateModel(bId, mCode, null, matId, null, isSunglasses, modelCost);
+
+                VariantService.CreateResult result = variantService.findOrCreate(model, choices, sizeLens, sizeBridge, sizeTemple);
                 Variant variant = result.variant();
 
-                String label = brand.getName() + " " + accType.getName() + " " + variant.getColorsLabel();
+                String sizeLabel = sizeLens + "-" + sizeBridge + "-" + sizeTemple;
+                String label = model.getBrand().getName() + " " + model.getCode() + " "
+                        + variant.getColorsLabel() + " " + sizeLabel;
                 String badge = switch (result.outcome()) {
-                    case CREATED -> "Новый аксессуар";
+                    case CREATED -> "Новый вариант";
                     case RESTORED -> "Возвращён из архива";
-                    case EXISTS -> "Аксессуар уже есть";
+                    case EXISTS -> "Вариант уже есть";
                 };
 
                 Map<String, Object> resp = new java.util.LinkedHashMap<>();
@@ -303,82 +362,34 @@ public class StockController {
                 resp.put("variantId", variant.getId());
                 resp.put("barcode", variant.getBarcode());
                 resp.put("label", label);
-                resp.put("title", brand.getName() + " " + accType.getName());
-                resp.put("subtitle", variant.getColorsLabel());
-                resp.put("brandName", brand.getName());
-                resp.put("modelCode", accType.getName());
-                resp.put("modelId", null);
+                resp.put("title", model.getBrand().getName() + " " + model.getCode());
+                resp.put("subtitle", variant.getColorsLabel() + " · " + sizeLabel);
+                resp.put("brandName", model.getBrand().getName());
+                resp.put("modelCode", model.getCode());
+                resp.put("modelId", model.getId());
                 resp.put("colorName", variant.getColorsLabel());
-                resp.put("sizeLens", 0);
-                resp.put("sizeBridge", 0);
-                resp.put("sizeTemple", 0);
-                resp.put("sizeLabel", "");
+                resp.put("sizeLens", sizeLens);
+                resp.put("sizeBridge", sizeBridge);
+                resp.put("sizeTemple", sizeTemple);
+                resp.put("sizeLabel", sizeLabel);
                 resp.put("outcome", result.outcome().name());
                 resp.put("badge", badge);
                 resp.put("isNew", result.outcome() == VariantService.Outcome.CREATED);
                 resp.put("barcodeUrl", "/barcode/" + variant.getBarcode() + ".png");
                 resp.put("printUrl", "/variants/" + variant.getId() + "/print");
                 return ResponseEntity.ok(resp);
-            }
-
-            // === ВЕТКА ОПРАВ (существующая логика) ===
-            Long mId = body != null && body.existingModelId() != null ? body.existingModelId() : existingModelId;
-            String mCode = body != null && body.newModelCode() != null ? body.newModelCode() : newModelCode;
-            Long matId = body != null && body.newModelMaterialId() != null ? body.newModelMaterialId() : newModelMaterialId;
-
-            int sizeLens = body != null && body.sizeLens() != null ? body.sizeLens() : (lens != null ? lens : 0);
-            int sizeBridge = body != null && body.sizeBridge() != null ? body.sizeBridge() : (bridge != null ? bridge : 0);
-            int sizeTemple = body != null && body.sizeTemple() != null ? body.sizeTemple() : (temple != null ? temple : 0);
-
-            if ((mId == null || mId <= 0) && (mCode == null || mCode.isBlank())) {
-                throw new IllegalArgumentException("Выберите модель или укажите код новой модели");
-            }
-
-            variantService.validateSize(sizeLens, sizeBridge, sizeTemple);
-
-            FrameModel model = (mId != null && mId > 0)
-                    ? variantService.requireModelOfBrand(mId, bId)
-                    : variantService.findOrCreateModel(bId, mCode, null, matId, null, isSunglasses, modelCost);
-
-            VariantService.CreateResult result = variantService.findOrCreate(model, choices, sizeLens, sizeBridge, sizeTemple);
-            Variant variant = result.variant();
-
-            String sizeLabel = sizeLens + "-" + sizeBridge + "-" + sizeTemple;
-            String label = model.getBrand().getName() + " " + model.getCode() + " "
-                    + variant.getColorsLabel() + " " + sizeLabel;
-            String badge = switch (result.outcome()) {
-                case CREATED -> "Новый вариант";
-                case RESTORED -> "Возвращён из архива";
-                case EXISTS -> "Вариант уже есть";
-            };
-
-            Map<String, Object> resp = new java.util.LinkedHashMap<>();
-            resp.put("ok", true);
-            resp.put("variantId", variant.getId());
-            resp.put("barcode", variant.getBarcode());
-            resp.put("label", label);
-            resp.put("title", model.getBrand().getName() + " " + model.getCode());
-            resp.put("subtitle", variant.getColorsLabel() + " · " + sizeLabel);
-            resp.put("brandName", model.getBrand().getName());
-            resp.put("modelCode", model.getCode());
-            resp.put("modelId", model.getId());
-            resp.put("colorName", variant.getColorsLabel());
-            resp.put("sizeLens", sizeLens);
-            resp.put("sizeBridge", sizeBridge);
-            resp.put("sizeTemple", sizeTemple);
-            resp.put("sizeLabel", sizeLabel);
-            resp.put("outcome", result.outcome().name());
-            resp.put("badge", badge);
-            resp.put("isNew", result.outcome() == VariantService.Outcome.CREATED);
-            resp.put("barcodeUrl", "/barcode/" + variant.getBarcode() + ".png");
-            resp.put("printUrl", "/variants/" + variant.getId() + "/print");
-            return ResponseEntity.ok(resp);
+            });
         } catch (IllegalArgumentException e) {
             log.warn("Не удалось подготовить вариант для приёмки: {}", e.getMessage());
             return ResponseEntity.badRequest().body(Map.of("ok", false, "message", e.getMessage()));
+        } catch (DataIntegrityViolationException e) {
+            log.warn("Конфликт данных при подготовке штрихкода", e);
+            return ResponseEntity.status(409).body(Map.of("ok", false,
+                    "message", "Запись уже существует или была изменена. Обновите данные и повторите попытку."));
         } catch (RuntimeException e) {
-            log.warn("Ошибка при подготовке варианта: {}", e.getMessage());
-            return ResponseEntity.badRequest().body(Map.of("ok", false, "message", e.getMessage() != null ? e.getMessage() : "Ошибка подготовки варианта"));
+            log.error("Ошибка при подготовке штрихкода", e);
+            return ResponseEntity.internalServerError().body(Map.of("ok", false,
+                    "message", "Не удалось подготовить штрихкод. Попробуйте ещё раз."));
         }
     }
 
@@ -432,11 +443,17 @@ public class StockController {
                 String name = selection.name() == null ? "" : selection.name().trim();
                 String code = selection.code() == null ? "" : selection.code().trim().toUpperCase();
                 if (name.isBlank() || code.isBlank()) throw new IllegalArgumentException("Укажите название и код нового цвета");
+                if (name.length() > 50 || code.length() > 50) {
+                    throw new IllegalArgumentException("Название и код цвета — не больше 50 символов каждое.");
+                }
+                if (selection.hex() != null && !selection.hex().matches("^#[0-9A-Fa-f]{6}$")) {
+                    throw new IllegalArgumentException("Укажите цвет в формате #RRGGBB.");
+                }
                 color = colorRepository.findByName(name).orElseGet(() -> {
                     Color created = new Color();
                     created.setName(name);
                     created.setCode(code);
-                    if (selection.hex() != null && selection.hex().matches("^#[0-9A-Fa-f]{6}$")) created.setHex(selection.hex());
+                    if (selection.hex() != null) created.setHex(selection.hex());
                     if (selection.colorGroup() != null) {
                         try { created.setColorGroup(ColorGroup.valueOf(selection.colorGroup())); }
                         catch (IllegalArgumentException ignored) { throw new IllegalArgumentException("Выберите группу цвета"); }
@@ -541,6 +558,15 @@ public class StockController {
         if (!modelMap.containsAttribute("transferForm")) {
             modelMap.addAttribute("transferForm", new TransferRequest());
         }
+        TransferRequest form = (TransferRequest) modelMap.get("transferForm");
+        if (form.getSourceLocationId() != null) {
+            locationRepository.findById(form.getSourceLocationId())
+                    .ifPresent(location -> modelMap.addAttribute("transferSourceCode", location.getCode()));
+        }
+        if (form.getTargetLocationId() != null) {
+            locationRepository.findById(form.getTargetLocationId())
+                    .ifPresent(location -> modelMap.addAttribute("transferTargetCode", location.getCode()));
+        }
         return "stock/transfer";
     }
 
@@ -581,27 +607,42 @@ public class StockController {
     }
 
     @PostMapping("/transfer")
-    public String processTransfer(@ModelAttribute TransferRequest form, Authentication authentication, RedirectAttributes redirectAttributes) {
+    public String processTransfer(@ModelAttribute TransferRequest form, BindingResult binding,
+                                  Authentication authentication, RedirectAttributes redirectAttributes) {
         try {
+            if (binding.hasFieldErrors("qty")) {
+                throw new IllegalArgumentException("Укажите количество целым числом.");
+            }
+            if (binding.hasErrors() || form.getSourceLocationId() == null || form.getTargetLocationId() == null) {
+                throw new IllegalArgumentException("Выберите исходную и целевую ячейки.");
+            }
             AppUser user = appUserRepository.findByUsername(authentication.getName())
                     .orElseThrow(() -> new IllegalArgumentException("Пользователь не найден"));
             Location from = locationRepository.findById(form.getSourceLocationId())
+                    .filter(location -> !location.isArchived())
                     .orElseThrow(() -> new IllegalArgumentException("Исходная ячейка не найдена"));
             Location to = locationRepository.findById(form.getTargetLocationId())
+                    .filter(location -> !location.isArchived())
                     .orElseThrow(() -> new IllegalArgumentException("Целевая ячейка не найдена"));
 
-            Operation op;
             if ("SWAP".equals(form.getMode())) {
-                op = stockService.swapCells(from, to, user, form.getComment());
+                stockService.swapCells(from, to, user, form.getComment());
                 redirectAttributes.addFlashAttribute("success",
                         String.format("✅ Ячейки %s и %s успешно поменяны местами", from.getCode(), to.getCode()));
             } else if ("WHOLE".equals(form.getMode())) {
-                op = stockService.transferWholeCell(from, to, user, form.getComment());
+                stockService.transferWholeCell(from, to, user, form.getComment());
                 redirectAttributes.addFlashAttribute("success",
                         String.format("✅ Всё содержимое ячейки %s перемещено в %s", from.getCode(), to.getCode()));
 
             } else {
+                if (!"VARIANT".equals(form.getMode())) {
+                    throw new IllegalArgumentException("Выберите способ перемещения.");
+                }
+                if (form.getVariantId() == null || form.getQty() == null || form.getQty() <= 0) {
+                    throw new IllegalArgumentException("Выберите товар и укажите количество больше нуля.");
+                }
                 Variant variant = variantRepository.findByIdWithDetails(form.getVariantId())
+                        .filter(value -> !value.isArchived())
                         .orElseThrow(() -> new IllegalArgumentException("Вариант не найден"));
 
                 String displayName = variant.isAccessory()

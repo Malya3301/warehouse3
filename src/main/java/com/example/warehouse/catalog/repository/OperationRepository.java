@@ -1,14 +1,24 @@
 package com.example.warehouse.catalog.repository;
 
 import com.example.warehouse.catalog.Operation;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 public interface OperationRepository extends JpaRepository<Operation, Long> {
+
+    Optional<Operation> findByUserIdAndShipmentRequestKey(Long userId, UUID shipmentRequestKey);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT o FROM Operation o WHERE o.id = :id")
+    Optional<Operation> findByIdForUpdate(@Param("id") Long id);
 
     List<Operation> findByUserIdOrderByCreatedAtDesc(Long userId);
 

@@ -15,6 +15,10 @@ import com.example.warehouse.service.StockService;
 import com.example.warehouse.web.dto.Breadcrumb;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.support.TransactionTemplate;
+import java.util.ArrayList;
+import java.util.Locale;
 
 @Controller
 @RequestMapping("/warehouses")
@@ -28,6 +32,7 @@ public class WarehouseController {
     private final StockRepository stockRepository;
     private final StockService stockService;
     private final AppUserRepository appUserRepository;
+    private final TransactionTemplate transactionTemplate;
 
     // Список складов
     @GetMapping
@@ -66,23 +71,26 @@ public class WarehouseController {
                             RedirectAttributes redirectAttributes) {
         try {
             Location location = locationRepository.findById(cellId)
-                    .orElseThrow(() -> new RuntimeException("Ячейка не найдена"));
+                    .filter(value -> !value.isArchived())
+                    .orElseThrow(() -> new IllegalArgumentException("Ячейка не найдена"));
 
             if (!location.getWarehouse().getId().equals(warehouseId)) {
-                throw new RuntimeException("Ячейка не принадлежит этому складу");
+                throw new IllegalArgumentException("Ячейка не принадлежит этому складу");
             }
 
             AppUser currentUser = appUserRepository.findByUsername(userDetails.getUsername())
-                    .orElseThrow(() -> new RuntimeException("Пользователь не найден"));
+                    .orElseThrow(() -> new IllegalArgumentException("Пользователь не найден"));
 
             stockService.clearCell(location, currentUser, "Очистка ячейки " + location.getCode());
 
             log.info("Ячейка {} очищена пользователем {}", location.getCode(), currentUser.getUsername());
             redirectAttributes.addFlashAttribute("success", "Ячейка " + location.getCode() + " успешно очищена");
 
-        } catch (Exception e) {
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+        } catch (RuntimeException e) {
             log.error("Ошибка при очистке ячейки", e);
-            redirectAttributes.addFlashAttribute("error", "Ошибка: " + e.getMessage());
+            redirectAttributes.addFlashAttribute("error", "Не удалось очистить ячейку. Проверьте остаток и повторите.");
         }
         return "redirect:/warehouses/" + warehouseId;
     }
@@ -91,29 +99,47 @@ public class WarehouseController {
     @PostMapping("/{warehouseId}/racks")
     public String addRack(@PathVariable Long warehouseId,
                           @RequestParam String rackCode,
-                          @RequestParam(defaultValue = "4") int shelvesCount,
+                          @RequestParam(defaultValue = "4") String shelvesCount,
                           RedirectAttributes redirectAttributes) {
-
-        Warehouse warehouse = warehouseRepository.findById(warehouseId).orElseThrow();
-
-        // Создаем полки и ячейки
-        for (int shelf = 1; shelf <= shelvesCount; shelf++) {
-            for (int cell = 1; cell <= 6; cell++) {
-                Location location = new Location();
-                location.setWarehouse(warehouse);
-                location.setRackCode(rackCode.toUpperCase());
-                location.setShelfNumber(shelf);
-                location.setCellNumber(cell);
-                location.setCode(rackCode.toUpperCase() + "-" + shelf + "-" + cell);
-                location.setType("SHELF");
-                // Штрихкод ячейки (2xxxxxxx) берётся из sequence: у новой ячейки он есть сразу (шаг 8).
-                location.setBarcode(String.valueOf(locationRepository.nextBarcodeSequence()));
-                locationRepository.save(location);
-            }
+        String code = rackCode.trim().toUpperCase(Locale.ROOT);
+        if (!code.matches("[\\p{L}0-9]{1,2}")) {
+            redirectAttributes.addFlashAttribute("error", "Код стеллажа должен состоять из одной или двух букв или цифр.");
+            return "redirect:/warehouses/" + warehouseId;
         }
-
-        log.info("Создан стеллаж {} с {} полками на складе {}", rackCode, shelvesCount, warehouse.getName());
-        redirectAttributes.addFlashAttribute("success", "Стеллаж " + rackCode.toUpperCase() + " создан");
+        if (!shelvesCount.matches("10|[1-9]")) {
+            redirectAttributes.addFlashAttribute("error", "Укажите от 1 до 10 полок.");
+            return "redirect:/warehouses/" + warehouseId;
+        }
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
+                Warehouse warehouse = warehouseRepository.findById(warehouseId)
+                        .orElseThrow(() -> new IllegalArgumentException("Склад не найден."));
+                if (locationRepository.existsByRackCodeIgnoreCase(code)) {
+                    throw new IllegalArgumentException("Стеллаж с кодом " + code + " уже есть. Укажите другой код.");
+                }
+                List<Location> cells = new ArrayList<>();
+                for (int shelf = 1; shelf <= Integer.parseInt(shelvesCount); shelf++) {
+                    for (int cell = 1; cell <= 6; cell++) {
+                        Location location = new Location();
+                        location.setWarehouse(warehouse);
+                        location.setRackCode(code);
+                        location.setShelfNumber(shelf);
+                        location.setCellNumber(cell);
+                        location.setCode(code + "-" + shelf + "-" + cell);
+                        location.setType("SHELF");
+                        location.setBarcode(String.valueOf(locationRepository.nextBarcodeSequence()));
+                        cells.add(location);
+                    }
+                }
+                locationRepository.saveAll(cells);
+            });
+            redirectAttributes.addFlashAttribute("success", "Стеллаж " + code + " создан");
+        } catch (IllegalArgumentException ex) {
+            redirectAttributes.addFlashAttribute("error", ex.getMessage());
+        } catch (DataIntegrityViolationException ex) {
+            log.warn("Конфликт при создании стеллажа {}", code, ex);
+            redirectAttributes.addFlashAttribute("error", "Ячейки с этим кодом уже существуют. Укажите другой код.");
+        }
         return "redirect:/warehouses/" + warehouseId;
     }
 

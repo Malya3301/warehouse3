@@ -101,6 +101,27 @@ class ScanServiceTest {
     }
 
     @Test
+    void suitcaseCodeFindsRegisteredSuitcaseAndSeparatesSamples() {
+        var warehouse = warehouseRepository.findById(cell.getWarehouse().getId()).orElseThrow();
+        var suitcase = new Location();
+        suitcase.setWarehouse(warehouse);
+        suitcase.setType("SUITCASE");
+        suitcase.setCode("ZZ-" + UUID.randomUUID().toString().substring(0, 7));
+        suitcase.setBarcode("3098765432");
+        suitcase = locationRepository.save(suitcase);
+        var user = appUserRepository.findByUsername("admin").orElseThrow();
+        stockService.transferVariant(variant, cell, suitcase, 2, user, null);
+
+        var container = scanService.scan(suitcase.getBarcode());
+        assertTrue(container.found());
+        assertEquals("SUITCASE", container.locationType());
+        assertEquals(2, container.totalQty());
+        var product = scanService.scan(variant.getBarcode());
+        assertEquals(10, product.totalQty());
+        assertEquals(2, product.suitcaseQty());
+    }
+
+    @Test
     void findsVariantByBarcodeWithCells() {
         ScanResult result = scanService.scan(variant.getBarcode());
 
@@ -109,6 +130,7 @@ class ScanServiceTest {
         assertEquals(12, result.totalQty());
         assertEquals(1, result.cells().size());
         assertEquals(cell.getCode(), result.cells().get(0).code());
+        assertEquals("/locations/" + cell.getId(), result.cells().get(0).url());
         assertEquals(12, result.cells().get(0).qty());
     }
 

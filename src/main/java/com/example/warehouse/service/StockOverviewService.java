@@ -55,8 +55,8 @@ public class StockOverviewService {
     private static String tabCondition(String tab) {
         return switch (normalizeTab(tab)) {
             case "suitcases" -> " AND l.type = 'SUITCASE' ";
-            case "showcase" -> " AND (w.type = 'SHOWCASE' OR l.type = 'SHOWCASE') ";
-            default -> " AND l.type <> 'SUITCASE' AND w.type <> 'SHOWCASE' ";
+            case "showcase" -> " AND l.type <> 'SUITCASE' AND (w.type = 'SHOWCASE' OR l.type = 'SHOWCASE') ";
+            default -> " AND l.type NOT IN ('SUITCASE', 'SHOWCASE') AND w.type <> 'SHOWCASE' ";
         };
     }
 
@@ -132,7 +132,7 @@ public class StockOverviewService {
              JOIN locations l_main ON s_main.location_id = l_main.id
              JOIN warehouses w_main ON l_main.warehouse_id = w_main.id
              WHERE s_main.variant_id = v.id
-               AND l_main.type <> 'SUITCASE'
+               AND l_main.type NOT IN ('SUITCASE', 'SHOWCASE')
                AND w_main.type <> 'SHOWCASE')
             """;
 
@@ -319,9 +319,9 @@ public class StockOverviewService {
     public TabTotals tabTotals() {
         String sql = """
                 SELECT
-                    COALESCE(SUM(s.qty) FILTER (WHERE l.type <> 'SUITCASE' AND w.type <> 'SHOWCASE'), 0) AS stock_qty,
+                    COALESCE(SUM(s.qty) FILTER (WHERE l.type NOT IN ('SUITCASE', 'SHOWCASE') AND w.type <> 'SHOWCASE'), 0) AS stock_qty,
                     COALESCE(SUM(s.qty) FILTER (WHERE l.type = 'SUITCASE'), 0) AS suitcase_qty,
-                    COALESCE(SUM(s.qty) FILTER (WHERE w.type = 'SHOWCASE' OR l.type = 'SHOWCASE'), 0) AS showcase_qty
+                    COALESCE(SUM(s.qty) FILTER (WHERE l.type <> 'SUITCASE' AND (w.type = 'SHOWCASE' OR l.type = 'SHOWCASE')), 0) AS showcase_qty
                 FROM stock s
                 JOIN locations l ON l.id = s.location_id
                 JOIN warehouses w ON w.id = l.warehouse_id
