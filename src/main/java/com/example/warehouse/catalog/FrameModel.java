@@ -5,6 +5,8 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
+
 @Entity
 @Table(name = "frame_models", uniqueConstraints = @UniqueConstraint(columnNames = {"brand_id", "code"}))
 @Getter @Setter @NoArgsConstructor
@@ -35,6 +37,9 @@ public class FrameModel {
 
     @Column(name = "is_sunglasses", nullable = false)
     private boolean sunglasses = false;
+
+    @Column(precision = 12, scale = 2)
+    private BigDecimal cost;
 
     @Column(name = "is_archived", nullable = false)
     private boolean archived = false;

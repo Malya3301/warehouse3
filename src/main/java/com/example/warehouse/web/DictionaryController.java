@@ -12,6 +12,8 @@ import org.springframework.ui.ModelMap; // <--- ЭТО ГАРАНТИРУЕТ О
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.math.BigDecimal;
+
 import java.util.List;
 import java.util.Map;
 
@@ -457,9 +459,11 @@ public class DictionaryController {
                                           @RequestParam(required = false) Long materialId,
                                           @RequestParam(required = false) Long shapeId,
                                           @RequestParam(required = false) Boolean sunglasses,
+                                          @RequestParam(required = false) BigDecimal cost,
                                           @RequestParam(required = false) Long modelId) {
         try {
-            FrameModel saved = variantService.saveModel(brandId, modelId, code, genderId, materialId, shapeId, sunglasses);
+            FrameModel saved = variantService.saveModel(
+                    brandId, modelId, code, genderId, materialId, shapeId, sunglasses, cost);
             return ResponseEntity.ok(Map.of("ok", true, "message", "Модель сохранена"));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("ok", false, "message", e.getMessage()));

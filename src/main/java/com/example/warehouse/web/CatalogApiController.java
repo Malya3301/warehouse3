@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -110,6 +111,7 @@ public class CatalogApiController {
         row.put("gender", model.getGender() != null ? model.getGender().getName() : null);
         row.put("material", model.getMaterial() != null ? model.getMaterial().getName() : null);
         row.put("shape", model.getShape() != null ? model.getShape().getName() : null);
+        row.put("cost", model.getCost());
         row.put("variantsCount", variantRepository.countByFrameModel_IdAndArchivedFalse(model.getId()));
 
         // <--- ДОБАВИТЬ ЭТУ СТРОКУ:
@@ -127,10 +129,12 @@ public class CatalogApiController {
                                        @RequestParam(required = false) Long genderId,
                                        @RequestParam(required = false) Long materialId,
                                        @RequestParam(required = false) Long shapeId,
-                                       @RequestParam(required = false) Boolean sunglasses) { // <--- 1. ДОБАВИТЬ ПАРАМЕТР
+                                       @RequestParam(required = false) Boolean sunglasses,
+                                       @RequestParam(required = false) BigDecimal cost) {
         try {
             // <--- 2. ПЕРЕДАТЬ ЕГО В СЕРВИС (7 аргументов)
-            FrameModel model = variantService.saveModel(brandId, modelId, code, genderId, materialId, shapeId, sunglasses);
+            FrameModel model = variantService.saveModel(
+                    brandId, modelId, code, genderId, materialId, shapeId, sunglasses, cost);
             return ResponseEntity.ok(Map.of("ok", true, "message", "Модель сохранена", "model", modelRow(model)));
         } catch (IllegalArgumentException e) {
             log.warn("Модель не сохранена: {}", e.getMessage());

@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -128,7 +129,9 @@ public class ReceiveService {
             }
             Boolean isSunglasses = form.getNewModelSunglasses() != null && form.getNewModelSunglasses();
 
-            model = variantService.findOrCreateModel(brand.getId(), form.getNewModelCode(), null, materialId, null, isSunglasses);
+            BigDecimal cost = parseOptionalCost(form.getNewModelCost());
+            model = variantService.findOrCreateModel(
+                    brand.getId(), form.getNewModelCode(), null, materialId, null, isSunglasses, cost);
             if (model.isArchived()) throw new IllegalArgumentException("Модель находится в архиве. Выберите другую модель.");
         }
 
@@ -185,6 +188,17 @@ public class ReceiveService {
         }
         return new ReceiveResult(model.getCode(), lastColorsLabel, lastBarcode,
                 location.getCode(), total, rows);
+    }
+
+    private BigDecimal parseOptionalCost(String rawCost) {
+        if (!hasText(rawCost)) {
+            return null;
+        }
+        try {
+            return new BigDecimal(rawCost.trim().replace(',', '.'));
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Укажите стоимость модели числом, например 1250,00");
+        }
     }
 
     private List<VariantService.ColorChoice> resolveColors(ReceiveForm form) {

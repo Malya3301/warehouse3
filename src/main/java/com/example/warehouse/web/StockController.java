@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -190,6 +191,7 @@ public class StockController {
             String newModelCode,
             Long newModelMaterialId,
             Boolean newModelSunglasses,
+            BigDecimal newModelCost,
             Boolean accessory,
             Long accessoryTypeId,
             Long accessoryMaterialId,
@@ -215,6 +217,7 @@ public class StockController {
             @RequestParam(required = false) String newModelCode,
             @RequestParam(required = false) Long newModelMaterialId,
             @RequestParam(required = false) Boolean newModelSunglasses,
+            @RequestParam(required = false) BigDecimal newModelCost,
             // === НОВОЕ: параметры аксессуаров ===
             @RequestParam(required = false) Boolean accessory,
             @RequestParam(required = false) Long accessoryTypeId,
@@ -232,6 +235,7 @@ public class StockController {
             Long bId = body != null && body.brandId() != null ? body.brandId() : brandId;
             String reqNewBrandName = body != null && body.newBrandName() != null ? body.newBrandName() : newBrandName;
             Boolean isSunglasses = body != null && body.newModelSunglasses() != null ? body.newModelSunglasses() : newModelSunglasses;
+            BigDecimal modelCost = body != null && body.newModelCost() != null ? body.newModelCost() : newModelCost;
 
             // === НОВОЕ: извлекаем флаг аксессуара ===
             Boolean isAccessory = body != null && body.accessory() != null ? body.accessory() : accessory;
@@ -330,7 +334,7 @@ public class StockController {
 
             FrameModel model = (mId != null && mId > 0)
                     ? variantService.requireModelOfBrand(mId, bId)
-                    : variantService.findOrCreateModel(bId, mCode, null, matId, null, isSunglasses);
+                    : variantService.findOrCreateModel(bId, mCode, null, matId, null, isSunglasses, modelCost);
 
             VariantService.CreateResult result = variantService.findOrCreate(model, choices, sizeLens, sizeBridge, sizeTemple);
             Variant variant = result.variant();

@@ -38,6 +38,7 @@ build/
 .env
 # jar, который deploy/push.sh кладёт в корень для сборки образа
 /warehouse.jar
+/warehouse-app-*.tar.gz
 # Каталог с резервными копиями БД (создаётся deploy/backup.sh)
 backups/
 # Том загружаемых файлов при локальном запуске

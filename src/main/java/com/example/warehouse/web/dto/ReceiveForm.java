@@ -14,6 +14,7 @@ public class ReceiveForm {
     private String newBrandName;
     private String existingModelId;
     private String newModelCode;
+    private String newModelCost;
     private String locationId;
     private String warehouseId;
     private String rackCode;

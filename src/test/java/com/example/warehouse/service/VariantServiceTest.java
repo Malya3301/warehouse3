@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.UUID;
+import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -157,5 +158,22 @@ class VariantServiceTest {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
                 variantService.saveModel(brand.getId(), null, "m-dup", null, null, null));
         assertTrue(ex.getMessage().contains("уже есть у бренда"));
+    }
+
+    @Test
+    void saveModelStoresCostWithKopecks() {
+        FrameModel saved = variantService.saveModel(
+                brand.getId(), null, "M-COST", null, null, null, false, new BigDecimal("1250.50"));
+
+        assertEquals(new BigDecimal("1250.50"), saved.getCost());
+    }
+
+    @Test
+    void saveModelRejectsNegativeCost() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
+                variantService.saveModel(
+                        brand.getId(), null, "M-NEG", null, null, null, false, new BigDecimal("-0.01")));
+
+        assertEquals("Стоимость модели не может быть отрицательной", ex.getMessage());
     }
 }

@@ -15,6 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -215,6 +216,13 @@ public class VariantService {
     @Transactional
     public FrameModel findOrCreateModel(Long brandId, String rawCode,
                                         Long genderId, Long materialId, Long shapeId, Boolean sunglasses) {
+        return findOrCreateModel(brandId, rawCode, genderId, materialId, shapeId, sunglasses, null);
+    }
+
+    @Transactional
+    public FrameModel findOrCreateModel(Long brandId, String rawCode,
+                                        Long genderId, Long materialId, Long shapeId, Boolean sunglasses,
+                                        BigDecimal cost) {
         if (brandId == null) {
             throw new IllegalArgumentException("Выберите бренд");
         }
@@ -249,6 +257,7 @@ public class VariantService {
         if (sunglasses != null) {
             model.setSunglasses(sunglasses); // <--- ДОБАВИТЬ ЭТО
         }
+        model.setCost(validateCost(cost));
         model = frameModelRepository.save(model);
         log.info("Создана модель {} для бренда {}", model.getCode(), brand.getName());
         return model;
@@ -277,7 +286,20 @@ public class VariantService {
      */
     @Transactional
     public FrameModel saveModel(Long brandId, Long modelId, String rawCode,
+                                Long genderId, Long materialId, Long shapeId) {
+        return saveModel(brandId, modelId, rawCode, genderId, materialId, shapeId, null, null);
+    }
+
+    @Transactional
+    public FrameModel saveModel(Long brandId, Long modelId, String rawCode,
                                 Long genderId, Long materialId, Long shapeId, Boolean sunglasses) {
+        return saveModel(brandId, modelId, rawCode, genderId, materialId, shapeId, sunglasses, null);
+    }
+
+    @Transactional
+    public FrameModel saveModel(Long brandId, Long modelId, String rawCode,
+                                Long genderId, Long materialId, Long shapeId, Boolean sunglasses,
+                                BigDecimal cost) {
         if (brandId == null) {
             throw new IllegalArgumentException("Выберите бренд");
         }
@@ -317,9 +339,26 @@ public class VariantService {
         if (sunglasses != null) {
             model.setSunglasses(sunglasses); // <--- ДОБАВИТЬ ЭТО
         }
+        model.setCost(validateCost(cost));
         FrameModel saved = frameModelRepository.save(model);
         log.info("Модель {} сохранена (бренд {})", saved.getCode(), saved.getBrand().getName());
         return saved;
+    }
+
+    private BigDecimal validateCost(BigDecimal cost) {
+        if (cost == null) {
+            return null;
+        }
+        if (cost.signum() < 0) {
+            throw new IllegalArgumentException("Стоимость модели не может быть отрицательной");
+        }
+        if (cost.stripTrailingZeros().scale() > 2) {
+            throw new IllegalArgumentException("Укажите стоимость с точностью не более двух знаков после запятой");
+        }
+        if (cost.precision() - cost.scale() > 10) {
+            throw new IllegalArgumentException("Стоимость модели слишком велика");
+        }
+        return cost.setScale(2);
     }
 
     /**
