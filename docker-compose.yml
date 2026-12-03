@@ -74,13 +74,43 @@ services:
       APP_MANAGER_PASSWORD: ${APP_MANAGER_PASSWORD:-}
       APP_WAREHOUSE_PASSWORD: ${APP_WAREHOUSE_PASSWORD:-}
       APP_REPRESENTATIVE_PASSWORD: ${APP_REPRESENTATIVE_PASSWORD:-}
+      WAREHOUSE_BACKUP_CONTROL_DIR: /app/backup-control
     # Наружу отдаём только через nginx на 127.0.0.1:8080.
     ports:
       - "127.0.0.1:${APP_PORT:-8080}:8080"
     volumes:
       # Том под будущие загружаемые файлы (фото моделей и т. п.).
       - uploads:/app/uploads
+      - backup_control:/app/backup-control
     mem_limit: 768m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      app:
+        condition: service_started
+    entrypoint: ["/bin/sh", "/opt/warehouse/backup-worker.sh"]
+    environment:
+      PGHOST: db
+      PGDATABASE: ${POSTGRES_DB:-warehouse}
+      PGUSER: ${POSTGRES_USER:-warehouse}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
+      PGCONNECT_TIMEOUT: 10
+      TZ: ${TZ:-Europe/Moscow}
+      BACKUP_TIME: ${BACKUP_TIME:-03:30}
+    volumes:
+      - backup_control:/control
+      - ./deploy/backup-worker.sh:/opt/warehouse/backup-worker.sh:ro
+      - ./backups/automatic:/backups
+    mem_limit: 192m
     logging:
       driver: json-file
       options:
@@ -90,3 +120,4 @@ services:
 volumes:
   pgdata:
   uploads:
+  backup_control:

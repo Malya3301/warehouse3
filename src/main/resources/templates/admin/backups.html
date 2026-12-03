@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Резервные копии</title>
+    <th:block th:replace="~{fragments/layout :: styles}"></th:block>
+</head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar('')}"></nav>
+<main class="app-page app-page--compact">
+    <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
+    <h1 class="mb-3">Резервные копии</h1>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <section class="card shadow-sm">
+        <div class="card-body">
+            <p class="mb-2" th:if="${backup.schedule != null}">
+                Автоматически каждый день: <strong th:text="${backup.schedule}"></strong>
+            </p>
+            <p class="text-muted" th:unless="${backup.configured}">Резервное копирование доступно при запуске через Docker Compose.</p>
+            <p class="text-danger" th:if="${backup.configured and !backup.online and !backup.running}">
+                Сервис бэкапов пока не отвечает. Проверьте контейнер <code>backup</code>.
+            </p>
+            <p role="status" th:if="${backup.running}">Создаём резервную копию…</p>
+            <p role="status" th:if="${backup.queued and !backup.running}">Запрос ожидает запуска.</p>
+            <p class="text-danger" th:if="${backup.failedAt != null}">
+                Последняя попытка завершилась ошибкой
+                <span th:text="${backup.failedAt}"></span> (МСК).
+            </p>
+            <h2 class="h5 mt-3">Последняя готовая копия</h2>
+            <dl class="mb-3" th:if="${backup.lastCopy != null}">
+                <dt>Время (МСК)</dt><dd th:text="${backup.lastCopy.time}"></dd>
+                <dt>Файл</dt><dd class="text-break" th:text="${backup.lastCopy.filename}"></dd>
+                <dt>Размер</dt><dd th:text="|${#numbers.formatInteger(backup.lastCopy.bytes, 1, 'WHITESPACE')} байт|"></dd>
+            </dl>
+            <p class="text-muted" th:unless="${backup.lastCopy != null}">Копий пока нет.</p>
+            <div class="d-flex flex-wrap gap-2">
+                <form method="post" th:action="@{/admin/backups}">
+                    <button class="btn btn-primary" type="submit" th:disabled="${!backup.canRequest()}">
+                        Создать резервную копию
+                    </button>
+                </form>
+                <a class="btn btn-outline-secondary" th:href="@{/admin/backups}">Обновить статус</a>
+            </div>
+            <p class="form-text mb-0 mt-3">Архивы базы сохраняются в папку <code>backups/automatic</code> на компьютере с Docker.</p>
+        </div>
+    </section>
+</main>
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+<script th:if="${backup.running or backup.queued}">
+    window.setTimeout(() => window.location.reload(), 5000);
+</script>
+</body>
+</html>

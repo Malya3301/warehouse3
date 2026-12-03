@@ -1,0 +1,21 @@
+# Подключайте этот файл, когда DNS указывает на публичный IP роутера.
+services:
+  app:
+    environment:
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    command: ["caddy", "reverse-proxy", "--from", "${WAREHOUSE_DOMAIN:?укажите домен склада в .env}", "--to", "app:8080"]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

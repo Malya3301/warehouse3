@@ -31,7 +31,7 @@ ARG JAR_FILE=warehouse.jar
 COPY ${JAR_FILE} /app/app.jar
 
 # Каталог под будущие загружаемые файлы (фото моделей и т. п.) — монтируется томом.
-RUN mkdir -p /app/uploads && chown -R app:app /app
+RUN mkdir -p /app/uploads /app/backup-control && chown -R app:app /app
 
 USER app
 
