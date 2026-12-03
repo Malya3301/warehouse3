@@ -100,6 +100,7 @@
                         </a>
                         <ul class="dropdown-menu dropdown-menu-end">
                             <li><span class="dropdown-item-text text-muted small" th:text="'Логин: ' + ${currentUser.username}"></span></li>
+                            <li th:if="${isAdmin}"><a class="dropdown-item" th:href="@{/admin/users}">Пользователи</a></li>
                             <li th:if="${isAdmin}"><a class="dropdown-item" th:href="@{/admin/backups}">Резервные копии</a></li>
                             <li><hr class="dropdown-divider"></li>
                             <li>

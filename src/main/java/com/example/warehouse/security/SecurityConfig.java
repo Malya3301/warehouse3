@@ -1,5 +1,6 @@
 package com.example.warehouse.security;
 
+import com.example.warehouse.catalog.repository.AppUserRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -9,6 +10,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import lombok.RequiredArgsConstructor;
 
 import static com.example.warehouse.security.WarehousePermissions.CATALOG_ROLES;
@@ -30,7 +32,7 @@ public class SecurityConfig {
     private final CustomUserDetailsService userDetailsService;
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, AppUserRepository users) throws Exception {
         AccessDeniedHandler friendlyDeniedHandler = (request, response, exception) -> {
             response.setStatus(403);
             if ("POST".equalsIgnoreCase(request.getMethod())
@@ -83,7 +85,8 @@ public class SecurityConfig {
                         // Всё остальное — только после входа
                         .anyRequest().authenticated()
                 )
-                .userDetailsService(userDetailsService) // пользователи берутся из БД
+                .addFilterBefore(new AccountSessionFilter(users), AuthorizationFilter.class)
+                .userDetailsService(userDetailsService)
                 .exceptionHandling(errors -> errors.accessDeniedHandler(friendlyDeniedHandler))
                 .formLogin(form -> form
                         .loginPage("/login")

@@ -23,6 +23,9 @@
             <div th:if="${param.logout}" class="alert alert-success text-center" role="alert">
                 Вы успешно вышли из системы.
             </div>
+            <div th:if="${param.accountChanged}" class="alert alert-info text-center" role="status">
+                Настройки аккаунта изменились. Войдите заново.
+            </div>
 
             <form th:action="@{/login}" method="post">
                 <!-- CSRF токен. Без него Spring Security отклонит POST-запрос -->

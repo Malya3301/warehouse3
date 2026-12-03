@@ -29,6 +29,10 @@ public class AppUser {
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
+    @Version
+    @Column(nullable = false)
+    private long version;
+
 // Геттер и сеттер (Lombok сам создаст isActive() и setActive())
 
 }

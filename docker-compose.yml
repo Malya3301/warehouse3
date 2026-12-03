@@ -68,9 +68,9 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-warehouse}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-warehouse}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
-      # Пароль администратора: обязателен в prod, приложение без него не стартует.
+      # Пароль первого администратора для пустой БД.
       APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-}
-      # Остальные роли создаются только если пароль явно задан (иначе пропускаются).
+      # Остальные стартовые аккаунты создаются в пустой БД при заданном пароле.
       APP_MANAGER_PASSWORD: ${APP_MANAGER_PASSWORD:-}
       APP_WAREHOUSE_PASSWORD: ${APP_WAREHOUSE_PASSWORD:-}
       APP_REPRESENTATIVE_PASSWORD: ${APP_REPRESENTATIVE_PASSWORD:-}

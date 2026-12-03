@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${pageTitle}">Пользователь</title>
+    <th:block th:replace="~{fragments/layout :: styles}"></th:block>
+</head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar('')}"></nav>
+<main class="app-page app-page--compact">
+    <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
+    <h1 class="mb-3" th:text="${pageTitle}">Пользователь</h1>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <form class="card shadow-sm" method="post" th:action="@{/admin/users/save}">
+        <div class="card-body">
+            <th:block th:if="${accountId != null}">
+                <input type="hidden" name="id" th:value="${accountId}">
+                <input type="hidden" name="version" th:value="${accountVersion}">
+            </th:block>
+            <div class="mb-3">
+                <label for="username" class="form-label">Логин</label>
+                <input id="username" type="text" name="username" class="form-control" th:value="${username}"
+                       maxlength="50" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+                <div class="form-text">Буквы, цифры, точка, дефис или нижнее подчёркивание.</div>
+            </div>
+            <div class="mb-3">
+                <label for="role" class="form-label">Роль</label>
+                <select id="role" name="role" class="form-select" required>
+                    <option value="">Выберите роль</option>
+                    <option th:each="role : ${accountRoles}" th:value="${role.name()}" th:text="${role.label}"
+                            th:selected="${accountRole == role.name()}"></option>
+                </select>
+            </div>
+            <div class="mb-3">
+                <label for="password" class="form-label" th:text="${accountId == null ? 'Пароль' : 'Новый пароль'}"></label>
+                <input id="password" type="password" name="password" class="form-control" autocomplete="new-password"
+                       minlength="8" maxlength="72" th:required="${accountId == null}" aria-describedby="passwordHelp">
+                <div class="form-text" id="passwordHelp"
+                     th:text="${accountId == null ? 'Не менее 8 символов.' : 'Не менее 8 символов. Пустое поле сохранит текущий пароль.'}"></div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <button class="btn btn-primary" type="submit" th:text="${accountId == null ? 'Создать' : 'Сохранить'}"></button>
+                <a class="btn btn-outline-secondary" th:href="@{/admin/users}">Отмена</a>
+            </div>
+        </div>
+    </form>
+</main>
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+</body>
+</html>

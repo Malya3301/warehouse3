@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Пользователи</title>
+    <th:block th:replace="~{fragments/layout :: styles}"></th:block>
+</head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar('')}"></nav>
+<main class="app-page app-page--compact">
+    <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <h1 class="mb-0">Пользователи</h1>
+        <a class="btn btn-primary" th:href="@{/admin/users/new}">Добавить пользователя</a>
+    </div>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <p class="text-muted" th:if="${users.isEmpty()}">Добавьте первого пользователя.</p>
+    <ul class="list-group shadow-sm" th:unless="${users.isEmpty()}">
+        <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-3 p-3"
+            th:each="account : ${users}">
+            <div class="text-break">
+                <strong th:text="${account.username}"></strong>
+                <span class="text-muted small" th:if="${currentUser != null and currentUser.id == account.id}">(вы)</span>
+                <div class="text-muted small">
+                    <span th:if="${account.fullName != null}" th:text="|${account.fullName} · |"></span>
+                    <span th:text="${account.roleLabel}"></span>
+                    <span th:unless="${account.active}"> · Доступ отключён</span>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-outline-primary" th:href="@{/admin/users/{id}/edit(id=${account.id})}">Изменить</a>
+                <form method="post" th:action="@{/admin/users/{id}/status(id=${account.id})}"
+                      th:attr="onsubmit=${account.active} ? 'return confirm(&quot;Отключить доступ этому пользователю?&quot;)' : null">
+                    <input type="hidden" name="version" th:value="${account.version}">
+                    <input type="hidden" name="active" th:value="${!account.active}">
+                    <button class="btn" type="submit"
+                            th:classappend="${account.active ? 'btn-outline-danger' : 'btn-outline-secondary'}"
+                            th:text="${account.active ? 'Отключить' : 'Включить'}"></button>
+                </form>
+            </div>
+        </li>
+    </ul>
+</main>
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+</body>
+</html>

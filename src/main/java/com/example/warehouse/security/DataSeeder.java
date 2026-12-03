@@ -8,19 +8,11 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.env.Environment;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Создаёт стартовых пользователей, если их ещё нет.
- *
- * Пароли задаются переменными окружения (для разработки есть значения по умолчанию):
- *   APP_ADMIN_PASSWORD, APP_MANAGER_PASSWORD, APP_WAREHOUSE_PASSWORD, APP_REPRESENTATIVE_PASSWORD
- * На бою значения по умолчанию нужно переопределить — в репозитории боевых паролей нет.
- *
- * В профиле prod (application-prod.properties) значений по умолчанию НЕТ:
- * без APP_ADMIN_PASSWORD приложение не стартует — это защита от входа admin/admin на сервере.
- * Там же пароль администратора доводится до значения переменной окружения, если он изменился
- * (проще всего менять пароль так: новый APP_ADMIN_PASSWORD + перезапуск контейнера).
+ * Создаёт стартовые аккаунты в пустой базе. После настройки доступами управляет администратор.
  */
 @Component
 @RequiredArgsConstructor
@@ -47,37 +39,31 @@ public class DataSeeder implements CommandLineRunner {
     private boolean publicAccess;
 
     @Override
+    @Transactional
     public void run(String... args) {
-        boolean prod = environment.matchesProfiles("prod");
-
-        // На бою не должно быть входа admin/admin: без пароля из окружения не стартуем вовсе.
-        if (prod && (adminPassword == null || adminPassword.isBlank())) {
-            throw new IllegalStateException(
-                    "Не задан пароль администратора. Укажите переменную окружения APP_ADMIN_PASSWORD "
-                            + "(файл .env рядом с docker-compose.yml) и перезапустите приложение.");
+        if (userRepository.count() == 0) {
+            if (environment.matchesProfiles("prod") && (adminPassword == null || adminPassword.isBlank())) {
+                throw new IllegalStateException(
+                        "Для первого запуска задайте пароль администратора APP_ADMIN_PASSWORD в файле .env.");
+            }
+            createUser("admin", adminPassword, "ADMIN", "Администратор");
+            createUser("manager", managerPassword, "MANAGER", "Руководитель");
+            createUser("warehouse", warehousePassword, "WAREHOUSE", "Кладовщик");
+            createUser("rep", representativePassword, "REPRESENTATIVE", "Представитель");
         }
-
-        createUserIfNotFound("admin", adminPassword, "ADMIN", "Администратор");
-        createUserIfNotFound("manager", managerPassword, "MANAGER", "Руководитель");
-        createUserIfNotFound("warehouse", warehousePassword, "WAREHOUSE", "Кладовщик");
-        createUserIfNotFound("rep", representativePassword, "REPRESENTATIVE", "Представитель");
-    }
-
-    private void createUserIfNotFound(String username, String password, String role, String fullName) {
-        var existing = userRepository.findByUsername(username);
         if (publicAccess) {
-            boolean usesDefault = password == null || password.isBlank()
-                    ? existing.filter(AppUser::isActive)
-                            .map(user -> passwordEncoder.matches(username, user.getPassword())).orElse(false)
-                    : username.equals(password);
-            if (usesDefault) {
-                throw new IllegalStateException("Для публичного доступа задайте в .env новый пароль для " + username + ".");
+            for (AppUser user : userRepository.findByActiveTrue()) {
+                if (AccountPasswords.matchesDevelopmentPassword(passwordEncoder, user.getPassword())) {
+                    throw new IllegalStateException(
+                            "Для публичного доступа смените пароль разработки у аккаунта " + user.getUsername()
+                                    + ". Для первого запуска задайте новый пароль в .env. Для существующей базы "
+                                    + "запустите приложение локально и смените пароль в разделе «Пользователи».");
+                }
             }
         }
-        if (existing.isPresent()) {
-            syncPasswordInProd(existing.get(), username, password);
-            return;
-        }
+    }
+
+    private void createUser(String username, String password, String role, String fullName) {
         if (password == null || password.isBlank()) {
             log.warn("Пользователь {} не создан: пароль не задан (пустая переменная окружения)", username);
             return;
@@ -89,23 +75,5 @@ public class DataSeeder implements CommandLineRunner {
         user.setFullName(fullName);
         userRepository.save(user);
         log.info("Создан пользователь {} с ролью {}", username, role);
-    }
-
-    /**
-     * В prod пароль существующего пользователя приводится к значению переменной окружения,
-     * если оно задано и отличается. Так «смена пароля администратора = новый APP_ADMIN_PASSWORD
-     * + перезапуск» работает без отдельной страницы настроек.
-     * В разработке пароль из БД не перезаписывается.
-     */
-    private void syncPasswordInProd(AppUser user, String username, String password) {
-        if (!environment.matchesProfiles("prod") || password == null || password.isBlank()) {
-            return;
-        }
-        if (passwordEncoder.matches(password, user.getPassword())) {
-            return;
-        }
-        user.setPassword(passwordEncoder.encode(password));
-        userRepository.save(user);
-        log.info("Пароль пользователя {} обновлён из переменной окружения", username);
     }
 }
