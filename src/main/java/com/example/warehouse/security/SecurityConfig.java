@@ -2,6 +2,7 @@ package com.example.warehouse.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -9,6 +10,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import lombok.RequiredArgsConstructor;
+
+import static com.example.warehouse.security.WarehousePermissions.CATALOG_ROLES;
+import static com.example.warehouse.security.WarehousePermissions.SCANNER_ROLES;
+import static com.example.warehouse.security.WarehousePermissions.STOCK_ROLES;
 
 /**
  * Правила доступа по ролям.
@@ -43,31 +48,37 @@ public class SecurityConfig {
                         .requestMatchers("/admin/**", "/settings/**").hasRole("ADMIN")
 
                         // Отчёты и справочники каталога: руководитель и администратор
-                        .requestMatchers("/reports/**").hasAnyRole("ADMIN", "MANAGER")
-                        .requestMatchers("/dictionaries/**").hasAnyRole("ADMIN", "MANAGER")
+                        .requestMatchers("/reports/**", "/dictionaries/**").hasAnyRole(CATALOG_ROLES)
+                        .requestMatchers(HttpMethod.POST, "/warehouses/*/racks", "/warehouses/*/cells/*/clear",
+                                "/locations/*/archive", "/locations/*/responsible").hasAnyRole(CATALOG_ROLES)
+                        .requestMatchers("/locations/suitcases").hasAnyRole(CATALOG_ROLES)
 
                         // Быстрое добавление магазина из выгрузки: кладовщик тоже может
                         // завести новый магазин прямо в момент отгрузки, не уходя из системы.
                         // Полный справочник магазинов (/dictionaries/stores/**) остаётся
                         // за ADMIN/MANAGER — правило выше его уже покрывает.
-                        .requestMatchers("/api/stores").hasAnyRole("ADMIN", "MANAGER", "WAREHOUSE")
+                        .requestMatchers("/api/stores").hasAnyRole(STOCK_ROLES)
+
+                        // Карточка чемодана дополнительно проверяет владельца.
+                        .requestMatchers("/locations/my-suitcases").hasRole("REPRESENTATIVE")
+                        .requestMatchers("/locations/{id:[0-9]+}").hasAnyRole(SCANNER_ROLES)
 
                         // Работа со складом: кладовщик, руководитель, администратор
                         .requestMatchers("/warehouses/**", "/stock/**", "/locations/**", "/shipments/**")
-                        .hasAnyRole("ADMIN", "MANAGER", "WAREHOUSE")
+                        .hasAnyRole(STOCK_ROLES)
 
                         // Сканер и поиск по коду: нужен и представителю (свои образцы), и первому этажу
-                        .requestMatchers("/scan", "/api/scan/**").hasAnyRole("ADMIN", "MANAGER", "WAREHOUSE", "REPRESENTATIVE")
+                        .requestMatchers("/scan", "/api/scan/**").hasAnyRole(SCANNER_ROLES)
 
                         // Правка каталога вариантов: только руководитель и администратор.
                         // Правила стоят выше общего /variants/** и закрывают прямые запросы,
                         // даже если страница карточки остаётся видимой всем вошедшим.
                         .requestMatchers("/variants/*/edit-data", "/variants/*/edit-preview", "/variants/*/edit", "/variants/*/history")
-                        .hasAnyRole("ADMIN", "MANAGER")
+                        .hasAnyRole(CATALOG_ROLES)
 
                         // Просмотр карточек и картинок штрихкодов — всем, кто вошёл
                         // (в том числе представителю: ему нужны этикетки и остатки по своим образцам)
-                        .requestMatchers("/barcode/**", "/variants/**", "/").authenticated()
+                        .requestMatchers("/barcode/**", "/variants/**", "/").hasAnyRole(SCANNER_ROLES)
 
                         // Всё остальное — только после входа
                         .anyRequest().authenticated()

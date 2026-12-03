@@ -1,7 +1,10 @@
 package com.example.warehouse.catalog.repository;
 
 import com.example.warehouse.catalog.Location;
+import com.example.warehouse.catalog.AppUser;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.List;
@@ -21,7 +24,14 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
     List<Location> lockByIds(@Param("ids") List<Long> ids);
 
     Optional<Location> findByBarcode(String barcode);
+    @EntityGraph(attributePaths = "responsibleUser")
+    List<Location> findByTypeAndArchivedFalseOrderByCode(String type);
+    List<Location> findByTypeAndArchivedFalseAndResponsibleUserUsernameOrderByCode(String type, String username);
     boolean existsByRackCodeIgnoreCase(String rackCode);
+
+    @Modifying
+    @Query("update Location l set l.responsibleUser = :responsible where l.id = :id and l.type = 'SUITCASE' and l.archived = false")
+    int assignSuitcase(@Param("id") Long id, @Param("responsible") AppUser responsible);
 
     /**
      * Следующий штрихкод ячейки. Sequence start = 2000000 (префикс 2, см. AGENTS.md);

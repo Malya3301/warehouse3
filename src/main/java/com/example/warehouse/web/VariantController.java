@@ -2,6 +2,7 @@ package com.example.warehouse.web;
 
 import com.example.warehouse.catalog.*;
 import com.example.warehouse.catalog.repository.*;
+import com.example.warehouse.security.WarehousePermissions;
 import com.example.warehouse.web.dto.Breadcrumb;
 import com.example.warehouse.web.dto.VariantCellStock;
 import com.example.warehouse.web.dto.VariantChangeRow;
@@ -9,6 +10,7 @@ import com.example.warehouse.service.BarcodeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Controller;
+import org.springframework.security.core.Authentication;
 import org.springframework.ui.ModelMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,10 +40,12 @@ public class VariantController {
     private final VariantChangeRepository variantChangeRepository;
 
     @GetMapping("/{id}")
-    public String showVariant(@PathVariable Long id, ModelMap modelMap) {
+    public String showVariant(@PathVariable Long id, Authentication authentication, ModelMap modelMap) {
         Variant variant = variantRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Вариант не найден"));
 
+        boolean stockAccess = WarehousePermissions.canWorkWithStock(authentication);
+        String representativeUsername = WarehousePermissions.representativeUsername(authentication);
         List<Stock> stocks = stockRepository.findByVariantId(id);
 
         List<VariantCellStock> cells = new ArrayList<>();
@@ -52,26 +56,27 @@ public class VariantController {
         for (Stock s : stocks) {
             if (s.getQty() == 0) continue;
             Location loc = s.getLocation();
-            String warehouseName = loc.getWarehouse() != null ? loc.getWarehouse().getName() : "";
             String type = "SUITCASE".equals(loc.getType()) ? "SUITCASE" : loc.isShowcase() ? "SHOWCASE" : loc.getType();
+            boolean sample = "SUITCASE".equals(type) || "SHOWCASE".equals(type);
+            if (!sample) availableQty += s.getQty();
+            if (!stockAccess && !WarehousePermissions.isAssignedSuitcase(loc, representativeUsername)) continue;
+            String warehouseName = loc.getWarehouse() != null ? loc.getWarehouse().getName() : "";
             VariantCellStock row = new VariantCellStock(
                     loc.getId(), loc.getCode(), warehouseName, loc.getRackCode(),
                     loc.getShelfNumber(), loc.getCellNumber(), type, s.getQty());
 
-            if ("SUITCASE".equals(type) || "SHOWCASE".equals(type)) {
+            if (sample) {
                 suitcases.add(row);
                 suitcaseQty += s.getQty();
             } else {
                 cells.add(row);
-                availableQty += s.getQty();
             }
         }
 
         int demandQty = storeOrderItemRepository.sumQtyInActiveOrders(id);
-        List<StoreOrderItem> activeOrders = storeOrderItemRepository.findActiveByVariantId(id);
-        List<Movement> movements = movementRepository.findByVariantIdOrderByOperationCreatedAtDesc(id);
-        List<Movement> lastMovements = movements.size() > 20 ? movements.subList(0, 20) : movements;
-        boolean neverReceived = (availableQty == 0 && suitcaseQty == 0 && movements.isEmpty());
+        List<StoreOrderItem> activeOrders = stockAccess ? storeOrderItemRepository.findActiveByVariantId(id) : List.of();
+        List<Movement> movements = stockAccess ? movementRepository.findByVariantIdOrderByOperationCreatedAtDesc(id) : List.of();
+        boolean neverReceived = stockAccess && availableQty == 0 && suitcaseQty == 0 && movements.isEmpty();
 
         // === Универсальные поля (работают и для оправ, и для аксессуаров) ===
         boolean isAccessory = variant.isAccessory();
@@ -85,10 +90,11 @@ public class VariantController {
             String typeName = variant.getAccessoryType() != null ? variant.getAccessoryType().getName() : "Аксессуар";
             modelCode = typeName;
 
-            breadcrumbs = List.of(
+            breadcrumbs = stockAccess ? List.of(
                     Breadcrumb.of("/", "Главная"),
                     Breadcrumb.of("/stock/accessories", "🎁 Аксессуары"),
-                    Breadcrumb.current(brandName + " · " + typeName));
+                    Breadcrumb.current(brandName + " · " + typeName))
+                    : List.of(Breadcrumb.of("/", "Главная"), Breadcrumb.current(brandName + " · " + typeName));
         } else {
             FrameModel model = variant.getFrameModel();
             Brand brand = model.getBrand();
@@ -119,8 +125,10 @@ public class VariantController {
         modelMap.addAttribute("demandQty", demandQty);
         modelMap.addAttribute("sizeLabel", sizeLabel(variant));
         modelMap.addAttribute("activeOrders", activeOrders);
-        modelMap.addAttribute("lastMovements", lastMovements);
-        modelMap.addAttribute("changes", recentChanges(id));
+        modelMap.addAttribute("lastMovements", movements.stream().limit(20).toList());
+        if (WarehousePermissions.canEditCatalog(authentication)) {
+            modelMap.addAttribute("changes", recentChanges(id));
+        }
         return "variants/show";
     }
 
@@ -149,9 +157,8 @@ public class VariantController {
             brandName = brand != null ? brand.getName() : "—";
             String typeName = variant.getAccessoryType() != null ? variant.getAccessoryType().getName() : "Аксессуар";
             modelCode = typeName;
-            breadcrumbs = List.of(
-                    Breadcrumb.of("/", "Главная"),
-                    Breadcrumb.of("/stock/accessories", "🎁 Аксессуары"),
+            breadcrumbs = List.of(Breadcrumb.of("/", "Главная"),
+                    Breadcrumb.of("/variants/" + variant.getId(), brandName + " · " + typeName),
                     Breadcrumb.current("Печать этикеток"));
         } else {
             FrameModel model = variant.getFrameModel();

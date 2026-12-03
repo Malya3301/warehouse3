@@ -1,11 +1,13 @@
 package com.example.warehouse.web;
 
+import com.example.warehouse.security.WarehousePermissions;
 import com.example.warehouse.service.ScanService;
 import com.example.warehouse.web.dto.Breadcrumb;
 import com.example.warehouse.web.dto.ScanResult;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.ModelMap;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,8 +34,8 @@ public class ScanController {
     /** Поиск по коду. Неизвестный/нерозданный код — это found=false, а не ошибка. */
     @GetMapping("/api/scan/{code}")
     @ResponseBody
-    public ResponseEntity<ScanResult> scanApi(@PathVariable String code) {
-        return ResponseEntity.ok(scanService.scan(code));
+    public ResponseEntity<ScanResult> scanApi(@PathVariable String code, Authentication authentication) {
+        return ResponseEntity.ok(scanService.scan(code, WarehousePermissions.representativeUsername(authentication)));
     }
 
     @GetMapping("/scan")
@@ -47,10 +49,9 @@ public class ScanController {
                 Breadcrumb.of("/", "Главная"),
                 Breadcrumb.current("Сканер")));
 
-        // Прямая ссылка /scan?code=1000001 — результат сразу на экране (удобно для теста и закладок).
+        // Страница сама проверит переданный код через тот же API, что и при сканировании.
         if (code != null && !code.isBlank()) {
             modelMap.addAttribute("initialCode", code.trim());
-            modelMap.addAttribute("result", scanService.scan(code));
         }
         return "scan/index";
     }

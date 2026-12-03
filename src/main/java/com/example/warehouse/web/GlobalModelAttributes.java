@@ -2,6 +2,7 @@ package com.example.warehouse.web;
 
 import com.example.warehouse.catalog.AppUser;
 import com.example.warehouse.catalog.repository.AppUserRepository;
+import com.example.warehouse.security.WarehousePermissions;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -70,28 +71,27 @@ public class GlobalModelAttributes {
 
     @ModelAttribute("isRepresentative")
     public boolean isRepresentative(Authentication authentication) {
-        return hasRole(authentication, "REPRESENTATIVE");
+        return WarehousePermissions.representativeUsername(authentication) != null;
     }
 
     /** Может работать со складом: кладовщик, менеджер, администратор. */
     @ModelAttribute("canWorkWithStock")
     public boolean canWorkWithStock(Authentication authentication) {
-        return hasRole(authentication, "ADMIN") || hasRole(authentication, "MANAGER") || hasRole(authentication, "WAREHOUSE");
+        return WarehousePermissions.canWorkWithStock(authentication);
     }
 
     /** Может вести справочники каталога: менеджер или администратор. */
     @ModelAttribute("canEditCatalog")
     public boolean canEditCatalog(Authentication authentication) {
-        return hasRole(authentication, "ADMIN") || hasRole(authentication, "MANAGER");
+        return WarehousePermissions.canEditCatalog(authentication);
     }
 
     /**
-     * Может менять остатки: приёмка, очистка ячейки.
-     * Совпадает с правилом доступа к /stock/** и /warehouses/** в SecurityConfig.
+     * Может проводить текущие операции склада: приёмку, отгрузку и перемещение.
      */
     @ModelAttribute("canChangeStock")
     public boolean canChangeStock(Authentication authentication) {
-        return hasRole(authentication, "ADMIN") || hasRole(authentication, "MANAGER") || hasRole(authentication, "WAREHOUSE");
+        return WarehousePermissions.canWorkWithStock(authentication);
     }
 
     private boolean hasRole(Authentication authentication, String role) {

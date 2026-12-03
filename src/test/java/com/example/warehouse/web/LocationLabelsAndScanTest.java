@@ -1,6 +1,7 @@
 package com.example.warehouse.web;
 
 import com.example.warehouse.catalog.Brand;
+import com.example.warehouse.catalog.AppUser;
 import com.example.warehouse.catalog.Color;
 import com.example.warehouse.catalog.FrameModel;
 import com.example.warehouse.catalog.Location;
@@ -10,6 +11,7 @@ import com.example.warehouse.catalog.repository.*;
 import com.example.warehouse.service.ScanService;
 import com.example.warehouse.service.StockService;
 import com.example.warehouse.web.dto.ScanResult;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,7 +26,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 /**
  * Шаг 8: печать этикеток ячеек, поиск по коду ячейки и правило «1 ячейка = 1 модель»
@@ -57,6 +62,8 @@ class LocationLabelsAndScanTest {
     private ScanService scanService;
     @Autowired
     private StockService stockService;
+    @Autowired
+    private EntityManager entityManager;
 
     private Warehouse warehouse;
     private Location shelfA1;
@@ -83,6 +90,89 @@ class LocationLabelsAndScanTest {
         cell.setType("SHELF");
         cell.setBarcode(String.valueOf(locationRepository.nextBarcodeSequence()));
         return locationRepository.save(cell);
+    }
+
+    private Location newSuitcase(AppUser responsible) {
+        var suitcase = new Location();
+        suitcase.setWarehouse(warehouse);
+        suitcase.setCode("C-" + UUID.randomUUID().toString().substring(0, 7));
+        suitcase.setType("SUITCASE");
+        suitcase.setBarcode(Long.toString(3_000_000_000L + locationRepository.nextBarcodeSequence()));
+        suitcase.setResponsibleUser(responsible);
+        return locationRepository.save(suitcase);
+    }
+
+    @Test
+    @WithMockUser(username = "manager", roles = "MANAGER")
+    void managerCanAssignExistingSuitcaseToAnActiveRepresentative() throws Exception {
+        var suitcase = newSuitcase(null);
+        var representative = appUserRepository.findByUsername("rep").orElseThrow();
+        var admin = appUserRepository.findByUsername("admin").orElseThrow();
+        String path = "/locations/" + suitcase.getId() + "/responsible";
+        String list = mockMvc.perform(get("/locations/suitcases"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(list).contains(suitcase.getCode(), "Без представителя");
+        mockMvc.perform(get("/locations/{id}", suitcase.getId())).andExpect(status().isOk());
+        mockMvc.perform(post(path).param("responsibleId", representative.getId().toString()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post(path).with(csrf()).param("responsibleId", admin.getId().toString()))
+                .andExpect(status().is3xxRedirection());
+        entityManager.refresh(suitcase);
+        assertNull(suitcase.getResponsibleUser());
+        mockMvc.perform(post(path).with(csrf()).param("responsibleId", representative.getId().toString()))
+                .andExpect(status().is3xxRedirection());
+        entityManager.refresh(suitcase);
+        assertEquals(representative.getId(), suitcase.getResponsibleUser().getId());
+        mockMvc.perform(post(path).with(csrf()).param("responsibleId", ""))
+                .andExpect(status().is3xxRedirection());
+        entityManager.refresh(suitcase);
+        assertNull(suitcase.getResponsibleUser());
+    }
+
+    @Test
+    @WithMockUser(username = "rep", roles = "REPRESENTATIVE")
+    void representativeOnlySeesAssignedSuitcaseAcrossPagesAndScanner() throws Exception {
+        var representative = appUserRepository.findByUsername("rep").orElseThrow();
+        var admin = appUserRepository.findByUsername("admin").orElseThrow();
+        var own = newSuitcase(representative);
+        var other = newSuitcase(admin);
+        var unassigned = newSuitcase(null);
+        Brand brand = new Brand();
+        brand.setName("Чемодан-бренд " + UUID.randomUUID());
+        brand = brandRepository.save(brand);
+        Color color = new Color();
+        color.setCode("ST-" + UUID.randomUUID().toString().substring(0, 5));
+        color.setName("Тестовый цвет");
+        color = colorRepository.save(color);
+        Variant variant = newVariant(newModel(brand, "ST"), color, 50);
+        stockService.receiveStock(variant, shelfA1, 12, admin, null);
+        stockService.transferVariant(variant, shelfA1, own, 3, admin, null);
+        stockService.transferVariant(variant, shelfA1, other, 4, admin, null);
+
+        String list = mockMvc.perform(get("/locations/my-suitcases"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(list).contains(own.getCode()).doesNotContain(other.getCode(), unassigned.getCode());
+        String details = mockMvc.perform(get("/locations/{id}", own.getId()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(details).contains(variant.getBarcode())
+                .doesNotContain("/locations/labels", "Последние движения", "/warehouses/");
+        for (var restricted : java.util.List.of(other, unassigned, shelfA1)) {
+            mockMvc.perform(get("/locations/{id}", restricted.getId())).andExpect(status().isNotFound());
+            mockMvc.perform(get("/api/scan/{code}", restricted.getBarcode()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.found").value(false));
+        }
+        mockMvc.perform(get("/api/scan/{code}", own.getBarcode()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalQty").value(3))
+                .andExpect(jsonPath("$.items[0].barcode").value(variant.getBarcode()));
+        mockMvc.perform(get("/api/scan/{code}", variant.getBarcode()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalQty").value(5))
+                .andExpect(jsonPath("$.suitcaseQty").value(3))
+                .andExpect(jsonPath("$.cells.length()").value(1))
+                .andExpect(jsonPath("$.cells[0].code").value(own.getCode()));
+        String card = mockMvc.perform(get("/variants/{id}", variant.getId()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(card).contains(own.getCode())
+                .doesNotContain(other.getCode(), shelfA1.getCode(), "Последние движения");
     }
 
     /** Скан кода ячейки показывает её содержимое (шаг 6, проверка на реальных кодах из sequence). */

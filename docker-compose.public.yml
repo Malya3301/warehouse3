@@ -3,6 +3,7 @@ services:
   app:
     environment:
       SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
+      WAREHOUSE_PUBLIC_ACCESS: "true"
   https:
     image: caddy:2-alpine
     restart: unless-stopped

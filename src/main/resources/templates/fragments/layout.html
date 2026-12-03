@@ -59,6 +59,10 @@
                            th:attr="aria-current=${requestPath == '/scan'} ? 'location'">Сканер</a>
                     </li>
 
+                    <li class="nav-item" th:if="${isRepresentative}">
+                        <a class="nav-link" th:href="@{/locations/my-suitcases}"
+                           th:classappend="${#strings.startsWith(requestPath, '/locations/')} ? 'active'">Мои чемоданы</a>
+                    </li>
                     <li class="nav-item d-xl-none my-1" th:if="${canWorkWithStock or canEditCatalog}">
                         <hr class="my-1 border-light opacity-25">
                     </li>
@@ -78,6 +82,7 @@
                                 th:classappend="${requestPath == '/locations/labels' or requestPath == '/stock/reconciliation'} ? 'active'"
                                 aria-expanded="false">Сервис</button>
                         <ul class="dropdown-menu">
+                            <li th:if="${canEditCatalog}"><a class="dropdown-item" th:href="@{/locations/suitcases}">Чемоданы</a></li>
                             <li><a class="dropdown-item" th:href="@{/locations/labels}"
                                    th:attr="aria-current=${requestPath == '/locations/labels'} ? 'location'">Печать штрихкодов</a></li>
                             <li><a class="dropdown-item" th:href="@{/stock/reconciliation}"

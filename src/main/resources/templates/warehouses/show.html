@@ -71,7 +71,7 @@
         <div class="d-flex gap-2 flex-wrap">
             <a th:href="@{/locations/labels(warehouseId=${warehouse.id})}" target="_blank" rel="noopener"
                class="btn btn-outline-primary">🖨️ Печать штрихкодов ячеек</a>
-            <button th:if="${canChangeStock}" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addRackModal">
+            <button th:if="${canEditCatalog}" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addRackModal">
                 + Добавить стеллаж
             </button>
         </div>
@@ -122,7 +122,7 @@
                                 <div class="qty-badge text-success fw-bold" th:text="${cell.totalQty} + ' шт.'">10 шт.</div>
 
                                 <!-- Кнопка очистки: только для тех, кому разрешено менять остатки -->
-                                <form th:if="${canChangeStock}"
+                                <form th:if="${canEditCatalog}"
                                       th:action="@{'/warehouses/' + ${warehouse.id} + '/cells/' + ${cell.id} + '/clear'}"
                                       th:attr="data-code=${cell.code},data-qty=${cell.totalQty}"
                                       method="post" style="display:inline;"
@@ -147,7 +147,7 @@
     </div>
 
     <!-- Модальное окно добавления стеллажа: только для тех, кому разрешено менять остатки -->
-    <div class="modal fade" id="addRackModal" tabindex="-1" th:if="${canChangeStock}">
+    <div class="modal fade" id="addRackModal" tabindex="-1" th:if="${canEditCatalog}">
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">

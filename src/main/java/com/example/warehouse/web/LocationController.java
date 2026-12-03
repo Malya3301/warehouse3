@@ -1,28 +1,32 @@
 package com.example.warehouse.web;
 
+import com.example.warehouse.catalog.AppUser;
 import com.example.warehouse.catalog.Location;
 import com.example.warehouse.catalog.Movement;
 import com.example.warehouse.catalog.Stock;
 import com.example.warehouse.catalog.repository.LocationRepository;
+import com.example.warehouse.catalog.repository.AppUserRepository;
 import com.example.warehouse.catalog.repository.MovementRepository;
 import com.example.warehouse.catalog.repository.StockRepository;
 import com.example.warehouse.catalog.repository.WarehouseRepository;
+import com.example.warehouse.security.WarehousePermissions;
 import com.example.warehouse.web.dto.Breadcrumb;
 import com.example.warehouse.web.dto.LocationLabel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.ModelMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import com.example.warehouse.service.StockService;
 import com.example.warehouse.service.BarcodeService;
-import com.example.warehouse.catalog.repository.AppUserRepository;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -47,6 +51,7 @@ public class LocationController {
     private final WarehouseRepository warehouseRepository;
     private final StockService stockService;
     private final BarcodeService barcodeService;
+    private final AppUserRepository appUserRepository;
 
     /**
      * Список ячеек склада для выбора на странице печати этикеток и в приёмке.
@@ -196,32 +201,80 @@ public class LocationController {
 
     public record PrintableLocationLabel(String code, String barcode, BarcodeService.LabelBarcode printBarcode) { }
 
+    @GetMapping("/my-suitcases")
+    public String mySuitcases(Authentication authentication, ModelMap modelMap) {
+        modelMap.addAttribute("suitcases", locationRepository.findByTypeAndArchivedFalseAndResponsibleUserUsernameOrderByCode(
+                "SUITCASE", authentication.getName()));
+        return suitcaseList(modelMap, "Мои чемоданы", "За вами пока не закреплены чемоданы.");
+    }
+
+    @GetMapping("/suitcases")
+    public String allSuitcases(ModelMap modelMap) {
+        modelMap.addAttribute("suitcases", locationRepository.findByTypeAndArchivedFalseOrderByCode("SUITCASE"));
+        return suitcaseList(modelMap, "Чемоданы", "Зарегистрированных чемоданов пока нет.");
+    }
+
+    private String suitcaseList(ModelMap modelMap, String title, String emptyMessage) {
+        modelMap.addAttribute("suitcaseListTitle", title);
+        modelMap.addAttribute("emptyMessage", emptyMessage);
+        modelMap.addAttribute("breadcrumbs", List.of(Breadcrumb.of("/", "Главная"), Breadcrumb.current(title)));
+        return "locations/suitcases";
+    }
+
     @GetMapping("/{id}")
-    public String show(@PathVariable Long id, ModelMap modelMap) {
+    public String show(@PathVariable Long id, Authentication authentication, ModelMap modelMap) {
+        boolean stockAccess = WarehousePermissions.canWorkWithStock(authentication);
         Location location = locationRepository.findById(id)
+                .filter(value -> stockAccess
+                        || WarehousePermissions.isAssignedSuitcase(value, WarehousePermissions.representativeUsername(authentication)))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ячейка не найдена"));
 
         List<Stock> stocks = stockRepository.findPositiveByLocationId(id);
-        List<Movement> movements = movementRepository.findByLocationIdOrderByOperationCreatedAtDesc(id);
-        List<Movement> lastMovements = movements.size() > 20 ? movements.subList(0, 20) : movements;
+        if (stockAccess) {
+            List<Movement> movements = movementRepository.findByLocationIdOrderByOperationCreatedAtDesc(id);
+            modelMap.addAttribute("lastMovements", movements.stream().limit(20).toList());
+        }
 
         modelMap.addAttribute("location", location);
         modelMap.addAttribute("warehouse", location.getWarehouse());
-        modelMap.addAttribute("breadcrumbs", List.of(
-                Breadcrumb.of("/", "Главная"),
-                Breadcrumb.of("/warehouses", "Склады"),
-                Breadcrumb.of("/warehouses/" + location.getWarehouse().getId(), location.getWarehouse().getName()),
-                Breadcrumb.current(logicalType(location) + " " + location.getCode())));
+        String title = logicalType(location) + " " + location.getCode();
+        modelMap.addAttribute("locationTitle", title);
+        if (WarehousePermissions.canEditCatalog(authentication) && "SUITCASE".equals(location.getType()) && !location.isArchived()) {
+            modelMap.addAttribute("representatives", appUserRepository.findByRoleAndActiveTrueOrderByFullNameAscUsernameAsc("REPRESENTATIVE"));
+        }
+        modelMap.addAttribute("breadcrumbs", stockAccess
+                ? List.of(Breadcrumb.of("/", "Главная"), Breadcrumb.of("/warehouses", "Склады"),
+                        Breadcrumb.of("/warehouses/" + location.getWarehouse().getId(), location.getWarehouse().getName()),
+                        Breadcrumb.current(title))
+                : List.of(Breadcrumb.of("/", "Главная"), Breadcrumb.of("/locations/my-suitcases", "Мои чемоданы"),
+                        Breadcrumb.current(title)));
         modelMap.addAttribute("stocks", stocks);
         modelMap.addAttribute("totalQty", stocks.stream().mapToInt(Stock::getQty).sum());
-        modelMap.addAttribute("modelCount", stocks.stream()
-                .map(s -> s.getVariant().getFrameModel().getId())
-                .distinct().count());
-        modelMap.addAttribute("lastMovements", lastMovements);
         return "locations/show";
     }
 
-    @org.springframework.web.bind.annotation.PostMapping("/{id}/archive")
+    @PostMapping("/{id}/responsible")
+    @Transactional
+    public String assignSuitcase(@PathVariable Long id, @RequestParam(required = false) Long responsibleId,
+                                 RedirectAttributes redirect) {
+        AppUser responsible = null;
+        if (responsibleId != null) {
+            responsible = appUserRepository.findById(responsibleId)
+                    .filter(user -> user.isActive() && "REPRESENTATIVE".equals(user.getRole())).orElse(null);
+            if (responsible == null) {
+                redirect.addFlashAttribute("error", "Выберите действующего представителя.");
+                return "redirect:/locations/" + id;
+            }
+        }
+        if (locationRepository.assignSuitcase(id, responsible) == 0) {
+            redirect.addFlashAttribute("error", "Чемодан не найден или перенесён в архив.");
+            return "redirect:/locations/suitcases";
+        }
+        redirect.addFlashAttribute("success", "Ответственный за чемодан обновлён.");
+        return "redirect:/locations/" + id;
+    }
+
+    @PostMapping("/{id}/archive")
     public String archive(@PathVariable Long id, RedirectAttributes redirect) {
         try {
             Location location = locationRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Ячейка не найдена"));

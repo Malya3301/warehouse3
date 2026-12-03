@@ -35,7 +35,7 @@
             <!-- Ссылка назад: для оправ — к модели, для аксессуаров — к списку аксессуаров -->
             <a th:if="${canEditCatalog and !isAccessory}"
                th:href="@{/dictionaries/models/{id}/variants(id=${model.id})}" class="text-decoration-none">← К вариантам модели</a>
-            <a th:if="${isAccessory}"
+            <a th:if="${isAccessory and canWorkWithStock}"
                th:href="@{/stock/accessories}" class="text-decoration-none">← К аксессуарам</a>
         </div>
         <div class="d-flex flex-wrap gap-2 align-items-center">
@@ -136,7 +136,7 @@
                 <div class="col-6 col-md-3">
                     <div class="card text-center h-100">
                         <div class="card-body py-3">
-                            <div class="text-muted small">В чемоданах</div>
+                            <div class="text-muted small" th:text="${isRepresentative ? 'В моих чемоданах' : 'В чемоданах и на витрине'}"></div>
                             <div class="fs-3 fw-bold" th:text="${suitcaseQty}">0</div>
                         </div>
                     </div>
@@ -172,7 +172,7 @@
     </div>
 
     <!-- Остатки по ячейкам -->
-    <div class="card shadow-sm mt-4">
+    <div class="card shadow-sm mt-4" th:if="${canWorkWithStock}">
         <div class="card-header fw-bold">Остатки по ячейкам</div>
         <div class="table-responsive">
             <table class="table table-hover mb-0 align-middle">
@@ -211,7 +211,7 @@
 
     <!-- Чемоданы и витрины -->
     <div class="card shadow-sm mt-4" th:if="${not #lists.isEmpty(suitcases)}">
-        <div class="card-header fw-bold">Чемоданы и витрины</div>
+        <div class="card-header fw-bold" th:text="${isRepresentative ? 'Мои чемоданы' : 'Чемоданы и витрины'}"></div>
         <div class="table-responsive">
             <table class="table table-hover mb-0 align-middle">
                 <thead class="table-light">
@@ -293,7 +293,7 @@
             </table>
         </div>
     </div>
-    <div class="card shadow-sm mt-4">
+    <div class="card shadow-sm mt-4" th:if="${canWorkWithStock}">
         <div class="card-header fw-bold">Последние движения (до 20)</div>
         <div class="table-responsive">
             <table class="table table-sm table-hover mb-0 align-middle">

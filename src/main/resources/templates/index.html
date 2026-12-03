@@ -121,16 +121,15 @@
 
     </div>
 
-    <!--
-      Представитель работает только через сканер: отдельного обзора образцов пока нет.
-      Кнопки «Поиск оправы или ячейки» на главной нет — её заменяет плавающая «Скан»
-      в правом нижнем углу (фрагмент layout :: scannerFab).
-    -->
-    <div th:if="${isRepresentative}" class="alert alert-info mt-3 mb-0">
-        <div class="fw-semibold mb-1">Поиск оправы и ячейки</div>
-        Нажмите кнопку <strong>«Скан»</strong> в правом нижнем углу или откройте
-        <a th:href="@{/scan}" class="alert-link">страницу «Сканер»</a>: по штрихкоду видно,
-        где лежит оправа, что стоит в ячейке и сколько всего на складе.
+    <div th:if="${isRepresentative}" class="tiles tiles--secondary mt-3">
+        <a th:href="@{/locations/my-suitcases}" class="tile tile--secondary">
+            <span class="tile__title">Мои чемоданы</span>
+            <span class="tile__hint">Образцы, закреплённые за вами</span>
+        </a>
+        <a th:href="@{/scan}" class="tile tile--secondary">
+            <span class="tile__title">Сканер</span>
+            <span class="tile__hint">Поиск товара или своего чемодана по штрихкоду</span>
+        </a>
     </div>
 
     <!-- Приоритет 3: служебное, самое незаметное. -->

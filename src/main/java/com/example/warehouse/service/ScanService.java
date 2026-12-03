@@ -7,6 +7,7 @@ import com.example.warehouse.catalog.Variant;
 import com.example.warehouse.catalog.repository.LocationRepository;
 import com.example.warehouse.catalog.repository.StockRepository;
 import com.example.warehouse.catalog.repository.VariantRepository;
+import com.example.warehouse.security.WarehousePermissions;
 import com.example.warehouse.web.dto.ScanResult;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,6 +38,11 @@ public class ScanService {
 
     @Transactional(readOnly = true)
     public ScanResult scan(String rawCode) {
+        return scan(rawCode, null);
+    }
+
+    @Transactional(readOnly = true)
+    public ScanResult scan(String rawCode, String representativeUsername) {
         String code = normalize(rawCode);
         if (code == null) {
             return ScanResult.notFound("Код не найден. Отсканируйте этикетку ещё раз или введите номер вручную.");
@@ -44,16 +50,16 @@ public class ScanService {
 
         char prefix = code.charAt(0);
         if (prefix == '1' || prefix == '4') {   // 1 = оправа, 4 = аксессуар
-            return byVariant(code);
+            return byVariant(code, representativeUsername);
         }
         if (prefix == '2' || prefix == '3') {
-            return byLocation(code, prefix == '3');
+            return byLocation(code, prefix == '3', representativeUsername);
         }
         return ScanResult.notFound("Код не найден",
                 "Отсканируйте этикетку оправы (1), ячейки (2), чемодана (3) или аксессуара (4).");
     }
 
-    private ScanResult byVariant(String code) {
+    private ScanResult byVariant(String code, String representativeUsername) {
         Variant variant = variantRepository.findByBarcode(code).orElse(null);
         if (variant == null) {
             return ScanResult.notFound("Вариант с кодом " + code + " не найден.");
@@ -86,16 +92,17 @@ public class ScanService {
             Location location = stock.getLocation();
             if (location.isArchived()) continue;
             String locationType = locationType(location);
+            boolean sample = "SUITCASE".equals(locationType) || "SHOWCASE".equals(locationType);
+            if (!sample) totalQty += stock.getQty();
+            if (representativeUsername != null && !WarehousePermissions.isAssignedSuitcase(location, representativeUsername)) {
+                continue;
+            }
             String warehouseName = location.getWarehouse() != null ? location.getWarehouse().getName() : "";
             cells.add(new ScanResult.ScanCellRef(
                     location.getId(), location.getCode(), warehouseName, locationType,
                     stock.getQty(), "/locations/" + location.getId()));
 
-            if ("SUITCASE".equals(locationType) || "SHOWCASE".equals(locationType)) {
-                suitcaseQty += stock.getQty();
-            } else {
-                totalQty += stock.getQty();
-            }
+            if (sample) suitcaseQty += stock.getQty();
         }
 
         cells.sort(Comparator.comparing(ScanResult.ScanCellRef::suitcase)
@@ -105,8 +112,12 @@ public class ScanService {
                 "/variants/" + variant.getId(), totalQty, suitcaseQty, cells, List.of(), null);
     }
 
-    private ScanResult byLocation(String code, boolean suitcaseCode) {
+    private ScanResult byLocation(String code, boolean suitcaseCode, String representativeUsername) {
         Location location = locationRepository.findByBarcode(code).orElse(null);
+        if (representativeUsername != null
+                && (location == null || !WarehousePermissions.isAssignedSuitcase(location, representativeUsername))) {
+            return ScanResult.notFound("Доступный чемодан с таким штрихкодом не найден.");
+        }
         if (suitcaseCode && (location == null || !"SUITCASE".equals(location.getType()))) {
             return ScanResult.notFound("Неизвестный код", "Чемодан с таким штрихкодом не найден.");
         }

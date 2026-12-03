@@ -43,6 +43,9 @@ public class DataSeeder implements CommandLineRunner {
     @Value("${app.seed.representative-password:rep}")
     private String representativePassword;
 
+    @Value("${WAREHOUSE_PUBLIC_ACCESS:false}")
+    private boolean publicAccess;
+
     @Override
     public void run(String... args) {
         boolean prod = environment.matchesProfiles("prod");
@@ -62,6 +65,15 @@ public class DataSeeder implements CommandLineRunner {
 
     private void createUserIfNotFound(String username, String password, String role, String fullName) {
         var existing = userRepository.findByUsername(username);
+        if (publicAccess) {
+            boolean usesDefault = password == null || password.isBlank()
+                    ? existing.filter(AppUser::isActive)
+                            .map(user -> passwordEncoder.matches(username, user.getPassword())).orElse(false)
+                    : username.equals(password);
+            if (usesDefault) {
+                throw new IllegalStateException("Для публичного доступа задайте в .env новый пароль для " + username + ".");
+            }
+        }
         if (existing.isPresent()) {
             syncPasswordInProd(existing.get(), username, password);
             return;

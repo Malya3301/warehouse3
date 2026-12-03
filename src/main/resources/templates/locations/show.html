@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title th:text="'Ячейка ' + ${location.code}">Ячейка</title>
+    <title th:text="${locationTitle}">Ячейка</title>
     <th:block th:replace="~{fragments/layout :: styles}"></th:block>
 </head>
 <body>
@@ -14,12 +14,8 @@
 <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <div>
-            <h1 class="mb-1">
-                Ячейка <span th:text="${location.code}">A-1-1</span>
-                <span class="badge bg-secondary align-middle"
-                      th:text="${location.type == 'SUITCASE' ? 'Чемодан' : (location.type == 'SHOWCASE' ? 'Витрина' : 'Полка')}">Полка</span>
-            </h1>
-            <div>
+            <h1 class="mb-1" th:text="${locationTitle}">Ячейка A-1-1</h1>
+            <div th:if="${canWorkWithStock}">
                 <a th:href="@{/warehouses/{id}(id=${warehouse.id})}" class="text-decoration-none"
                    th:text="'← ' + ${warehouse.name}">← Склад</a>
                 <span class="text-muted mx-1">·</span>
@@ -27,7 +23,7 @@
             </div>
         </div>
         <div class="text-end">
-            <div class="text-muted small">Всего в ячейке</div>
+            <div class="text-muted small">Всего</div>
             <div class="fs-3 fw-bold" th:text="${totalQty} + ' шт.'">0 шт.</div>
         </div>
     </div>
@@ -35,7 +31,7 @@
     <div class="card shadow-sm mb-4">
         <div class="card-body d-flex flex-wrap gap-4 align-items-center justify-content-between">
             <div>
-                <div class="text-muted small">Штрихкод ячейки</div>
+                <div class="text-muted small">Штрихкод</div>
                 <img th:src="@{/barcode/{code}.png(code=${location.barcode}, w=3, h=70)}"
                      th:alt="${location.barcode}" style="max-height: 70px;">
                 <div class="font-monospace" th:text="${location.barcode}">2000001</div>
@@ -45,7 +41,7 @@
                     ячейка <strong th:text="${location.cellNumber}">1</strong>
                 </div>
             </div>
-            <div class="d-flex flex-column gap-2">
+            <div class="d-flex flex-column gap-2" th:if="${canWorkWithStock}">
                 <a th:href="@{/locations/labels(cellId=${location.id})}" target="_blank" rel="noopener"
                    class="btn btn-primary btn-lg">🖨️ Печать этикетки</a>
                 <a th:if="${canWorkWithStock and location.rackCode != null}"
@@ -54,6 +50,22 @@
             </div>
         </div>
     </div>
+
+    <form th:if="${representatives != null}" th:action="@{/locations/{id}/responsible(id=${location.id})}"
+          method="post" class="card shadow-sm mb-4">
+        <div class="card-body">
+            <label for="responsibleId" class="form-label fw-bold">Ответственный за чемодан</label>
+            <div class="d-flex flex-wrap gap-2">
+                <select id="responsibleId" name="responsibleId" class="form-select w-auto">
+                    <option value="">Без представителя</option>
+                    <option th:each="representative : ${representatives}" th:value="${representative.id}"
+                            th:selected="${representative.id == location.responsibleUser?.id}"
+                            th:text="${representative.fullName ?: representative.username}"></option>
+                </select>
+                <button type="submit" class="btn btn-primary">Сохранить</button>
+            </div>
+        </div>
+    </form>
 
     <div class="card shadow-sm mb-4">
         <div class="card-header fw-bold">Содержимое</div>
@@ -72,10 +84,10 @@
                 </thead>
                 <tbody>
                 <tr th:each="s : ${stocks}">
-                    <td th:text="${s.variant.frameModel.brand.name}">aaa</td>
-                    <td th:text="${s.variant.frameModel.code}">020</td>
+                    <td th:text="${s.variant.accessory ? (s.variant.brand?.name ?: '—') : s.variant.frameModel.brand.name}">aaa</td>
+                    <td th:text="${s.variant.accessory ? s.variant.accessoryType?.name : s.variant.frameModel.code}">020</td>
                     <td th:text="${s.variant.colorsLabel}">Чёрный</td>
-                    <td th:text="${s.variant.sizeLens} + '-' + ${s.variant.sizeBridge} + '-' + ${s.variant.sizeTemple}">52-18-145</td>
+                    <td th:text="${s.variant.accessory ? '—' : s.variant.sizeLens + '-' + s.variant.sizeBridge + '-' + s.variant.sizeTemple}">52-18-145</td>
                     <td><span class="badge bg-dark" th:text="${s.variant.barcode}">1000001</span></td>
                     <td class="text-end fw-bold" th:text="${s.qty}">0</td>
                     <td class="text-end">
@@ -84,7 +96,7 @@
                 </tr>
                 <tr th:if="${#lists.isEmpty(stocks)}">
                     <td colspan="7" class="text-center text-muted py-4">
-                        Ячейка пуста.
+                        Здесь пока нет товаров.
                     </td>
                 </tr>
                 </tbody>
@@ -92,7 +104,7 @@
         </div>
     </div>
 
-    <div class="card shadow-sm">
+    <div class="card shadow-sm" th:if="${canWorkWithStock}">
         <div class="card-header fw-bold">Последние движения (до 20)</div>
         <div class="table-responsive">
             <table class="table table-sm table-hover mb-0 align-middle">
@@ -109,7 +121,7 @@
                 <tr th:each="m : ${lastMovements}">
                     <td th:text="${#temporals.format(m.operation.createdAt, 'dd.MM.yyyy HH:mm')}">01.01.2026 10:00</td>
                     <td><span class="badge bg-dark" th:text="${m.operation.type}">RECEIPT</span></td>
-                    <td th:text="${m.variant.frameModel.brand.name} + ' ' + ${m.variant.frameModel.code} + ' ' + ${m.variant.colorsLabel}">—</td>
+                    <td th:text="|${m.variant.displayName} ${m.variant.colorsLabel}|">—</td>
                     <td th:text="${m.operation.user.username}">admin</td>
                     <td class="text-end fw-bold font-monospace"
                         th:classappend="${m.delta > 0} ? ' text-success' : ' text-danger'"

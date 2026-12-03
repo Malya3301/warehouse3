@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${suitcaseListTitle}">Чемоданы</title>
+    <th:block th:replace="~{fragments/layout :: styles}"></th:block>
+</head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar('')}"></nav>
+<main class="app-page app-page--compact">
+    <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
+    <h1 class="mb-3" th:text="${suitcaseListTitle}">Чемоданы</h1>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <p class="text-muted" th:if="${#lists.isEmpty(suitcases)}" th:text="${emptyMessage}"></p>
+    <div class="list-group shadow-sm" th:unless="${#lists.isEmpty(suitcases)}">
+        <a class="list-group-item list-group-item-action d-flex justify-content-between gap-2"
+           th:each="suitcase : ${suitcases}" th:href="@{/locations/{id}(id=${suitcase.id})}">
+            <span th:text="${suitcase.code}"></span>
+            <span class="text-muted" th:if="${canEditCatalog}"
+                  th:text="${suitcase.responsibleUser?.fullName ?: suitcase.responsibleUser?.username ?: 'Без представителя'}"></span>
+        </a>
+    </div>
+</main>
+<script th:src="@{/js/bootstrap.bundle.min.js}"></script>
+</body>
+</html>
