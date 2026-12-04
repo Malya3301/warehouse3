@@ -59,6 +59,7 @@ class SecurityAccessTest {
         mockMvc.perform(post("/locations/1/archive").with(csrf())).andExpect(status().isForbidden());
         mockMvc.perform(post("/locations/1/responsible").with(csrf())).andExpect(status().isForbidden());
         mockMvc.perform(get("/reports/stock-movements.xlsx")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/reports/stock-movements.csv")).andExpect(status().isForbidden());
     }
 
     @Test

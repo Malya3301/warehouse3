@@ -7,6 +7,8 @@ services:
   https:
     image: caddy:2-alpine
     restart: unless-stopped
+    environment:
+      NO_PROXY: "app,localhost,127.0.0.1"
     depends_on:
       - app
     command: ["caddy", "reverse-proxy", "--from", "${WAREHOUSE_DOMAIN:?укажите домен склада в .env}", "--to", "app:8080"]

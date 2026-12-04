@@ -16,6 +16,7 @@ mvnw.cmd
 src
 pom.xml
 target
+warehouse-app-*.tar.gz
 
 # Секреты и данные, которых в образе быть не должно.
 .env

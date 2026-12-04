@@ -74,7 +74,7 @@ class StockServiceTest {
     private Variant variantModelB;
 
     @Test
-    void priceChangesDoNotRewriteMovementsReversalsOrExcel() throws IOException {
+    void priceChangesDoNotRewriteMovementsReversalsOrReports() throws IOException {
         Long modelId = variantModelA.getFrameModel().getId();
         Operation withoutCost = stockService.receiveStock(variantModelA, cell1, 1, testUser, "Без цены");
         frameModelRepository.findById(modelId).orElseThrow().setCost(new BigDecimal("1250.50"));
@@ -94,7 +94,15 @@ class StockServiceTest {
         assertEquals(new BigDecimal("1500.00"), movementRepository.findByOperationId(reversal.getId()).get(0).getUnitCost());
 
         LocalDate day = LocalDate.now(ZoneId.of("Europe/Moscow"));
-        byte[] report = stockMovementReport.create(new StockMovementReport.Period(day, day));
+        var period = new StockMovementReport.Period(day, day);
+        String csv = new String(stockMovementReport.createCsv(period), StandardCharsets.UTF_8);
+        assertTrue(csv.contains(";" + receipt.getId() + ";\"Приёмка\";"));
+        assertTrue(csv.lines().anyMatch(row -> row.startsWith("\"Расход\";")
+                && row.contains(";" + shipment.getId() + ";\"Отгрузка\";") && row.contains(";2;1500.00;3000.00;")));
+        assertTrue(csv.lines().anyMatch(row -> row.startsWith("\"Итоги\";")
+                && row.endsWith(";0;7;2;5;2000.00;10000.00;;3000.00")));
+
+        byte[] report = stockMovementReport.create(period);
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(report))) {
             for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
                 if (entry.getName().equals("xl/worksheets/sheet2.xml")) {

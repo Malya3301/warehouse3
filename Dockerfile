@@ -14,11 +14,10 @@ ENV TZ=Europe/Moscow \
     LANG=C.UTF-8 \
     JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -Xss512k"
 
-RUN apt-get update \
- && apt-get install -y --no-install-recommends tzdata \
- && ln -snf /usr/share/zoneinfo/$TZ /etc/localtime \
- && echo "$TZ" > /etc/timezone \
- && rm -rf /var/lib/apt/lists/*
+# В образ Temurin уже входит tzdata.
+RUN test -r "/usr/share/zoneinfo/$TZ" \
+ && ln -snf "/usr/share/zoneinfo/$TZ" /etc/localtime \
+ && echo "$TZ" > /etc/timezone
 
 # Запуск не от root: создаём непривилегированного пользователя.
 RUN groupadd --system --gid 1001 app \
@@ -26,12 +25,12 @@ RUN groupadd --system --gid 1001 app \
 
 WORKDIR /app
 
-# Имя jar в контексте сборки. Локально можно передать --build-arg JAR_FILE=target/warehouse-0.0.1-SNAPSHOT.jar
+# Имя готового jar в корне контекста сборки.
 ARG JAR_FILE=warehouse.jar
-COPY ${JAR_FILE} /app/app.jar
+COPY --chown=app:app ${JAR_FILE} /app/app.jar
 
 # Каталог под будущие загружаемые файлы (фото моделей и т. п.) — монтируется томом.
-RUN mkdir -p /app/uploads /app/backup-control && chown -R app:app /app
+RUN install -d -o app -g app /app/uploads /app/backup-control
 
 USER app
 

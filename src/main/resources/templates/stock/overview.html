@@ -31,7 +31,7 @@
 
     <details th:if="${canEditCatalog}" id="movement-report" class="card shadow-sm p-3 mb-3"
              th:open="${reportError != null}">
-        <summary class="fw-semibold">Движения за период · Excel</summary>
+        <summary class="fw-semibold">Движения за период</summary>
         <p id="movement-report-hint" class="form-text mb-2">
             В отчёт входят все склады, витрина и чемоданы. Если оставить конечную дату пустой, отчёт будет по сегодня.
         </p>
@@ -47,8 +47,10 @@
                 <label for="movement-report-to" class="form-label mb-1">Дата по</label>
                 <input id="movement-report-to" class="form-control" type="date" name="to" th:value="${reportTo}">
             </div>
-            <div class="col-12 col-sm-auto">
+            <div class="col-12 col-sm-auto d-flex flex-wrap gap-2">
                 <button class="btn btn-outline-primary" type="submit">Скачать Excel</button>
+                <button class="btn btn-outline-primary" type="submit"
+                        th:attr="formaction=@{/reports/stock-movements.csv}">Скачать CSV</button>
             </div>
         </form>
     </details>

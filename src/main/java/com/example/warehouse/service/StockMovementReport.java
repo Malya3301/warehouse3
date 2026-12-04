@@ -126,21 +126,9 @@ public class StockMovementReport {
 
     @Transactional(readOnly = true)
     public byte[] create(Period period) {
-        var dates = Map.of("start", period.from().atStartOfDay(REPORT_ZONE).toOffsetDateTime(),
-                "end", period.to().plusDays(1).atStartOfDay(REPORT_ZONE).toOffsetDateTime());
         var output = new ByteArrayOutputStream();
         try (var workbook = new MovementWorkbook(output, period)) {
-            jdbc.execute(REPORT_SQL, dates, statement -> {
-                statement.setFetchSize(1000);
-                try (var rows = statement.executeQuery()) {
-                    while (rows.next()) {
-                        workbook.row(rows.getInt("sheet"), cells(rows));
-                    }
-                } catch (IOException e) {
-                    throw new UncheckedIOException(e);
-                }
-                return null;
-            });
+            writeRows(period, workbook::row);
             workbook.finish();
         } catch (MovementWorkbook.ReportTooLarge e) {
             throw new IllegalArgumentException(e.getMessage(), e);
@@ -148,6 +136,36 @@ public class StockMovementReport {
             throw new UncheckedIOException(e);
         }
         return output.toByteArray();
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] createCsv(Period period) {
+        var output = new ByteArrayOutputStream();
+        try (var csv = new MovementCsv(output)) {
+            writeRows(period, csv::row);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return output.toByteArray();
+    }
+
+    @FunctionalInterface
+    private interface RowWriter {
+        void write(int section, Object[] values) throws IOException;
+    }
+
+    private void writeRows(Period period, RowWriter writer) {
+        var dates = Map.of("start", period.from().atStartOfDay(REPORT_ZONE).toOffsetDateTime(),
+                "end", period.to().plusDays(1).atStartOfDay(REPORT_ZONE).toOffsetDateTime());
+        jdbc.execute(REPORT_SQL, dates, statement -> {
+            statement.setFetchSize(1000);
+            try (var rows = statement.executeQuery()) {
+                while (rows.next()) writer.write(rows.getInt("sheet"), cells(rows));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            return null;
+        });
     }
 
     private static Object[] cells(ResultSet row) throws SQLException {
