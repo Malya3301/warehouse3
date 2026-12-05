@@ -75,6 +75,7 @@ services:
       APP_WAREHOUSE_PASSWORD: ${APP_WAREHOUSE_PASSWORD:-}
       APP_REPRESENTATIVE_PASSWORD: ${APP_REPRESENTATIVE_PASSWORD:-}
       WAREHOUSE_BACKUP_CONTROL_DIR: /app/backup-control
+      WAREHOUSE_BACKUP_ARCHIVE_DIR: /app/backups
     # Наружу отдаём только через nginx на 127.0.0.1:8080.
     ports:
       - "127.0.0.1:${APP_PORT:-8080}:8080"
@@ -82,6 +83,7 @@ services:
       # Том под будущие загружаемые файлы (фото моделей и т. п.).
       - uploads:/app/uploads
       - backup_control:/app/backup-control
+      - ./backups/automatic:/app/backups:ro
     mem_limit: 768m
     logging:
       driver: json-file

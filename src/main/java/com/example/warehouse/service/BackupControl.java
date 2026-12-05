@@ -7,12 +7,15 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Optional;
 import java.util.Properties;
+import java.util.regex.Pattern;
 
 @Service
 @Slf4j
@@ -20,10 +23,15 @@ public class BackupControl {
     private static final Duration HEARTBEAT_TIMEOUT = Duration.ofSeconds(30);
     private static final DateTimeFormatter DISPLAY_DATE = DateTimeFormatter.ofPattern("dd.MM.uuuu HH:mm:ss")
             .withZone(ZoneId.of("Europe/Moscow"));
+    private static final Pattern ARCHIVE_NAME =
+            Pattern.compile("warehouse-(daily|manual)-[0-9]{8}T[0-9]{6}Z-[a-zA-Z0-9]{6}\\.dump");
     private final Path directory;
+    private final Path archives;
 
-    public BackupControl(@Value("${WAREHOUSE_BACKUP_CONTROL_DIR:}") String directory) {
+    public BackupControl(@Value("${WAREHOUSE_BACKUP_CONTROL_DIR:}") String directory,
+                         @Value("${WAREHOUSE_BACKUP_ARCHIVE_DIR:}") String archives) {
         this.directory = directory.isBlank() ? null : Path.of(directory);
+        this.archives = archives.isBlank() ? null : Path.of(archives);
     }
 
     public record Copy(String filename, long bytes, String time) { }
@@ -52,6 +60,23 @@ public class BackupControl {
             log.warn("Не удалось прочитать состояние резервного копирования", e);
             return new Status(true, false, false, false, null, null, null);
         }
+    }
+
+    public Optional<Path> downloadableCopy() {
+        if (directory == null || archives == null) return Optional.empty();
+        try {
+            var success = properties("last-success");
+            String name = success.getProperty("file", "");
+            if (!ARCHIVE_NAME.matcher(name).matches()) return Optional.empty();
+            Path file = archives.resolve(name);
+            if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && Files.isReadable(file)
+                    && Files.size(file) == Long.parseLong(success.getProperty("bytes", "0").strip())) {
+                return Optional.of(file);
+            }
+        } catch (IOException | NumberFormatException e) {
+            log.warn("Не удалось открыть готовую резервную копию", e);
+        }
+        return Optional.empty();
     }
 
     public enum QueueResult { ENQUEUED, ALREADY_PENDING, UNAVAILABLE }

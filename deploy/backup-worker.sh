@@ -6,6 +6,7 @@ control=${BACKUP_CONTROL_DIR:-/control}
 backups=${BACKUP_OUTPUT_DIR:-/backups}
 backup_time=${BACKUP_TIME:-03:30}
 keep=14
+app_group=1001
 
 if ! printf '%s\n' "$backup_time" | grep -Eq '^([01][0-9]|2[0-3]):[0-5][0-9]$'; then
     echo "BACKUP_TIME должен быть в формате ЧЧ:ММ." >&2
@@ -16,6 +17,12 @@ if [ ! -d "$control" ] || [ ! -d "$backups" ] || [ ! -w "$control" ] || [ ! -w "
     echo "Недоступен том очереди или каталог резервных копий." >&2
     exit 1
 fi
+
+# Готовые архивы доступны приложению только на чтение; временные остаются приватными.
+chgrp "$app_group" "$backups"
+chmod 750 "$backups"
+find "$backups" -maxdepth 1 -type f \( -name 'warehouse-daily-*.dump' -o -name 'warehouse-manual-*.dump' \) \
+    -exec chgrp "$app_group" {} + -exec chmod 640 {} +
 
 archive_tmp=
 state_tmp=
@@ -55,6 +62,7 @@ make_backup() {
         if pg_dump --format=custom --no-owner --no-acl --file="$archive_tmp" &&
             pg_restore --list "$archive_tmp" >/dev/null &&
             bytes=$(wc -c < "$archive_tmp") &&
+            chgrp "$app_group" "$archive_tmp" && chmod 640 "$archive_tmp" &&
             mv -- "$archive_tmp" "$backups/$filename"; then
             archive_tmp=
             finished=$(date -u '+%Y-%m-%dT%H:%M:%SZ')

@@ -40,6 +40,9 @@
                         Создать резервную копию
                     </button>
                 </form>
+                <a th:if="${canDownload}" class="btn btn-outline-primary" th:href="@{/admin/backups/download}">
+                    Скачать последнюю копию
+                </a>
                 <a class="btn btn-outline-secondary" th:href="@{/admin/backups}">Обновить статус</a>
             </div>
             <p class="form-text mb-0 mt-3">Архивы базы сохраняются в папку <code>backups/automatic</code> на компьютере с Docker.</p>

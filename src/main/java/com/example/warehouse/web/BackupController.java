@@ -3,6 +3,12 @@ package com.example.warehouse.web;
 import com.example.warehouse.service.BackupControl;
 import com.example.warehouse.web.dto.Breadcrumb;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.ModelMap;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,9 +27,22 @@ public class BackupController {
     @GetMapping
     public String page(ModelMap model) {
         model.addAttribute("backup", backupControl.status());
+        model.addAttribute("canDownload", backupControl.downloadableCopy().isPresent());
         model.addAttribute("breadcrumbs", List.of(Breadcrumb.of("/", "Главная"),
                 Breadcrumb.current("Резервные копии")));
         return "admin/backups";
+    }
+
+    @GetMapping("/download")
+    public ResponseEntity<FileSystemResource> download() {
+        return backupControl.downloadableCopy()
+                .map(file -> ResponseEntity.ok()
+                        .cacheControl(CacheControl.noStore())
+                        .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                        .header(HttpHeaders.CONTENT_DISPOSITION,
+                                ContentDisposition.attachment().filename(file.getFileName().toString()).build().toString())
+                        .body(new FileSystemResource(file)))
+                .orElseGet(() -> ResponseEntity.notFound().cacheControl(CacheControl.noStore()).build());
     }
 
     @PostMapping
