@@ -23,9 +23,13 @@ final class MovementCsv implements AutoCloseable {
     private final BufferedWriter writer;
 
     MovementCsv(OutputStream output) throws IOException {
+        this(output, HEADERS);
+    }
+
+    MovementCsv(OutputStream output, String[] headers) throws IOException {
         writer = new BufferedWriter(new OutputStreamWriter(output, StandardCharsets.UTF_8));
         writer.write('\uFEFF');
-        writeRecord(HEADERS);
+        writeRecord(headers);
     }
 
     void row(int section, Object[] cells) throws IOException {
@@ -40,7 +44,7 @@ final class MovementCsv implements AutoCloseable {
         writeRecord(record);
     }
 
-    private void writeRecord(Object[] record) throws IOException {
+    void writeRecord(Object[] record) throws IOException {
         for (int i = 0; i < record.length; i++) {
             if (i > 0) writer.write(';');
             Object value = record[i];

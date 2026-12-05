@@ -3,6 +3,12 @@
 <head><meta charset="UTF-8"><title>Фрагменты справочников</title></head>
 <body>
 
+<div th:fragment="exportLinks(path)" class="d-flex flex-wrap gap-2 align-items-center mb-3">
+    <a class="btn btn-sm btn-outline-secondary" th:href="${path + '.xlsx'}">Скачать Excel</a>
+    <a class="btn btn-sm btn-outline-secondary" th:href="${path + '.csv'}">Скачать CSV</a>
+    <span class="text-muted small">Все записи, включая архивные</span>
+</div>
+
 <!-- ============================================================
      Окно «Новый вариант» (общее для страницы справочников и раздела «Модели»).
      Подключается так:

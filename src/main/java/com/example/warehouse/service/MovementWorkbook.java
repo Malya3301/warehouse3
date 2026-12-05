@@ -33,14 +33,27 @@ final class MovementWorkbook implements AutoCloseable {
 
     private final ZipOutputStream zip;
     private final String periodLabel;
+    private final String[] names;
+    private final String[] dictionaryHeaders;
     private XMLStreamWriter sheet;
     private int sheetIndex = -1;
     private int rowNumber;
     private int columns;
 
     MovementWorkbook(OutputStream output, StockMovementReport.Period period) throws IOException {
+        this(output, NAMES, "Период: " + DATE.format(period.from()) + " — " + DATE.format(period.to()) + " (МСК)", null);
+    }
+
+    MovementWorkbook(OutputStream output, String[] headers) throws IOException {
+        this(output, new String[]{"Справочник"}, null, headers);
+    }
+
+    private MovementWorkbook(OutputStream output, String[] names, String periodLabel, String[] dictionaryHeaders)
+            throws IOException {
         zip = new ZipOutputStream(output, StandardCharsets.UTF_8);
-        periodLabel = "Период: " + DATE.format(period.from()) + " — " + DATE.format(period.to()) + " (МСК)";
+        this.names = names;
+        this.periodLabel = periodLabel;
+        this.dictionaryHeaders = dictionaryHeaders;
         try {
             writePackage();
         } catch (IOException e) {
@@ -63,7 +76,7 @@ final class MovementWorkbook implements AutoCloseable {
 
     void finish() throws IOException {
         try {
-            advanceTo(NAMES.length - 1);
+            advanceTo(names.length - 1);
             finishSheet();
         } catch (XMLStreamException e) {
             throw new IOException("Unable to finish workbook", e);
@@ -80,7 +93,7 @@ final class MovementWorkbook implements AutoCloseable {
     }
 
     private void openSheet(int index) throws IOException, XMLStreamException {
-        String[] headers = switch (index) {
+        String[] headers = dictionaryHeaders != null ? dictionaryHeaders : switch (index) {
             case 0 -> MOVEMENT_HEADERS;
             case 1 -> Arrays.copyOf(MOVEMENT_HEADERS, MOVEMENT_HEADERS.length + 1);
             default -> TOTAL_HEADERS;
@@ -99,8 +112,8 @@ final class MovementWorkbook implements AutoCloseable {
         sheet.writeStartElement("sheetView");
         sheet.writeAttribute("workbookViewId", "0");
         sheet.writeEmptyElement("pane");
-        sheet.writeAttribute("ySplit", "2");
-        sheet.writeAttribute("topLeftCell", "A3");
+        sheet.writeAttribute("ySplit", periodLabel == null ? "1" : "2");
+        sheet.writeAttribute("topLeftCell", periodLabel == null ? "A2" : "A3");
         sheet.writeAttribute("activePane", "bottomLeft");
         sheet.writeAttribute("state", "frozen");
         sheet.writeEndElement();
@@ -116,18 +129,18 @@ final class MovementWorkbook implements AutoCloseable {
         }
         sheet.writeEndElement();
         sheet.writeStartElement("sheetData");
-        writeRow(new Object[]{periodLabel});
+        if (periodLabel != null) writeRow(new Object[]{periodLabel});
         writeRow(headers);
     }
 
     private void finishSheet() throws XMLStreamException, IOException {
         int lastDataRow = rowNumber;
-        if (lastDataRow == 2) {
+        if (periodLabel != null && lastDataRow == 2) {
             writeRow(new Object[]{sheetIndex == 2 ? "За этот период данных об остатках нет." : "За этот период движений нет."});
         }
         sheet.writeEndElement();
         sheet.writeEmptyElement("autoFilter");
-        sheet.writeAttribute("ref", "A2:" + columnName(columns - 1) + lastDataRow);
+        sheet.writeAttribute("ref", (periodLabel == null ? "A1:" : "A2:") + columnName(columns - 1) + lastDataRow);
         sheet.writeEndElement();
         sheet.writeEndDocument();
         sheet.flush();
@@ -207,12 +220,12 @@ final class MovementWorkbook implements AutoCloseable {
         var book = new StringBuilder("<workbook xmlns=\"" + SHEET_NS + "\" xmlns:r=\"" + DOC_REL
                 + "\"><bookViews><workbookView/></bookViews><sheets>");
         var links = new StringBuilder("<Relationships xmlns=\"" + PKG_REL + "\">");
-        for (int i = 0; i < NAMES.length; i++) {
+        for (int i = 0; i < names.length; i++) {
             int id = i + 1;
             String path = "worksheets/sheet" + id + ".xml";
             types.append("<Override PartName=\"/xl/").append(path)
                     .append("\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>");
-            book.append("<sheet name=\"").append(NAMES[i]).append("\" sheetId=\"").append(id)
+            book.append("<sheet name=\"").append(names[i]).append("\" sheetId=\"").append(id)
                     .append("\" r:id=\"rId").append(id).append("\"/>");
             links.append(relationship(id, "worksheet", path));
         }
@@ -221,7 +234,7 @@ final class MovementWorkbook implements AutoCloseable {
                 + relationship(1, "officeDocument", "xl/workbook.xml") + "</Relationships>");
         part("xl/workbook.xml", book.append("</sheets></workbook>").toString());
         part("xl/_rels/workbook.xml.rels",
-                links.append(relationship(NAMES.length + 1, "styles", "styles.xml")).append("</Relationships>").toString());
+                links.append(relationship(names.length + 1, "styles", "styles.xml")).append("</Relationships>").toString());
         part("xl/styles.xml", """
                 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
                   <numFmts count="1"><numFmt numFmtId="164" formatCode="dd.mm.yyyy hh:mm:ss"/></numFmts>

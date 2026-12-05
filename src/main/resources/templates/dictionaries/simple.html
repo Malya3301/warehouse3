@@ -13,6 +13,7 @@
 <main class="dict-page">
     <div th:replace="~{fragments/layout :: messages}"></div>
     <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
+    <div th:replace="~{dictionaries/fragments :: exportLinks(@{/dictionaries/{type}/export(type=${type})})}"></div>
 
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <h1 class="mb-0"><span th:text="${icon}">🏷️</span> <span th:text="${title}">Справочник</span></h1>
