@@ -3,6 +3,7 @@ package com.example.warehouse.web;
 import com.example.warehouse.catalog.FrameModel;
 import com.example.warehouse.catalog.Location;
 import com.example.warehouse.catalog.repository.BrandRepository;
+import com.example.warehouse.catalog.repository.OperationRepository;
 import com.example.warehouse.catalog.repository.ColorRepository;
 import com.example.warehouse.catalog.repository.FrameModelRepository;
 import com.example.warehouse.catalog.repository.LocationRepository;
@@ -40,6 +41,7 @@ public class StockOverviewController {
     private final ColorRepository colorRepository;
     private final FrameModelRepository frameModelRepository;
     private final LocationRepository locationRepository;
+    private final OperationRepository operationRepository;
 
     @GetMapping("/overview")
     public String overview(@RequestParam(required = false) Long warehouseId,
@@ -79,6 +81,7 @@ public class StockOverviewController {
             cells = overviewService.byCells(filters, activePage, pageSize);
         }
 
+        modelMap.addAttribute("recentShipments", operationRepository.findTop5ByTypeOrderByCreatedAtDescIdDesc("SHIPMENT"));
         modelMap.addAttribute("activeTab", activeTab);
         modelMap.addAttribute("breadcrumbs", List.of(Breadcrumb.of("/", "Главная"), Breadcrumb.current("Обзор склада")));
         modelMap.addAttribute("activeView", activeView);

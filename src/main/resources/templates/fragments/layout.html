@@ -8,79 +8,62 @@
     <link th:href="@{/css/theme.css}" rel="stylesheet">
 </th:block>
 
-<!-- ============================================================
-     Единое верхнее меню (шаг 5) + плавающая кнопка сканера.
-     Пункты показываются по ролям. Проверка прав на сервере — в SecurityConfig,
-     скрытие пункта не является защитой.
-     Подключается так:
-       <nav th:replace="~{fragments/layout :: navbar('Заголовок страницы')}"></nav>
-
-     Примерный порядок пунктов совпадает с приоритетом плиток на главной:
-     основные действия и обзор → вторые по важности → служебное.
-     Все плитки здесь не дублируются: главная остаётся точкой входа.
-
-     Отдельно от пунктов меню рендерится плавающая кнопка «Скан» (right bottom).
-     Она видна всем вошедшим (доступ к /scan есть у всех ролей) и скрывается
-     на страницах с классом .scan-page (сама страница сканера) и при печати.
-
-     Общая тема подключается в head через фрагмент styles.
-     ============================================================ -->
 <th:block th:fragment="navbar(pageTitle)">
-    <nav class="navbar navbar-expand-xl navbar-dark app-navbar" aria-label="Основное меню">
+    <nav class="navbar navbar-expand-lg navbar-dark app-navbar" aria-label="Основное меню">
         <div class="container-fluid">
-            <a class="navbar-brand" th:href="@{/}">🏭 Складской учёт</a>
+            <a class="navbar-brand" th:href="@{/}"><span class="app-mark" aria-hidden="true">▦</span> Складской учёт</a>
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
                     aria-controls="mainNav" aria-expanded="false" aria-label="Меню">
                 <span class="navbar-toggler-icon"></span>
             </button>
 
             <div class="collapse navbar-collapse" id="mainNav">
-                <ul class="navbar-nav me-auto mb-2 mb-xl-0">
+                <ul class="navbar-nav app-sections">
                     <!-- Основное: что делают каждый день -->
                     <li class="nav-item" th:if="${canWorkWithStock}">
                         <a class="nav-link" th:href="@{/stock/overview}" th:classappend="${requestPath == '/stock/overview' or requestPath == '/stock/accessories'} ? 'active'"
-                           th:attr="aria-current=${requestPath == '/stock/overview' or requestPath == '/stock/accessories'} ? 'location'">Обзор склада</a>
+                           th:attr="aria-current=${requestPath == '/stock/overview' or requestPath == '/stock/accessories'} ? 'location'"><span aria-hidden="true" class="nav-symbol">▦</span>Обзор склада</a>
                     </li>
 
                     <li class="nav-item" th:if="${canChangeStock}">
                         <a class="nav-link" th:href="@{/stock/receive}" th:classappend="${requestPath == '/stock/receive'} ? 'active'"
-                           th:attr="aria-current=${requestPath == '/stock/receive'} ? 'location'">Приёмка</a>
+                           th:attr="aria-current=${requestPath == '/stock/receive'} ? 'location'"><span aria-hidden="true" class="nav-symbol">↓</span>Приёмка</a>
                     </li>
                     <li class="nav-item" th:if="${canChangeStock}">
                         <a class="nav-link" th:href="@{/shipments/new}" th:classappend="${#strings.startsWith(requestPath, '/shipments')} ? 'active'"
-                           th:attr="aria-current=${#strings.startsWith(requestPath, '/shipments')} ? 'location'">Выгрузка</a>
+                           th:attr="aria-current=${#strings.startsWith(requestPath, '/shipments')} ? 'location'"><span aria-hidden="true" class="nav-symbol">↑</span>Выгрузка</a>
                     </li>
                     <li class="nav-item" th:if="${canChangeStock}">
                         <a class="nav-link" th:href="@{/stock/transfer}" th:classappend="${requestPath == '/stock/transfer'} ? 'active'"
-                           th:attr="aria-current=${requestPath == '/stock/transfer'} ? 'location'">Перемещение</a>
+                           th:attr="aria-current=${requestPath == '/stock/transfer'} ? 'location'"><span aria-hidden="true" class="nav-symbol">↔</span>Перемещение</a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link" th:href="@{/scan}" th:classappend="${requestPath == '/scan'} ? 'active'"
-                           th:attr="aria-current=${requestPath == '/scan'} ? 'location'">Сканер</a>
+                           th:attr="aria-current=${requestPath == '/scan'} ? 'location'"><span aria-hidden="true" class="nav-symbol">▥</span>Сканер</a>
                     </li>
 
                     <li class="nav-item" th:if="${isRepresentative}">
                         <a class="nav-link" th:href="@{/locations/my-suitcases}"
-                           th:classappend="${#strings.startsWith(requestPath, '/locations/')} ? 'active'">Мои чемоданы</a>
+                           th:classappend="${#strings.startsWith(requestPath, '/locations/')} ? 'active'"><span aria-hidden="true" class="nav-symbol">▣</span>Мои чемоданы</a>
                     </li>
-                    <li class="nav-item d-xl-none my-1" th:if="${canWorkWithStock or canEditCatalog}">
+                    <li class="nav-item d-lg-none my-1" th:if="${canWorkWithStock or canEditCatalog}">
                         <hr class="my-1 border-light opacity-25">
                     </li>
 
                     <!-- Второе по важности -->
                     <li class="nav-item" th:if="${canWorkWithStock}">
                         <a class="nav-link" th:href="@{/warehouses}" th:classappend="${#strings.startsWith(requestPath, '/warehouses') or (#strings.startsWith(requestPath, '/locations/') and requestPath != '/locations/labels')} ? 'active'"
-                           th:attr="aria-current=${#strings.startsWith(requestPath, '/warehouses') or (#strings.startsWith(requestPath, '/locations/') and requestPath != '/locations/labels')} ? 'location'">Склады</a>
+                           th:attr="aria-current=${#strings.startsWith(requestPath, '/warehouses') or (#strings.startsWith(requestPath, '/locations/') and requestPath != '/locations/labels')} ? 'location'"><span aria-hidden="true" class="nav-symbol">⌂</span>Склады</a>
                     </li>
                     <li class="nav-item" th:if="${canEditCatalog}">
                         <a class="nav-link" th:href="@{/dictionaries}" th:classappend="${#strings.startsWith(requestPath, '/dictionaries')} ? 'active'"
-                           th:attr="aria-current=${#strings.startsWith(requestPath, '/dictionaries')} ? 'location'">Справочники</a>
+                           th:attr="aria-current=${#strings.startsWith(requestPath, '/dictionaries')} ? 'location'"><span aria-hidden="true" class="nav-symbol">≡</span>Справочники</a>
                     </li>
 
                     <li class="nav-item dropdown" th:if="${canWorkWithStock}">
                         <button class="nav-link dropdown-toggle" type="button" data-bs-toggle="dropdown"
                                 th:classappend="${requestPath == '/locations/labels' or requestPath == '/stock/reconciliation'} ? 'active'"
-                                aria-expanded="false">Сервис</button>
+                                aria-expanded="false"><span aria-hidden="true" class="nav-symbol">⚙</span>Сервис</button>
                         <ul class="dropdown-menu">
                             <li th:if="${canEditCatalog}"><a class="dropdown-item" th:href="@{/locations/suitcases}">Чемоданы</a></li>
                             <li><a class="dropdown-item" th:href="@{/locations/labels}"

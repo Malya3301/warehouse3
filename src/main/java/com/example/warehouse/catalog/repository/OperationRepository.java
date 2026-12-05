@@ -22,6 +22,8 @@ public interface OperationRepository extends JpaRepository<Operation, Long> {
 
     List<Operation> findByUserIdOrderByCreatedAtDesc(Long userId);
 
+    List<Operation> findTop5ByTypeOrderByCreatedAtDescIdDesc(String type);
+
     // Получить операции, которые затрагивают конкретный вариант (через Movement)
     @Query("SELECT DISTINCT m.operation FROM Movement m WHERE m.variant.id = :variantId ORDER BY m.operation.createdAt DESC")
     List<Operation> findByVariantIdOrderByCreatedAtDesc(@Param("variantId") Long variantId);

@@ -6,7 +6,14 @@
     <title>Обзор склада</title>
     <th:block th:replace="~{fragments/layout :: styles}"></th:block>
     <style>
-        .filters-card { border-top: 3px solid var(--brand); }
+        .overview-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.4rem, 1vw, 1rem); }
+        .overview-metric { display: block; height: 100%; padding: clamp(.55rem, 1.4vw, 1.25rem); background: white; border: 1px solid var(--surface-line); border-radius: var(--radius); color: var(--ink); text-decoration: none; font-weight: 600; }
+        .overview-metric:is(.active, :hover) { border-color: var(--brand); background: var(--brand-soft); }
+        .overview-qty { display: block; font-size: clamp(1.3rem, 2vw, 2rem); line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; }
+        .overview-metric small { color: var(--muted); }
+        .overview-grid { display: grid; gap: 1rem; align-items: start; }
+        .overview-grid > section { min-width: 0; }
+        @media (min-width: 1300px) { .overview-grid { grid-template-columns: minmax(0, 1fr) 15rem; } }
         .totals-card { border-inline-start: 4px solid var(--brand); }
         .totals-card .fs-4 { color: var(--brand); }
     </style>
@@ -20,7 +27,7 @@
 <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <div>
-            <h1 class="mb-1">📦 Обзор склада</h1>
+            <h1 class="mb-1">Обзор склада</h1>
             <a th:href="@{/}" class="text-decoration-none">← На главную</a>
         </div>
         <div class="text-muted">
@@ -29,6 +36,39 @@
         </div>
     </div>
 
+    <!-- Вкладки: склад / чемоданы / витрина -->
+    <ul class="overview-metrics list-unstyled mb-3">
+        <li class="nav-item">
+            <a class="overview-metric"
+               th:classappend="${activeTab == 'stock'} ? ' active' : ''"
+               th:attr="aria-current=${activeTab == 'stock'} ? 'page'"
+               th:href="@{/stock/overview(tab='stock', view=${activeView})}">
+                Склад
+                <span class="overview-qty" th:text="${stockTotalQty}">0</span>
+                <small>шт.</small>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="overview-metric"
+               th:classappend="${activeTab == 'suitcases'} ? ' active' : ''"
+               th:attr="aria-current=${activeTab == 'suitcases'} ? 'page'"
+               th:href="@{/stock/overview(tab='suitcases', view=${activeView})}">
+                Чемоданы
+                <span class="overview-qty" th:text="${suitcasesTotalQty}">0</span>
+                <small>шт.</small>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="overview-metric"
+               th:classappend="${activeTab == 'showcase'} ? ' active' : ''"
+               th:attr="aria-current=${activeTab == 'showcase'} ? 'page'"
+               th:href="@{/stock/overview(tab='showcase', view=${activeView})}">
+                Витрина
+                <span class="overview-qty" th:text="${showcaseTotalQty}">0</span>
+                <small>шт.</small>
+            </a>
+        </li>
+    </ul>
     <details th:if="${canEditCatalog}" id="movement-report" class="card shadow-sm p-3 mb-3"
              th:open="${reportError != null}">
         <summary class="fw-semibold">Движения за период</summary>
@@ -55,33 +95,7 @@
         </form>
     </details>
 
-    <!-- Вкладки: склад / чемоданы / витрина -->
-    <ul class="nav nav-tabs mb-3">
-        <li class="nav-item">
-            <a class="nav-link"
-               th:classappend="${activeTab == 'stock'} ? ' active' : ''"
-               th:href="@{/stock/overview(tab='stock', view=${activeView})}">
-                🏭 Склад
-                <span class="badge bg-secondary ms-1" th:text="${stockTotalQty}">0</span>
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link"
-               th:classappend="${activeTab == 'suitcases'} ? ' active' : ''"
-               th:href="@{/stock/overview(tab='suitcases', view=${activeView})}">
-                🧳 Чемоданы
-                <span class="badge bg-secondary ms-1" th:text="${suitcasesTotalQty}">0</span>
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link"
-               th:classappend="${activeTab == 'showcase'} ? ' active' : ''"
-               th:href="@{/stock/overview(tab='showcase', view=${activeView})}">
-                🪟 Витрина
-                <span class="badge bg-secondary ms-1" th:text="${showcaseTotalQty}">0</span>
-            </a>
-        </li>
-    </ul>
+
 
     <div class="alert alert-info py-2" th:if="${activeTab != 'stock'}">
         Позиции в чемоданах и на витрине — <strong>образцы</strong>. Они не входят в доступный остаток склада.
@@ -222,6 +236,8 @@
         </div>
     </div>
 
+    <div class="overview-grid">
+    <section aria-label="Остатки">
     <!-- ─────────── Вид «по ячейкам» ─────────── -->
     <div class="card shadow-sm" th:if="${activeView == 'cells'}">
         <div class="table-responsive">
@@ -376,6 +392,19 @@
             </li>
         </ul>
     </nav>
+    </section>
+    <aside class="card p-3">
+        <h2 class="h5">Последние отгрузки</h2>
+        <p th:if="${#lists.isEmpty(recentShipments)}" class="text-muted small">Отгрузок пока нет.</p>
+        <ul class="list-unstyled mb-2">
+            <li class="py-2 border-bottom" th:each="op : ${recentShipments}">
+                <a class="fw-semibold" th:href="@{/shipments/{id}(id=${op.id})}" th:text="|Отгрузка № ${op.id}|"></a>
+                <small class="d-block text-muted" th:text="${#temporals.format(op.createdAt, 'dd.MM.yyyy HH:mm')}"></small>
+            </li>
+        </ul>
+        <a th:href="@{/shipments}">История отгрузок</a>
+    </aside>
+    </div>
 </div>
 
 <script th:src="@{/js/bootstrap.bundle.min.js}"></script>
