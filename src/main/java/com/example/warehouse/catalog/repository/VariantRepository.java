@@ -12,6 +12,9 @@ import java.util.List;
 import java.util.Optional;
 
 public interface VariantRepository extends JpaRepository<Variant, Long> {
+    @Query(value = "SELECT id FROM variants WHERE id=:id FOR UPDATE", nativeQuery = true)
+    Long lockSampleVariant(@Param("id") long id);
+
     Optional<Variant> findByBarcode(String barcode);
 
     @Query("SELECT fm.cost FROM Variant v JOIN v.frameModel fm WHERE v.id = :id AND v.accessory = false")

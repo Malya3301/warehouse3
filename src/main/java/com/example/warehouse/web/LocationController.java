@@ -137,7 +137,7 @@ public class LocationController {
         boolean anySelection = cellId != null || (ids != null && !ids.isEmpty())
                 || (rackCode != null && !rackCode.isBlank()) || warehouseId != null;
         if (!anySelection) {
-            modelMap.addAttribute("warehouses", warehouseRepository.findAllByOrderByName());
+            modelMap.addAttribute("warehouses", warehouseRepository.findByArchivedFalseOrderByName());
             modelMap.addAttribute("breadcrumbs", List.of(
                     Breadcrumb.of("/", "Главная"),
                     Breadcrumb.of("/warehouses", "Склады"),
@@ -149,7 +149,7 @@ public class LocationController {
 
         if (cellId != null) {
             locationRepository.findById(cellId)
-                    .filter(l -> !l.isArchived() && "SHELF".equals(l.getType()))
+                    .filter(l -> !l.isArchived())
                     .ifPresent(selected::add);
         } else if (ids != null && !ids.isEmpty()) {
             for (Location l : locationRepository.findAllById(ids)) {
@@ -248,9 +248,25 @@ public class LocationController {
                         Breadcrumb.current(title))
                 : List.of(Breadcrumb.of("/", "Главная"), Breadcrumb.of("/locations/my-suitcases", "Мои чемоданы"),
                         Breadcrumb.current(title)));
+        if (stockAccess && !location.isArchived() && !stocks.isEmpty()) {
+            modelMap.addAttribute("sampleDestinations", locationRepository.sampleDestinations(id,
+                    location.isShowcase() || "SUITCASE".equals(location.getType())));
+        }
         modelMap.addAttribute("stocks", stocks);
         modelMap.addAttribute("totalQty", stocks.stream().mapToInt(Stock::getQty).sum());
         return "locations/show";
+    }
+
+    @PostMapping("/{id}/sample")
+    public String moveSample(@PathVariable long id, @RequestParam long target, @RequestParam long variantId,
+                             Authentication authentication, RedirectAttributes flash) {
+        try {
+            stockService.moveSample(id, target, variantId, appUserRepository.findByUsername(authentication.getName()).orElseThrow());
+            flash.addFlashAttribute("success", "Один образец перемещён.");
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            flash.addFlashAttribute("error", ex.getMessage());
+        }
+        return "redirect:/locations/" + id;
     }
 
     @PostMapping("/{id}/responsible")

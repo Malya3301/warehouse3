@@ -67,6 +67,24 @@
         </div>
     </form>
 
+    <details th:if="${sampleDestinations != null}" class="card p-3 mb-3">
+        <summary>Переместить 1 образец</summary>
+        <form th:unless="${#lists.isEmpty(sampleDestinations)}" method="post" th:action="@{/locations/{id}/sample(id=${location.id})}" class="mt-2">
+            <label class="form-label">Вариант из этого места
+                <select name="variantId" class="form-select" required>
+                    <option th:each="s : ${stocks}" th:value="${s.variant.id}" th:text="|${s.variant.displayName} · ${s.variant.colorsLabel} · ${s.variant.barcode}|"></option>
+                </select>
+            </label>
+            <label class="form-label">Куда переместить
+                <select name="target" class="form-select" required>
+                    <option value="">Выберите место</option>
+                    <option th:each="p : ${sampleDestinations}" th:value="${p.id}" th:text="|${p.warehouse.name} · ${p.name ?: p.code} · ${p.code}|"></option>
+                </select>
+            </label>
+            <button class="btn btn-primary">Переместить 1 шт.</button>
+        </form>
+        <p th:if="${#lists.isEmpty(sampleDestinations)}" class="mb-0 mt-2">Сначала добавьте полку витрины или чемодан в разделе «Склады».</p>
+    </details>
     <div class="card shadow-sm mb-4">
         <div class="card-header fw-bold">Содержимое</div>
         <div class="table-responsive">

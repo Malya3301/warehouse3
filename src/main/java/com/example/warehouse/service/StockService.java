@@ -268,7 +268,8 @@ public class StockService {
         movementRepository.save(movement);
 
         if (delta > 0) {
-            stockRepository.upsertQty(variant.getId(), location.getId(), delta);
+            if (stockRepository.upsertQty(variant.getId(), location.getId(), delta) == 0)
+                throw new IllegalStateException("Место хранения в архиве. Выберите другое.");
         } else {
             int updated = stockRepository.updateQtyAtomically(variant.getId(), location.getId(), delta);
             if (updated == 0) {
@@ -322,6 +323,25 @@ public class StockService {
 
     public List<Location> getAllCells(Long warehouseId) {
         return locationRepository.findByWarehouseIdAndTypeAndArchivedFalse(warehouseId, "SHELF");
+    }
+
+    @Transactional
+    public void moveSample(long source, long target, long variantId, AppUser user) {
+        var places = locationRepository.lockByIds(List.of(source, target));
+        if (places.size() != 2 || places.stream().anyMatch(Location::isArchived))
+            throw new IllegalArgumentException("Выберите два разных действующих места хранения.");
+        Location from = places.get(0).getId() == source ? places.get(0) : places.get(1);
+        Location to = places.get(0) == from ? places.get(1) : places.get(0);
+        if (!from.isShowcase() && !to.isShowcase() && !"SUITCASE".equals(from.getType()) && !"SUITCASE".equals(to.getType()))
+            throw new IllegalArgumentException("Выберите витрину или чемодан для образца.");
+        Variant variant = variantRepository.findById(variantId)
+                .orElseThrow(() -> new IllegalArgumentException("Вариант не найден."));
+        if (to.isShowcase()) {
+            variantRepository.lockSampleVariant(variantId);
+            if (stockRepository.alreadyOnShowcase(variantId, source) || (from.isShowcase() && storedQty(variant, from) > 1))
+                throw new IllegalArgumentException("Этот вариант уже представлен на витрине.");
+        }
+        transferVariant(variant, from, to, 1, user, "Перемещение образца");
     }
 
     @Transactional

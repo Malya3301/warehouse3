@@ -23,6 +23,14 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
     @Query("select l from Location l where l.id in :ids order by l.id")
     List<Location> lockByIds(@Param("ids") List<Long> ids);
 
+    @Query("""
+            SELECT l FROM Location l JOIN FETCH l.warehouse w
+            WHERE l.archived=false AND l.id<>:source AND
+                  (:returning=true OR l.type IN ('SHOWCASE','SUITCASE') OR w.type='SHOWCASE')
+            ORDER BY w.name, l.code
+            """)
+    List<Location> sampleDestinations(@Param("source") long source, @Param("returning") boolean returning);
+
     Optional<Location> findByBarcode(String barcode);
     @EntityGraph(attributePaths = "responsibleUser")
     List<Location> findByTypeAndArchivedFalseOrderByCode(String type);
@@ -57,7 +65,7 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
 
     @Query("SELECT l FROM Location l WHERE l.warehouse.id = :warehouseId " +
             "AND l.rackCode = :rackCode AND l.shelfNumber = :shelfNumber " +
-            "AND l.cellNumber BETWEEN 1 AND 6 AND l.archived = false " +
+            "AND l.cellNumber > 0 AND l.archived = false " +
             "ORDER BY l.cellNumber")
     List<Location> findByWarehouseAndRackAndShelf(
             @Param("warehouseId") Long warehouseId,

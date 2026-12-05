@@ -297,6 +297,19 @@ class StockServiceTest {
     }
 
     @Test
+    void quickSampleMoveRejectsDuplicateAndReturnsOnePiece() {
+        cell2.setType("SHOWCASE");
+        locationRepository.saveAndFlush(cell2);
+        stockService.receiveStock(variantModelA, cell1, 3, testUser, null);
+        stockService.moveSample(cell1.getId(), cell2.getId(), variantModelA.getId(), testUser);
+        assertThrows(IllegalArgumentException.class, () ->
+                stockService.moveSample(cell1.getId(), cell2.getId(), variantModelA.getId(), testUser));
+        stockService.moveSample(cell2.getId(), cell1.getId(), variantModelA.getId(), testUser);
+        assertEquals(3, stockRepository.sumQtyByLocationId(cell1.getId()));
+        assertEquals(0, stockRepository.sumQtyByLocationId(cell2.getId()));
+    }
+
+    @Test
     void transfersPreserveTotalsAndAllowReturnFromShowcase() {
         Warehouse showcase = new Warehouse();
         showcase.setName("Test Showcase " + UUID.randomUUID());

@@ -16,12 +16,23 @@
         <a th:href="@{/}" class="btn btn-outline-secondary">← На главную</a>
     </div>
 
+    <form th:if="${canEditCatalog}" method="post" th:action="@{/warehouses}" class="card p-3 mb-3">
+        <label for="warehouseName" class="form-label">Название нового склада</label>
+        <div class="input-group">
+            <input id="warehouseName" name="name" class="form-control" maxlength="100" required>
+            <select name="type" class="form-select" aria-label="Тип места хранения">
+                <option value="WAREHOUSE">Склад</option>
+                <option value="SHOWCASE">Витрина</option>
+            </select>
+            <button class="btn btn-primary">Добавить</button>
+        </div>
+    </form>
     <div class="row g-3">
         <div th:each="warehouse : ${warehouses}" class="col-12 col-md-4">
             <div class="card">
                 <div class="card-body">
                     <h5 class="card-title" th:text="${warehouse.name}">Склад 1</h5>
-                    <p class="card-text text-muted" th:text="${warehouse.type}">WAREHOUSE</p>
+                    <p class="card-text text-muted" th:text="${warehouse.type == 'SHOWCASE' ? 'Витрина' : 'Склад'}">WAREHOUSE</p>
                     <a th:href="@{'/warehouses/' + ${warehouse.id}}" class="btn btn-primary w-100">
                         Открыть склад
                     </a>

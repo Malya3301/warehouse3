@@ -77,8 +77,28 @@
         </div>
     </div>
 
+    <details th:if="${canEditCatalog}" class="card p-3 mb-3">
+        <summary>Управление складом</summary>
+        <form method="post" th:action="@{/warehouses/{id}/edit(id=${warehouse.id})}" class="my-3">
+            <label class="form-label">Название склада <input name="name" class="form-control" th:value="${warehouse.name}" required maxlength="100"></label>
+            <button class="btn btn-outline-primary">Сохранить</button>
+        </form>
+        <form method="post" th:action="@{/warehouses/{id}/archive(id=${warehouse.id})}"
+              onsubmit="return confirm('Удалить склад и его места хранения в архив?')">
+            <button class="btn btn-outline-danger">Удалить склад в архив</button>
+        </form>
+    </details>
+    <section class="card p-3 mb-3">
+        <h2 class="h5" th:text="${warehouse.type == 'SHOWCASE' ? 'Полки витрины' : 'Чемоданы'}"></h2>
+        <a th:each="place : ${samplePlaces}" th:href="@{/locations/{id}(id=${place.id})}"
+           th:text="${(place.name ?: place.code) + ' · ' + place.code}"></a>
+        <form th:if="${canEditCatalog}" method="post" th:action="@{/warehouses/{id}/sample-places(id=${warehouse.id})}" class="d-flex flex-wrap gap-2 align-items-end">
+            <label class="form-label mb-0">Название <input name="name" required maxlength="100" class="form-control"></label>
+            <button class="btn btn-outline-primary" th:text="${warehouse.type == 'SHOWCASE' ? 'Добавить полку витрины' : 'Добавить чемодан'}"></button>
+        </form>
+    </section>
     <!-- Визуализация стеллажей -->
-    <div th:if="${#maps.isEmpty(racks)}" class="alert alert-info">
+    <div th:if="${#maps.isEmpty(racks) and warehouse.type != 'SHOWCASE'}" class="alert alert-info">
         На складе пока нет стеллажей. Добавьте первый стеллаж.
     </div>
 
@@ -92,6 +112,19 @@
                 </a>
             </div>
 
+            <details th:if="${canEditCatalog}" class="mb-3">
+                <summary>Изменить стеллаж</summary>
+                <form method="post" th:action="@{/warehouses/{id}/racks/{rack}/edit(id=${warehouse.id},rack=${rackEntry.key})}" class="d-flex flex-wrap gap-2 align-items-end my-2">
+                    <label>Код <input name="rackCode" class="form-control" th:value="${rackEntry.key}" maxlength="2" required></label>
+                    <label>Полок <input type="number" name="shelvesCount" class="form-control" min="1" max="10" th:value="${rackHeights.get(rackEntry.key)}" required></label>
+                    <label>Ячеек на полке <input type="number" name="cellsCount" class="form-control" min="1" max="50" th:value="${rackWidths.get(rackEntry.key)}" required></label>
+                    <button class="btn btn-primary">Сохранить стеллаж</button>
+                </form>
+                <form method="post" th:action="@{/warehouses/{id}/racks/{rack}/archive(id=${warehouse.id},rack=${rackEntry.key})}"
+                      onsubmit="return confirm('Удалить стеллаж в архив?')">
+                    <button class="btn btn-sm btn-outline-danger">Удалить стеллаж в архив</button>
+                </form>
+            </details>
             <div th:each="shelfEntry : ${rackEntry.value}">
                 <div class="mb-2 ps-2 border-start border-3 border-secondary d-flex justify-content-between align-items-center">
                     <strong>Полка <span th:text="${shelfEntry.key}">1</span></strong>
@@ -164,7 +197,8 @@
                         <div class="mb-3">
                             <label class="form-label" for="shelvesCount">Количество полок</label>
                             <input type="number" id="shelvesCount" name="shelvesCount" class="form-control" value="4" min="1" max="10" required>
-                            <small class="text-muted">На каждой полке будет 6 ячеек</small>
+                            <label class="form-label mt-2" for="cellsCount">Ячеек на каждой полке</label>
+                            <input type="number" id="cellsCount" name="cellsCount" class="form-control" value="6" min="1" max="50" required>
                         </div>
                     </div>
                     <div class="modal-footer">

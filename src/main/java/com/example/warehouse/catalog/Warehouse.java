@@ -13,6 +13,8 @@ public class Warehouse {
     private Long id;
     @Column(nullable = false)
     private String name;
+    @Column(name = "is_archived", nullable = false)
+    private boolean archived;
     @Column(nullable = false, length = 20)
     private String type; // WAREHOUSE, SHOWCASE
 }

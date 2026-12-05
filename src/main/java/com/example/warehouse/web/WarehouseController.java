@@ -8,17 +8,15 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.ModelMap;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
-import com.example.warehouse.catalog.Stock;
-import com.example.warehouse.catalog.repository.StockRepository;
 import java.util.List;
 import com.example.warehouse.service.StockService;
 import com.example.warehouse.web.dto.Breadcrumb;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.transaction.support.TransactionTemplate;
-import java.util.ArrayList;
-import java.util.Locale;
+import com.example.warehouse.service.WarehouseLayoutService;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 @Controller
 @RequestMapping("/warehouses")
@@ -28,16 +26,14 @@ public class WarehouseController {
 
     private final WarehouseRepository warehouseRepository;
     private final LocationRepository locationRepository;
-    private final VariantRepository variantRepository;
-    private final StockRepository stockRepository;
     private final StockService stockService;
     private final AppUserRepository appUserRepository;
-    private final TransactionTemplate transactionTemplate;
+    private final WarehouseLayoutService layout;
 
     // Список складов
     @GetMapping
     public String index(ModelMap modelMap) {
-        modelMap.addAttribute("warehouses", warehouseRepository.findAllByOrderByName());
+        modelMap.addAttribute("warehouses", warehouseRepository.findByArchivedFalseOrderByName());
         modelMap.addAttribute("breadcrumbs", List.of(
                 Breadcrumb.of("/", "Главная"),
                 Breadcrumb.current("Склады")));
@@ -47,7 +43,7 @@ public class WarehouseController {
     // Страница склада с визуализацией стеллажей и ячеек
     @GetMapping("/{warehouseId}")
     public String showWarehouse(@PathVariable Long warehouseId, ModelMap modelMap) {
-        Warehouse warehouse = warehouseRepository.findById(warehouseId).orElseThrow();
+        Warehouse warehouse = warehouseRepository.findById(warehouseId).filter(w -> !w.isArchived()).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         modelMap.addAttribute("warehouse", warehouse);
         modelMap.addAttribute("breadcrumbs", List.of(
                 Breadcrumb.of("/", "Главная"),
@@ -56,10 +52,20 @@ public class WarehouseController {
 
         // Получаем все ячейки склада, сгруппированные по стеллажам и полкам
         List<Location> allCells = locationRepository.findByWarehouseIdAndArchivedFalseOrderByCode(warehouseId);
-        modelMap.addAttribute("allCells", allCells);
+        modelMap.addAttribute("samplePlaces", allCells.stream().filter(l -> l.getRackCode() == null).toList());
 
         // Группируем ячейки для отображения
-        modelMap.addAttribute("racks", groupCellsByRack(allCells));
+        var racks = groupCellsByRack(allCells);
+        var widths = new java.util.HashMap<String, Integer>();
+        var heights = new java.util.HashMap<String, Integer>();
+        racks.forEach((code, shelves) -> shelves.forEach((number, cells) -> {
+            heights.merge(code, number, Integer::max);
+            cells.sort(java.util.Comparator.comparing(Location::getCellNumber));
+            widths.merge(code, cells.get(cells.size() - 1).getCellNumber(), Integer::max);
+        }));
+        modelMap.addAttribute("racks", racks);
+        modelMap.addAttribute("rackWidths", widths);
+        modelMap.addAttribute("rackHeights", heights);
 
         return "warehouses/show";
     }
@@ -95,52 +101,54 @@ public class WarehouseController {
         return "redirect:/warehouses/" + warehouseId;
     }
 
-    // Создание стеллажа с полками и ячейками
-    @PostMapping("/{warehouseId}/racks")
-    public String addRack(@PathVariable Long warehouseId,
-                          @RequestParam String rackCode,
-                          @RequestParam(defaultValue = "4") String shelvesCount,
-                          RedirectAttributes redirectAttributes) {
-        String code = rackCode.trim().toUpperCase(Locale.ROOT);
-        if (!code.matches("[\\p{L}0-9]{1,2}")) {
-            redirectAttributes.addFlashAttribute("error", "Код стеллажа должен состоять из одной или двух букв или цифр.");
-            return "redirect:/warehouses/" + warehouseId;
-        }
-        if (!shelvesCount.matches("10|[1-9]")) {
-            redirectAttributes.addFlashAttribute("error", "Укажите от 1 до 10 полок.");
-            return "redirect:/warehouses/" + warehouseId;
-        }
+    @PostMapping
+    public String createWarehouse(@RequestParam String name, @RequestParam(defaultValue = "WAREHOUSE") String type, RedirectAttributes flash) {
+        return change(() -> layout.saveWarehouse(null, name, type), "Склад добавлен.", "/warehouses", flash);
+    }
+
+    @PostMapping("/{id}/edit")
+    public String rename(@PathVariable long id, @RequestParam String name, RedirectAttributes flash) {
+        return change(() -> layout.saveWarehouse(id, name, null), "Название сохранено.", "/warehouses/" + id, flash);
+    }
+
+    @PostMapping("/{id}/archive")
+    public String archive(@PathVariable long id, RedirectAttributes flash) {
+        return change(() -> layout.archiveWarehouse(id), "Склад в архиве.", "/warehouses", flash);
+    }
+
+    @PostMapping({"/{id}/racks", "/{id}/racks/{original}/edit"})
+    public String saveRack(@PathVariable long id, @PathVariable(required = false) String original,
+                           @RequestParam String rackCode, @RequestParam(defaultValue = "4") String shelvesCount,
+                           @RequestParam(defaultValue = "6") String cellsCount, RedirectAttributes flash) {
+        return change(() -> layout.saveRack(id, original, rackCode, dimension(shelvesCount), dimension(cellsCount)),
+                "Планировка стеллажа сохранена.", "/warehouses/" + id, flash);
+    }
+
+    private int dimension(String value) {
+        if (!value.matches("[0-9]{1,2}")) throw new IllegalArgumentException("Введите целое число полок и ячеек.");
+        return Integer.parseInt(value);
+    }
+
+    @PostMapping("/{id}/racks/{rack}/archive")
+    public String archiveRack(@PathVariable long id, @PathVariable String rack, RedirectAttributes flash) {
+        return change(() -> layout.archiveRack(id, rack), "Стеллаж в архиве.", "/warehouses/" + id, flash);
+    }
+
+    @PostMapping("/{id}/sample-places")
+    public String addSamplePlace(@PathVariable long id, @RequestParam String name, RedirectAttributes flash) {
+        return change(() -> layout.addSamplePlace(id, name), "Место хранения добавлено.", "/warehouses/" + id, flash);
+    }
+
+    private String change(Runnable action, String message, String path, RedirectAttributes flash) {
         try {
-            transactionTemplate.executeWithoutResult(status -> {
-                Warehouse warehouse = warehouseRepository.findById(warehouseId)
-                        .orElseThrow(() -> new IllegalArgumentException("Склад не найден."));
-                if (locationRepository.existsByRackCodeIgnoreCase(code)) {
-                    throw new IllegalArgumentException("Стеллаж с кодом " + code + " уже есть. Укажите другой код.");
-                }
-                List<Location> cells = new ArrayList<>();
-                for (int shelf = 1; shelf <= Integer.parseInt(shelvesCount); shelf++) {
-                    for (int cell = 1; cell <= 6; cell++) {
-                        Location location = new Location();
-                        location.setWarehouse(warehouse);
-                        location.setRackCode(code);
-                        location.setShelfNumber(shelf);
-                        location.setCellNumber(cell);
-                        location.setCode(code + "-" + shelf + "-" + cell);
-                        location.setType("SHELF");
-                        location.setBarcode(String.valueOf(locationRepository.nextBarcodeSequence()));
-                        cells.add(location);
-                    }
-                }
-                locationRepository.saveAll(cells);
-            });
-            redirectAttributes.addFlashAttribute("success", "Стеллаж " + code + " создан");
+            action.run();
+            flash.addFlashAttribute("success", message);
         } catch (IllegalArgumentException ex) {
-            redirectAttributes.addFlashAttribute("error", ex.getMessage());
+            flash.addFlashAttribute("error", ex.getMessage());
         } catch (DataIntegrityViolationException ex) {
-            log.warn("Конфликт при создании стеллажа {}", code, ex);
-            redirectAttributes.addFlashAttribute("error", "Ячейки с этим кодом уже существуют. Укажите другой код.");
+            flash.addFlashAttribute("error", "Такой код уже занят. Выберите другой.");
         }
-        return "redirect:/warehouses/" + warehouseId;
+        return "redirect:" + path;
     }
 
     // Группировка ячеек по стеллажам и полкам

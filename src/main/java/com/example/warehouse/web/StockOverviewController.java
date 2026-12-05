@@ -97,7 +97,7 @@ public class StockOverviewController {
         modelMap.addAttribute("showcaseTotalQty", tabTotals.showcase());
 
         // Справочники для фильтров
-        modelMap.addAttribute("warehouses", warehouseRepository.findAllByOrderByName());
+        modelMap.addAttribute("warehouses", warehouseRepository.findByArchivedFalseOrderByName());
         modelMap.addAttribute("brands", brandRepository.findByArchivedFalseOrderByName());
         modelMap.addAttribute("colors", colorRepository.findByArchivedFalseOrderByName());
 

@@ -16,7 +16,7 @@
     <div class="list-group shadow-sm" th:unless="${#lists.isEmpty(suitcases)}">
         <a class="list-group-item list-group-item-action d-flex justify-content-between gap-2"
            th:each="suitcase : ${suitcases}" th:href="@{/locations/{id}(id=${suitcase.id})}">
-            <span th:text="${suitcase.code}"></span>
+            <span th:text="${suitcase.name ?: suitcase.code}"></span>
             <span class="text-muted" th:if="${canEditCatalog}"
                   th:text="${suitcase.responsibleUser?.fullName ?: suitcase.responsibleUser?.username ?: 'Без представителя'}"></span>
         </a>

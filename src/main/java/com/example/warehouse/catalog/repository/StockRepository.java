@@ -12,6 +12,12 @@ import java.util.Optional;
 public interface StockRepository extends JpaRepository<Stock, Long> {
     Optional<Stock> findByVariantIdAndLocationId(Long variantId, Long locationId);
 
+    @Query("""
+            SELECT COUNT(s)>0 FROM Stock s WHERE s.variant.id=:variant AND s.qty>0 AND s.location.id<>:source
+            AND (s.location.type='SHOWCASE' OR s.location.warehouse.type='SHOWCASE')
+            """)
+    boolean alreadyOnShowcase(@Param("variant") long variant, @Param("source") long source);
+
     List<Stock> findByVariantId(Long variantId);
 
     @Query("SELECT s FROM Stock s JOIN s.location l WHERE s.variant.id = :variantId AND l.type != 'SUITCASE' AND s.qty > 0 ORDER BY l.code")
@@ -23,11 +29,12 @@ public interface StockRepository extends JpaRepository<Stock, Long> {
     @Modifying(clearAutomatically = true)
     @Query(value = """
         INSERT INTO stock (variant_id, location_id, qty) 
-        VALUES (:variantId, :locationId, :delta)
+        SELECT :variantId, active.id, :delta FROM
+            (SELECT id FROM locations WHERE id=:locationId AND NOT is_archived FOR SHARE) active
         ON CONFLICT (variant_id, location_id) 
         DO UPDATE SET qty = stock.qty + EXCLUDED.qty
         """, nativeQuery = true)
-    void upsertQty(@Param("variantId") Long variantId, @Param("locationId") Long locationId, @Param("delta") int delta);
+    int upsertQty(@Param("variantId") Long variantId, @Param("locationId") Long locationId, @Param("delta") int delta);
 
     @Query("SELECT COALESCE(SUM(s.qty), 0) FROM Stock s WHERE s.variant.id = :variantId")
     int sumQtyByVariantId(@Param("variantId") Long variantId);

@@ -61,7 +61,7 @@ public class StockController {
         modelMap.addAttribute("colorFinishes", colorFinishRepository.findByActiveTrueOrderBySortOrderAscNameAsc().stream()
                 .map(finish -> Map.of("id", finish.getId(), "name", finish.getName(),
                         "defaultFinish", finish.isDefaultFinish())).toList());
-        modelMap.addAttribute("warehouses", warehouseRepository.findAllByOrderByName());
+        modelMap.addAttribute("warehouses", warehouseRepository.findByArchivedFalseOrderByName());
         modelMap.addAttribute("materials", materialRepository.findByArchivedFalseOrderByNameAsc());
 
         // === НОВОЕ: справочники аксессуаров ===
@@ -556,7 +556,7 @@ public class StockController {
 
     @GetMapping("/transfer")
     public String showTransferPage(ModelMap modelMap) {
-        modelMap.addAttribute("warehouses", warehouseRepository.findAllByOrderByName());
+        modelMap.addAttribute("warehouses", warehouseRepository.findByArchivedFalseOrderByName());
         modelMap.addAttribute("breadcrumbs", List.of(
                 Breadcrumb.of("/", "Главная"), Breadcrumb.current("Перемещение товара")));
         // === КЛЮЧЕВАЯ СТРОКА: объект формы для th:object/th:field ===

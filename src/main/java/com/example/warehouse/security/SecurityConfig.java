@@ -51,7 +51,7 @@ public class SecurityConfig {
 
                         // Отчёты и справочники каталога: руководитель и администратор
                         .requestMatchers("/reports/**", "/dictionaries/**").hasAnyRole(CATALOG_ROLES)
-                        .requestMatchers(HttpMethod.POST, "/warehouses/*/racks", "/warehouses/*/cells/*/clear",
+                        .requestMatchers(HttpMethod.POST, "/warehouses", "/warehouses/**",
                                 "/locations/*/archive", "/locations/*/responsible").hasAnyRole(CATALOG_ROLES)
                         .requestMatchers("/locations/suitcases").hasAnyRole(CATALOG_ROLES)
 
