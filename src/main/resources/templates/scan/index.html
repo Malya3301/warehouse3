@@ -18,21 +18,6 @@
         .place-qty { font-size: 1.125rem; font-weight: 700; white-space: nowrap; }
         .notfound { border-inline-start-color: var(--danger-ink); }
         .notfound .result-title { color: var(--danger-ink); }
-
-        /* Режим первого этажа: только поле и результат, крупно, на весь экран */
-        body.kiosk { background: #000; color: #fff; }
-        body.kiosk .kiosk-main { max-width: 100%; padding: 2vh 3vw; }
-        body.kiosk .scan-field { font-size: 3.2rem; background: #212529; color: #fff; border-color: #495057; }
-        body.kiosk .kiosk-label { font-size: 1.6rem; color: #dee2e6; }
-        body.kiosk .card { background: #191c1f; color: #fff; border-color: #343a40; }
-        body.kiosk .result-title { font-size: 6vh; color: #fff; }
-        body.kiosk .result-sub { font-size: 3.2vh; color: #ced4da; }
-        body.kiosk .place-row { font-size: 4vh; }
-        body.kiosk .place-code { font-size: 7vh; color: #ffd43b; }
-        body.kiosk .place-qty { font-size: 4vh; }
-        body.kiosk .text-muted { color: #adb5bd !important; }
-        body.kiosk .notfound { border-left-color: #ff6b6b; }
-        body.kiosk .notfound .result-title { color: #ff6b6b; }
     </style>
 </head>
 <!-- Класс scan-page прячет плавающую кнопку «Скан» из общего фрагмента меню:
@@ -46,7 +31,7 @@
     <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
 </th:block>
 
-<div th:class="${kiosk} ? 'kiosk-main' : 'app-page app-page--compact'">
+<div class="app-page app-page--compact">
     <div th:unless="${kiosk}">
         <div th:replace="~{fragments/layout :: messages}"></div>
         <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
@@ -70,7 +55,7 @@
 
     <div class="card shadow-sm mb-3">
         <div class="card-body">
-            <label class="form-label kiosk-label fw-bold" for="scanInput">Штрихкод</label>
+            <label class="form-label fw-bold" for="scanInput">Штрихкод</label>
             <input type="text" id="scanInput" class="form-control scan-field"
                    inputmode="numeric" autocomplete="off" autofocus
                    placeholder="Наведите сканер или введите номер">
