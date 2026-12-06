@@ -22,7 +22,7 @@ import java.util.List;
  * Сканер (шаг 6): общий поиск по коду + страница «Сканер».
  *
  * /api/scan/{code} — JSON для страниц, которые сканируют в фоне (приёмка, выгрузка).
- * /scan            — страница поиска, ?kiosk=1 — режим для первого этажа (без меню, крупный шрифт).
+ * /scan            — страница поиска по штрихкоду.
  */
 @Controller
 @RequiredArgsConstructor
@@ -39,12 +39,8 @@ public class ScanController {
     }
 
     @GetMapping("/scan")
-    public String scannerPage(@RequestParam(value = "kiosk", defaultValue = "0") String kiosk,
-                              @RequestParam(value = "code", required = false) String code,
+    public String scannerPage(@RequestParam(value = "code", required = false) String code,
                               ModelMap modelMap) {
-        boolean kioskMode = "1".equals(kiosk) || "true".equalsIgnoreCase(kiosk);
-
-        modelMap.addAttribute("kiosk", kioskMode);
         modelMap.addAttribute("breadcrumbs", List.of(
                 Breadcrumb.of("/", "Главная"),
                 Breadcrumb.current("Сканер")));

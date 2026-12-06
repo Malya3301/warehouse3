@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title th:text="${kiosk} ? 'Сканер (первый этаж)' : 'Сканер'">Сканер</title>
+    <title>Сканер</title>
     <th:block th:replace="~{fragments/layout :: styles}"></th:block>
     <style>
         .scan-field { font-size: clamp(1.35rem, 3vw, 2rem); padding: .6rem .9rem; font-family: monospace; }
@@ -20,37 +20,21 @@
         .notfound .result-title { color: var(--danger-ink); }
     </style>
 </head>
-<!-- Класс scan-page прячет плавающую кнопку «Скан» из общего фрагмента меню:
-     на самой странице сканера она не нужна. В режиме kiosk меню и кнопка не рендерятся. -->
-<body class="scan-page" th:classappend="${kiosk} ? 'kiosk' : ''">
-
-<!-- В режиме первого этажа меню убирается: на экране только поле ввода и результат.
-     th:unless отдельным тегом: вместе с th:replace на одном теге он не срабатывает
-     (у th:replace более высокий приоритет). -->
-<th:block th:unless="${kiosk}">
-    <nav th:replace="~{fragments/layout :: navbar('')}"></nav>
-</th:block>
+<body class="scan-page">
+<nav th:replace="~{fragments/layout :: navbar('')}"></nav>
 
 <div class="app-page app-page--compact">
-    <div th:unless="${kiosk}">
-        <div th:replace="~{fragments/layout :: messages}"></div>
-        <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
-    </div>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <nav th:replace="~{fragments/layout :: breadcrumbs(${breadcrumbs})}"></nav>
 
-    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2" th:unless="${kiosk}">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <div>
             <h1 class="mb-1">🔍 Сканер</h1>
             <div class="text-muted" th:text="${isRepresentative
                 ? 'Отсканируйте этикетку товара или своего чемодана'
                 : 'Отсканируйте этикетку товара, ячейки или чемодана'}"></div>
         </div>
-        <div class="d-flex gap-2">
-            <a th:if="${canWorkWithStock}" th:href="@{/scan(kiosk=1)}"
-               class="btn btn-outline-dark" target="_blank" rel="noopener">
-                Режим для первого этажа
-            </a>
-            <a th:href="@{/}" class="btn btn-outline-secondary">← На главную</a>
-        </div>
+        <a th:href="@{/}" class="btn btn-outline-secondary">← На главную</a>
     </div>
 
     <div class="card shadow-sm mb-3">
@@ -67,7 +51,7 @@
                 <button type="button" class="btn btn-outline-primary btn-lg" id="cameraBtn" onclick="toggleCamera()">
                     📷 Сканировать камерой
                 </button>
-                <a th:href="@{/scan}" class="btn btn-outline-secondary btn-lg" th:unless="${kiosk}">Очистить</a>
+                <a th:href="@{/scan}" class="btn btn-outline-secondary btn-lg">Очистить</a>
             </div>
 
             <div id="cameraBox" class="mt-3" style="max-width: 420px;"></div>
@@ -84,7 +68,6 @@
 <script th:src="@{/js/scanner.js}"></script>
 <script th:inline="javascript">
     /*<![CDATA[*/
-    var IS_KIOSK = /*[[${kiosk}]]*/ false;
     var INITIAL_CODE = /*[[${initialCode}]]*/ null;
     var IS_REPRESENTATIVE = /*[[${isRepresentative}]]*/ false;
     /*]]>*/
