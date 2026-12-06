@@ -513,7 +513,7 @@ public class StockController {
 
     /**
      * Печать этикеток после приёмки. Штрихкод — картинка (/barcode/{code}.png),
-     * Этикетки 20 × 30 мм для ранее сохранённых ссылок приёмки.
+     * Этикетки 30 × 20 мм для ранее сохранённых ссылок приёмки.
      */
     @GetMapping("/print-labels")
     public String showPrintLabels(@RequestParam String barcode,

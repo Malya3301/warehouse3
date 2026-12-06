@@ -134,7 +134,7 @@ public class VariantController {
 
     /**
      * Страница печати этикеток для варианта. Открывается в новой вкладке.
-     * Этикетка 20 × 30 мм, 203 dpi.
+     * Этикетка 30 × 20 мм, 203 dpi.
      */
     @GetMapping("/{id}/print")
     public String printLabels(@PathVariable Long id,

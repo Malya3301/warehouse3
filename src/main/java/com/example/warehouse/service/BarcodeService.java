@@ -43,9 +43,9 @@ public class BarcodeService {
 
     public LabelBarcode labelBarcode(String code) {
         double mmPerDot = 25.4 / 203;
-        // 20 мм бумаги минус поля по 0,8 мм. Предпочитаем два целых пикселя на модуль.
+        // 30 мм бумаги минус поля по 0,8 мм. Предпочитаем два целых пикселя на модуль.
         int width = pngWidthPixels(code, 2, DEFAULT_MARGIN);
-        if (width * mmPerDot <= 18.4) return new LabelBarcode(2, width * mmPerDot);
+        if (width * mmPerDot <= 28.4) return new LabelBarcode(2, width * mmPerDot);
         return new LabelBarcode(1, pngWidthPixels(code, 1, DEFAULT_MARGIN) * mmPerDot);
     }
 

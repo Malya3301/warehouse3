@@ -14,15 +14,16 @@
         .sheet { padding: 1rem; }
         .label {
             display: flex; flex-direction: column; justify-content: center; align-items: center;
-            gap: .45mm; width: 20mm; height: 30mm; padding: .8mm;
+            gap: .15mm; width: 30mm; height: 20mm; padding: .8mm;
             box-sizing: border-box; overflow: hidden;
             margin: 0 auto .5rem; outline: 1px dashed var(--surface-line);
             text-align: center; color: #000; background: #fff;
-            font: 7pt/1.1 Arial, Helvetica, sans-serif;
+            font: 6.5pt/1 Arial, Helvetica, sans-serif;
         }
         .label-title { width: 100%; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
         .label-brand { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-        .label-code, .label-colors, .label-title--legacy {
+        .label-code { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        .label-colors, .label-title--legacy {
             display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
             overflow: hidden; overflow-wrap: anywhere;
         }
@@ -32,7 +33,7 @@
         .label-cell { font-size: 10pt; }
 
         @media print {
-            @page { size: 20mm 30mm; margin: 0; }
+            @page { size: 30mm 20mm; margin: 0; }
             html, body { background: #fff !important; }
             .no-print { display: none !important; }
             .sheet { padding: 0; margin: 0; }
@@ -43,7 +44,7 @@
 </th:block>
 
 <img th:fragment="barcode(code, layout)" class="label-barcode"
-     th:src="@{/barcode/{code}.png(code=${code}, w=${layout.moduleWidth}, h=64)}"
+     th:src="@{/barcode/{code}.png(code=${code}, w=${layout.moduleWidth}, h=40)}"
      th:style="'width:' + ${layout.widthMm} + 'mm'"
      th:alt="${code}" loading="eager">
 
@@ -51,7 +52,7 @@
     <div class="d-flex align-items-center flex-wrap gap-2">
         <button type="button" class="btn btn-primary" id="printLabelsButton" onclick="window.print()" disabled>Печать</button>
         <button type="button" class="btn btn-outline-secondary" onclick="window.close()">Закрыть</button>
-        <span class="text-muted small">20 × 30 мм · <strong th:text="${count}">1</strong> шт. · масштаб 100 %, без полей</span>
+        <span class="text-muted small">30 × 20 мм · <strong th:text="${count}">1</strong> шт. · масштаб 100 %, без полей</span>
     </div>
     <p id="printLabelsError" class="small text-danger mb-0 mt-2" role="alert" hidden>
         Не удалось загрузить штрихкоды. Обновите страницу и попробуйте снова.

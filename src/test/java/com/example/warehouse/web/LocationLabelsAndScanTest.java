@@ -286,7 +286,7 @@ class LocationLabelsAndScanTest {
 
         assertThat(html).contains("/barcode/" + shelfA1.getBarcode() + ".png");
         assertThat(html).contains(shelfA1.getCode());
-        assertThat(html).contains("size: 20mm 30mm").doesNotContain("size: 40mm 30mm");
+        assertThat(html).contains("size: 30mm 20mm").doesNotContain("size: 40mm 30mm");
         // Этикетка ячейки не должна устаревать: ни ссылок на модели, ни остатков по ячейкам.
         assertThat(html).doesNotContain("/variants/");
         assertThat(html).doesNotContain("(пусто)");
@@ -307,7 +307,7 @@ class LocationLabelsAndScanTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         assertThat(chooser).contains("Печать штрихкодов ячеек");
-        assertThat(chooser).contains("20 × 30 мм").doesNotContain("id=\"sizeSelect\"");
+        assertThat(chooser).contains("30 × 20 мм").doesNotContain("id=\"sizeSelect\"");
     }
 
     /** Выгрузка из шага 7 не сломана: страница печати варианта по-прежнему открывается. */
@@ -330,7 +330,7 @@ class LocationLabelsAndScanTest {
                 .contains("class=\"label-code\"")
                 .contains("class=\"label-colors\"")
                 .contains("class=\"label-num\"")
-                .contains("size: 20mm 30mm")
+                .contains("size: 30mm 20mm")
                 .contains("width:");
     }
 
